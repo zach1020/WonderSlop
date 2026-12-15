@@ -1052,8 +1052,15 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
     offstage_names = room.get("offstageAgentNames") or []
     present_items = room.get("presentItems") or snap.get("items", [])
 
+    pb = scene.get("pacingBrief") or {}
+    allowed_cast_set = set(pb.get("allowedCast") or [])
+    withheld_cast = list(pb.get("withheldCast") or [])
+    visible_cast = [
+        a for a in blueprint.get("cast", [])
+        if (not allowed_cast_set) or (a["name"] in allowed_cast_set)
+    ] or blueprint.get("cast", [])
     cast_lines = "\n".join(
-        f"- {a['name']} ({a['archetype']})" for a in blueprint.get("cast", [])
+        f"- {a['name']} ({a['archetype']})" for a in visible_cast
     )
     delta_lines = "\n".join(f"- {d}" for d in scene.get("stateDeltas", [])) or "- Establish the immediate scene cleanly."
     staging_lines = "\n".join(f"- {s}" for s in snap.get("staging", []))
@@ -1210,13 +1217,44 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
             f"At the very end of this passage, append ONE brief, restrained standalone paragraph beginning literally with `[Archivist's Note: ` and ending with `]` that quietly queries a date, mentions a damaged margin, or flags a factual discrepancy.{drift_txt}"
         )
 
+    if pb:
+        tempo_map = {
+            "stretch": "STRETCH / SLOW-MOTION (dwell inside 2–5 minutes of lived sensation, thought, and tiny gestures — zero rushing!)",
+            "scene": "REAL-TIME SCENE (1:1 live conversation, physical business, and unspoken subtext)",
+            "summary": "ELEGANT COMPRESSION SUMMARY (glide gracefully across hours or days in measured literary prose before settling into a concrete moment)",
+            "ellipsis": "ELLIPSIS CUT (open cleanly after an unstated time/room jump — zero 'after leaving the parlor he walked home and went to bed' bridge filler!)",
+        }
+        ap_map = {
+            "closeup": "NARROW CLOSEUP APERTURE (stay riveted on ONE person, ONE physical detail, and ONE corner of the room — NO sweeping parlor roll-calls!)",
+            "two_hander": "TWO-HANDER APERTURE (focus tightly on two people in conversation/subtext; anyone else stays background blur)",
+            "ensemble_wide": "ENSEMBLE WIDE APERTURE (full room choreography with overlapping politeness and cross-table glances)",
+            "scene_focused": "FOCUSED SCENE APERTURE (stay strictly with the active speakers and conserved props)",
+        }
+        p_lines = [
+            f"- Narrative Tempo: {tempo_map.get(pb.get('tempo', 'scene'), pb.get('tempo', 'scene'))}",
+            f"- Camera Aperture: {ap_map.get(pb.get('aperture', 'two_hander'), pb.get('aperture', 'two_hander'))}",
+            f"- Dialogue-to-Interiority Rhythm: {pb.get('dialogueRange', '35–55%')}",
+        ]
+        if pb.get("allowedCast"):
+            p_lines.append(f"- CURTAIN-RAISE CAST ALLOWED ON PAGE RIGHT NOW: {', '.join(pb['allowedCast'])}")
+        if withheld_cast:
+            p_lines.append(
+                f"- NOT YET INTRODUCED (CRITICAL — DO NOT NAME, DESCRIBE, OR PAN ACROSS THESE CHARACTERS IN THIS PASSAGE; they enter later!): {', '.join(withheld_cast)}"
+            )
+        if pb.get("infoDripNote"):
+            p_lines.append(f"- {pb['infoDripNote']}")
+        if pb.get("interruptedEscalation"):
+            p_lines.append(f"- {pb['interruptedEscalation']}")
+        v4_blocks.append("PACING, ENTRANCE STAGGER & INFORMATION DRIP DISCIPLINE:\n" + "\n".join(p_lines))
+
     v4_block = ("\n\n" + "\n\n".join(v4_blocks) + "\n") if v4_blocks else ""
 
     subtext_block = ""
     if blueprint.get("includeSubtext", True) and scene.get("subtextSheet"):
         sub_list = [
             c for c in scene["subtextSheet"]
-            if (camera_mode != "active_room") or (c["name"] in present_names) or not present_names
+            if ((camera_mode != "active_room") or (c["name"] in present_names) or not present_names)
+            and (not withheld_cast or c["name"] not in withheld_cast)
         ]
         sub_lines = [
             f"- {c['name']} [{c['location']}]: SURFACE='{c['surfaceMask']}' | UNDERCURRENT='{c['hiddenUndercurrent']}'"

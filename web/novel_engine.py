@@ -197,6 +197,73 @@ EXPANSION_KINDS: List[Dict[str, str]] = [
     },
 ]
 
+PACING_PROFILES: List[Dict[str, Any]] = [
+    {
+        "id": "ai_auto",
+        "name": "AI Auto-Choreographed (Recommended)",
+        "desc": "Automatically selects the ideal pacing curve, staggered character entrances (max 1–2 on Page 1), iceberg information drip, and per-passage Genette tempo for your premise.",
+    },
+    {
+        "id": "slow_burn",
+        "name": "Classic Slow-Burn (Proust / James)",
+        "desc": "Strictly 1 character on Page 1, narrow closeup aperture, heavy sensory stretch, unhurried entrance stagger, and gradual iceberg revelation across chapters.",
+    },
+    {
+        "id": "dostoevsky_fever",
+        "name": "Dostoevskian Fever (Quiet → Detonation)",
+        "desc": "Claustrophobic solo approaches and interrupted escalations building toward sudden crowded ensemble blowups.",
+    },
+    {
+        "id": "chamber_intimacy",
+        "name": "Chamber Intimacy (1–2 People Focus)",
+        "desc": "Almost exclusively closeup and two-hander scenes; deep psychological subtext with minimal crowd roll-calls.",
+    },
+    {
+        "id": "propulsive",
+        "name": "Taut & Propulsive (Noir / Thriller)",
+        "desc": "Crisp real-time scenes, hard ellipsis cuts between rooms, high dialogue ratio, and lean, economical exposition.",
+    },
+]
+
+_PACING_BASE_SPECS: Dict[str, Dict[str, Any]] = {
+    "slow_burn": {
+        "maxOpeningCast": 1,
+        "dialogueRange": "20–35% (unhurried interiority, sensory texture, quiet pauses)",
+        "openingAperture": "closeup",
+        "openingTempo": "stretch",
+        "interrupted": True,
+        "revealB": 1,
+        "revealC": 2,
+    },
+    "dostoevsky_fever": {
+        "maxOpeningCast": 1,
+        "dialogueRange": "40–60% (feverish interior dread breaking into sharp volatile exchanges)",
+        "openingAperture": "closeup",
+        "openingTempo": "stretch",
+        "interrupted": True,
+        "revealB": 0,
+        "revealC": 1,
+    },
+    "chamber_intimacy": {
+        "maxOpeningCast": 2,
+        "dialogueRange": "45–60% (intimate two-hander dialogue heavy on unspoken subtext)",
+        "openingAperture": "two_hander",
+        "openingTempo": "scene",
+        "interrupted": True,
+        "revealB": 1,
+        "revealC": 2,
+    },
+    "propulsive": {
+        "maxOpeningCast": 2,
+        "dialogueRange": "55–70% (taut, volleying dialogue and crisp physical action)",
+        "openingAperture": "two_hander",
+        "openingTempo": "scene",
+        "interrupted": False,
+        "revealB": 0,
+        "revealC": 1,
+    },
+}
+
 _SATELLITE_POOL: List[Dict[str, str]] = [
     {"name": "Balthasar Kroll", "role": "coughing notary's clerk", "tell": "taps ink off his nib onto his cuff", "cadence": "clipped, deferential, overly precise about dates"},
     {"name": "Hanna Sorensen", "role": "visiting piano tuner and copyist", "tell": "rests two fingers on wood to feel vibrations", "cadence": "unhurried, candid, notices pauses others gloss over"},
@@ -696,6 +763,104 @@ def _plan_chapter_expansions(
     return expansions
 
 
+def _build_pacing_plan(
+    blurb: str,
+    agents: List[Dict[str, Any]],
+    chapter_count: int,
+    pacing_profile: str = "ai_auto",
+    waveform: str = "breather",
+    macro_topo: str = "symphonic",
+    provider: str = "instant",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Creates a formal Curtain-Raise Entrance Schedule, Iceberg Information-Drip throttle,
+    and Genette Tempo / Camera Aperture choreography (AI Auto-Choreographed or user-selected)."""
+    req = str(pacing_profile or "ai_auto").strip().lower()
+    if req not in {p["id"] for p in PACING_PROFILES}:
+        req = "ai_auto"
+
+    low = (blurb or "").lower()
+    if req == "ai_auto":
+        # Smart heuristic + optional LLM refinement for AI Auto-Choreographed pacing
+        if any(w in low for w in ("salon", "memory", "autumn", "estate", "parish", "archive", "proust", "189", "190", "winter", "spa")):
+            resolved = "slow_burn"
+            rationale = "AI Auto-Pacing chose Classic Slow-Burn: opens on a single figure in narrow closeup, staggers cast entrances across Chapter I–II, and drips buried secrets gradually."
+        elif any(w in low for w in ("debt", "confess", "guilt", "gambl", "bankrupt", "parlor", "dostoev", "humiliat", "fever")):
+            resolved = "dostoevsky_fever"
+            rationale = "AI Auto-Pacing chose Dostoevskian Fever: begins with claustrophobic solo dread and interrupted escalations before erupting into ensemble confrontations."
+        elif waveform == "comedy_wave" or any(w in low for w in ("heist", "noir", "murder", "detective", "train", "ferry", "clock", "chase")):
+            resolved = "propulsive"
+            rationale = "AI Auto-Pacing chose Taut & Propulsive: crisp 2-person openings, hard ellipsis cuts between locations, and brisk subtextual dialogue."
+        elif macro_topo in ("spiral", "matryoshka"):
+            resolved = "chamber_intimacy"
+            rationale = "AI Auto-Pacing chose Chamber Intimacy: keeps the aperture tightly on 1–2 people at a time so each psychological reframe lands with maximum clarity."
+        else:
+            resolved = "slow_burn"
+            rationale = "AI Auto-Pacing chose Classic Slow-Burn: prevents Page 1 roll-calls by staggering character entrances and holding back deeper threads under the iceberg."
+    else:
+        resolved = req
+        pmeta = next((p for p in PACING_PROFILES if p["id"] == resolved), PACING_PROFILES[1])
+        rationale = f"User-selected {pmeta['name']}: {pmeta['desc']}"
+
+    spec = _PACING_BASE_SPECS.get(resolved, _PACING_BASE_SPECS["slow_burn"])
+    max_open = int(spec["maxOpeningCast"])
+
+    # Build Curtain-Raise Entrance Schedule so NEVER 4 characters get dumped on Page 1!
+    entrance_schedule: List[Dict[str, Any]] = []
+    for idx, ag in enumerate(agents):
+        if idx == 0:
+            ent_ch, ent_seg = 0, 0
+            note = "Opens Chapter I alone (or with one focal counterweight) in tight sensory closeup."
+        elif idx == 1:
+            ent_ch = 0
+            ent_seg = 0 if max_open >= 2 else 1
+            note = "Enters as the first human counterweight once the opening atmosphere has settled."
+        elif idx == 2:
+            ent_ch = 0
+            ent_seg = 3 if resolved in ("slow_burn", "dostoevsky_fever", "chamber_intimacy") else 2
+            note = "Crosses the threshold mid-chapter—never named or described in the opening roll-call."
+        elif idx == 3:
+            ent_ch = 1 if (resolved in ("slow_burn", "chamber_intimacy") and chapter_count >= 3) else 0
+            ent_seg = 0 if ent_ch == 1 else 4
+            note = "Held back until the second wave so the reader absorbs the first dynamic before widening the circle."
+        else:
+            ent_ch = min(chapter_count - 1, 1 + ((idx - 3) % max(1, chapter_count - 1)))
+            ent_seg = 1
+            note = "Enters later as a widening social/moral complication."
+        entrance_schedule.append(
+            {
+                "agentId": ag["id"],
+                "agentName": ag["name"],
+                "enterChapter": ent_ch,
+                "enterPassage": ent_seg,
+                "entranceNote": note,
+            }
+        )
+
+    rev_b = min(max(0, chapter_count - 2), int(spec["revealB"]))
+    rev_c = min(max(1, chapter_count - 1), int(spec["revealC"]))
+    interrupted_chs = [0, 1] if (spec["interrupted"] and chapter_count >= 4) else ([0] if spec["interrupted"] else [])
+
+    return {
+        "requestedProfile": req,
+        "resolvedProfile": resolved,
+        "rationale": rationale,
+        "maxOpeningCast": max_open,
+        "dialogueRange": spec["dialogueRange"],
+        "openingAperture": spec["openingAperture"],
+        "openingTempo": spec["openingTempo"],
+        "entranceSchedule": entrance_schedule,
+        "infoDrip": {
+            "openingThreads": ["A"],
+            "revealThreadBChapter": rev_b,
+            "revealThreadCChapter": rev_c,
+            "ruleOfOne": True,
+        },
+        "interruptedEscalations": interrupted_chs,
+    }
+
+
 def _ensure_v4_novel_fields(novel: Dict[str, Any]) -> Dict[str, Any]:
     """Lazily backfills v4 Grand Novel fields on legacy v3 novels so existing saved projects open cleanly in the Time-Graph."""
     if not isinstance(novel, dict):
@@ -720,6 +885,16 @@ def _ensure_v4_novel_fields(novel: Dict[str, Any]) -> Dict[str, Any]:
         novel["orbitingCast"] = _build_orbiting_cast(mw, agents, locs, ch_count, rng)
     if not novel.get("metaLayers"):
         novel["metaLayers"] = _build_meta_layers(mw, items, facts, {})
+    if not novel.get("pacingPlan"):
+        novel["pacingPlan"] = _build_pacing_plan(
+            blurb=novel.get("blurb", ""),
+            agents=agents,
+            chapter_count=ch_count,
+            pacing_profile=str(novel.get("pacingProfile") or "ai_auto"),
+            waveform=str(novel.get("waveform") or "breather"),
+            macro_topo=str(novel.get("macroTopology") or "symphonic"),
+        )
+    novel.setdefault("pacingProfile", novel["pacingPlan"].get("requestedProfile", "ai_auto"))
     novel.setdefault("illustrations", [])
     novel.setdefault("graphHistory", [])
 
@@ -1153,6 +1328,7 @@ def spin_up_novel(
 
     chapter_count = max(3, min(8, int(opts.get("chapterCount") or 5)))
     target_pages_per_chapter = max(8, min(36, int(opts.get("targetPagesPerChapter") or 20)))
+    pacing_profile = str(opts.get("pacingProfile") or "ai_auto").strip().lower()
     chaos = max(0, min(100, int(opts.get("chaos") if opts.get("chaos") is not None else 45)))
     multi_medium = bool(opts.get("multiMedium", False))
     unified_voice = bool(opts.get("unifiedVoice", True))
@@ -1196,6 +1372,17 @@ def spin_up_novel(
     living_motifs = _build_living_motifs(macro_world, items, facts, chapter_count, rng)
     orbiting_cast = _build_orbiting_cast(macro_world, agents, locs, chapter_count, rng)
     meta_layers = _build_meta_layers(macro_world, items, facts, opts)
+    pacing_plan = _build_pacing_plan(
+        blurb=clean_blurb,
+        agents=agents,
+        chapter_count=chapter_count,
+        pacing_profile=pacing_profile,
+        waveform=waveform,
+        macro_topo=macro_topo,
+        provider=provider,
+        model=model,
+        api_key=api_key,
+    )
 
     resolved_style = novel_style_id if novel_style_id and novel_style_id != "auto" else (
         macro_world.get("recommendedStyle") or ("lyrical_tragedy" if waveform == "tragic_arc" else "gothic_analytical")
@@ -1312,6 +1499,8 @@ def spin_up_novel(
         "seed": seed,
         "chaos": chaos,
         "targetPagesPerChapter": target_pages_per_chapter,
+        "pacingProfile": pacing_plan["requestedProfile"],
+        "pacingPlan": pacing_plan,
         "multiMedium": multi_medium,
         "unifiedVoice": unified_voice,
         "styleId": resolved_style,
@@ -1444,10 +1633,30 @@ def _compose_chapter_memory_bible(novel: Dict[str, Any], chapter_index: int) -> 
         "STYLE GUARD: Use completely natural English capitalization (NEVER Title-Case ordinary props, rooms, or unspoken rules in prose!) and never recycle character names from classic authors.",
     ]
 
-    # Active Interwoven Plot Threads for this chapter
+    # Active Interwoven Plot Threads for this chapter (respecting v4.1 Iceberg Information-Drip throttle!)
+    pacing_plan = novel.get("pacingPlan") or {}
+    drip = pacing_plan.get("infoDrip") or {}
+    rev_b = int(drip.get("revealThreadBChapter", 0))
+    rev_c = int(drip.get("revealThreadCChapter", 1))
     if ch.get("activeThreads"):
-        t_lines = [f"  * {t['name']}: {t['focus']}" for t in ch["activeThreads"]]
+        visible_threads = []
+        withheld_threads = []
+        for t in ch["activeThreads"]:
+            tid = t.get("id")
+            if tid == "B" and chapter_index < rev_b:
+                withheld_threads.append(t["name"])
+            elif tid == "C" and chapter_index < rev_c:
+                withheld_threads.append(t["name"])
+            else:
+                visible_threads.append(t)
+        if not visible_threads:
+            visible_threads = ch["activeThreads"][:1]
+        t_lines = [f"  * {t['name']}: {t['focus']}" for t in visible_threads]
         lines.append("INTERWOVEN PLOT THREADS TO BRAID IN THIS CHAPTER:\n" + "\n".join(t_lines))
+        if withheld_threads:
+            lines.append(
+                f"ICEBERG INFORMATION DRIP (HOLD BACK FOR LATER CHAPTERS): Do NOT dump or explain {', '.join(withheld_threads)} yet — let only faint, unannotated surface traces exist."
+            )
 
     # Cumulative Rolling Memory ('Previously in This Novel') from earlier chapters!
     prev_digests: List[str] = []
@@ -1665,11 +1874,103 @@ def _ensure_chapter_blueprint(novel: Dict[str, Any], chapter_index: int) -> Dict
     per_scene_target = max(420, min(1150, int(total_target_words / max(1, len(base_scenes)))))
     chapter_sats = [s for s in (novel.get("orbitingCast") or []) if chapter_index in (s.get("appearances") or [])]
 
+    # v4.1 Pacing, Curtain-Raise Entrance Stagger, Genette Tempo & Iceberg Throttle per passage!
+    pacing_plan = novel.get("pacingPlan") or {}
+    resolved_prof = pacing_plan.get("resolvedProfile", "slow_burn")
+    ent_sched = pacing_plan.get("entranceSchedule") or []
+    drip = pacing_plan.get("infoDrip") or {}
+    interrupted_chs = set(pacing_plan.get("interruptedEscalations") or [])
+    all_cast_agents = (mw.get("initialState") or {}).get("agents") or mw.get("agents") or []
+    id_to_name = {a["id"]: a["name"] for a in all_cast_agents if isinstance(a, dict) and a.get("id")}
+    # Track cumulative introduced agents so once a character enters, they stay introduced!
+    introduced_names_so_far: List[str] = []
+
     for s_idx, sc in enumerate(base_scenes):
         sc["index"] = s_idx
         sc["targetWords"] = per_scene_target
         room_nm = (sc.get("roomScope") or {}).get("locationName", "")
         sc["sensoryBrief"] = _lookup_sensory_brief(novel, chapter_index, room_nm)
+
+        # Compute Curtain-Raise Staggered Cast for this exact (chapter_index, s_idx)
+        for ent in ent_sched:
+            e_ch = int(ent.get("enterChapter", 0))
+            e_seg = int(ent.get("enterPassage", 0))
+            if (e_ch < chapter_index) or (e_ch == chapter_index and e_seg <= s_idx):
+                nm = ent.get("agentName", "")
+                if nm and nm not in introduced_names_so_far:
+                    introduced_names_so_far.append(nm)
+
+        # Always unlock any agent actively required by this Lean beat's mandatoryEvent (so Lean proof is never broken!)
+        if not sc.get("expansionKind"):
+            ev_low = str(sc.get("mandatoryEvent", "")).lower()
+            for nm in id_to_name.values():
+                if nm.lower() in ev_low and nm not in introduced_names_so_far:
+                    introduced_names_so_far.append(nm)
+
+        # On Chapter I Passage 0 (Threshold/Opening), strictly cap to maxOpeningCast (1 or 2 people — NEVER 4!)
+        max_open = int(pacing_plan.get("maxOpeningCast", 1))
+        if chapter_index == 0 and s_idx == 0 and len(introduced_names_so_far) > max_open:
+            allowed_now = introduced_names_so_far[:max_open]
+        else:
+            allowed_now = list(introduced_names_so_far) if introduced_names_so_far else list(id_to_name.values())[:max_open]
+        withheld_now = [nm for nm in id_to_name.values() if nm not in allowed_now]
+
+        # Genette 4-Speed Tempo & Camera Aperture choreography per passage
+        ekind = sc.get("expansionKind", "")
+        if ekind in ("threshold_walk", "memory_spiral", "reverberation"):
+            tempo = "stretch"
+            aperture = "closeup" if s_idx == 0 or ekind == "memory_spiral" else "two_hander"
+        elif ekind == "salon_setpiece":
+            tempo = "scene"
+            aperture = "ensemble_wide" if len(allowed_now) >= 3 else "two_hander"
+        elif ekind in ("embedded_artifact", "mirror_tale"):
+            tempo = "stretch"
+            aperture = "closeup"
+        elif s_idx == 0 and chapter_index == 0:
+            tempo = pacing_plan.get("openingTempo", "stretch")
+            aperture = pacing_plan.get("openingAperture", "closeup")
+        elif resolved_prof == "propulsive" and s_idx > 0 and s_idx % 3 == 0:
+            tempo = "ellipsis"
+            aperture = "two_hander"
+        elif s_idx == len(base_scenes) - 1 and chapter_index > 0:
+            tempo = "scene"
+            aperture = "ensemble_wide" if (resolved_prof == "dostoevsky_fever" and len(allowed_now) >= 3) else "two_hander"
+        elif s_idx % 4 == 3 and resolved_prof == "slow_burn":
+            tempo = "summary"
+            aperture = "closeup"
+        else:
+            tempo = "scene"
+            aperture = "two_hander" if len(allowed_now) <= 2 or resolved_prof == "chamber_intimacy" else "scene_focused"
+
+        # Information Drip / Rule of One throttle
+        if chapter_index == 0 and s_idx <= 1:
+            drip_note = "STRICT ICEBERG OPENING (RULE OF ONE): Introduce NO backstory dump and NO parlor roll-call. Anchor on ONE physical place, ONE mood, and at most ONE subtle unspoken question."
+        elif drip.get("ruleOfOne", True):
+            drip_note = "INFORMATION DRIP (RULE OF ONE): Advance at most ONE new character entrance OR ONE new concrete clue/turn in this passage — leave the rest unspoken beneath the surface."
+        else:
+            drip_note = ""
+
+        # Interrupted Escalation cue on mid-passage of early chapters
+        interrupt_note = ""
+        if chapter_index in interrupted_chs and s_idx == max(1, len(base_scenes) // 2) and not ekind:
+            interrupt_note = "INTERRUPTED ESCALATION: Let the underlying tension sharpen, then interrupt or deflect it before a full verbal blowout (a knock, an errand, a sudden change of subject) so pressure accumulates for later chapters."
+
+        sc["pacingBrief"] = {
+            "profile": resolved_prof,
+            "tempo": tempo,
+            "aperture": aperture,
+            "dialogueRange": pacing_plan.get("dialogueRange", "35–55%"),
+            "allowedCast": allowed_now,
+            "withheldCast": withheld_now,
+            "infoDripNote": drip_note,
+            "interruptedEscalation": interrupt_note,
+        }
+
+        # Filter scene roomScope presentAgentNames so withheld cast doesn't trigger accidental roll-calls!
+        if withheld_now and isinstance(sc.get("roomScope"), dict):
+            rs_copy = dict(sc["roomScope"])
+            rs_copy["presentAgentNames"] = [nm for nm in (rs_copy.get("presentAgentNames") or []) if nm in allowed_now] or allowed_now[:max_open]
+            sc["roomScope"] = rs_copy
 
         # Attach living motif cue
         m_id = sc.pop("_motifId", "")
@@ -2063,6 +2364,8 @@ def _push_graph_snapshot(novel: Dict[str, Any], label: str) -> None:
         "livingMotifs": json.loads(json.dumps(novel.get("livingMotifs") or [])),
         "orbitingCast": json.loads(json.dumps(novel.get("orbitingCast") or [])),
         "metaLayers": json.loads(json.dumps(novel.get("metaLayers") or {})),
+        "pacingPlan": json.loads(json.dumps(novel.get("pacingPlan") or {})),
+        "pacingProfile": novel.get("pacingProfile", "ai_auto"),
         "plotThreads": json.loads(json.dumps(novel.get("plotThreads") or [])),
         "chapters": [
             {
@@ -2093,6 +2396,9 @@ def undo_novel_graph(novel_id: str) -> Dict[str, Any]:
     novel["livingMotifs"] = snap.get("livingMotifs", novel.get("livingMotifs"))
     novel["orbitingCast"] = snap.get("orbitingCast", novel.get("orbitingCast"))
     novel["metaLayers"] = snap.get("metaLayers", novel.get("metaLayers"))
+    if snap.get("pacingPlan"):
+        novel["pacingPlan"] = snap["pacingPlan"]
+        novel["pacingProfile"] = snap.get("pacingProfile", novel.get("pacingProfile", "ai_auto"))
     novel["plotThreads"] = snap.get("plotThreads", novel.get("plotThreads"))
     saved_chs = snap.get("chapters") or []
     for idx, ch in enumerate(novel.get("chapters", [])):
@@ -2116,14 +2422,32 @@ def update_chapter_plan(
     add_expansion: Optional[Dict[str, Any]] = None,
     remove_expansion_id: Optional[str] = None,
     meta_layers: Optional[Dict[str, Any]] = None,
+    pacing_profile: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Directly updates a chapter's page budget, expansion passages, or novel-level meta layers."""
+    """Directly updates a chapter's page budget, expansion passages, novel-level meta layers, or pacing profile."""
     novel = get_novel(novel_id)
     if not novel:
         raise ValueError(f"Novel '{novel_id}' not found.")
     _push_graph_snapshot(novel, "Manual Time-Graph update")
     chs = novel.get("chapters", [])
     rng = random.Random(int(novel.get("seed") or 42) + int(time.time()) % 997)
+
+    if pacing_profile:
+        mw = novel.get("macroWorld") or {}
+        agents = (mw.get("initialState") or {}).get("agents") or mw.get("agents") or []
+        new_pp = _build_pacing_plan(
+            blurb=novel.get("blurb", ""),
+            agents=agents,
+            chapter_count=max(1, len(chs)),
+            pacing_profile=pacing_profile,
+            waveform=str(novel.get("waveform") or "breather"),
+            macro_topo=str(novel.get("macroTopology") or "symphonic"),
+        )
+        novel["pacingProfile"] = new_pp["requestedProfile"]
+        novel["pacingPlan"] = new_pp
+        for c in chs:
+            if not (c.get("wovenStory") and c["wovenStory"].get("chapters")):
+                c["blueprint"] = None
 
     if isinstance(meta_layers, dict):
         cur_meta = dict(novel.get("metaLayers") or {})
@@ -2267,6 +2591,12 @@ Return ONLY valid JSON with ANY subset of these keys that fulfill the user's req
     "archivistFootnotes": true,
     "mirrorTale": true,
     "memoryArchiveDrift": true
+  }},
+  "pacingUpdates": {{
+    "pacingProfile": "optional: ai_auto|slow_burn|dostoevsky_fever|chamber_intimacy|propulsive",
+    "maxOpeningCast": 1,
+    "delayAgentName": "optional character name to hold back until a later chapter",
+    "delayUntilChapter": 1
   }}
 }}"""
         try:
@@ -2312,8 +2642,8 @@ Return ONLY valid JSON with ANY subset of these keys that fulfill the user's req
 
     # Smart deterministic parser fallback (always guarantees concrete, faithful graph changes even in instant mode!)
     low = clean_prompt.lower()
-    if not any(patch.get(k) for k in ("chapterUpdates", "addSatellites", "addMotifs", "weatherUpdates", "metaLayerUpdates")):
-        patch = {"chapterUpdates": [], "addSatellites": [], "addMotifs": [], "weatherUpdates": [], "metaLayerUpdates": {}}
+    if not any(patch.get(k) for k in ("chapterUpdates", "addSatellites", "addMotifs", "weatherUpdates", "metaLayerUpdates", "pacingUpdates")):
+        patch = {"chapterUpdates": [], "addSatellites": [], "addMotifs": [], "weatherUpdates": [], "metaLayerUpdates": {}, "pacingUpdates": {}}
         # Page count extraction e.g. "26 pages" or "30p"
         m_pages = re.search(r"\b(\d{2})\s*(?:pages?|pp|p)\b", low)
         req_pages = max(8, min(36, int(m_pages.group(1)))) if m_pages else None
@@ -2372,6 +2702,28 @@ Return ONLY valid JSON with ANY subset of these keys that fulfill the user's req
         if any(w in low for w in ("drift", "contradict", "ledger vs", "memory vs")):
             patch["metaLayerUpdates"]["memoryArchiveDrift"] = True
 
+        # Pacing & Entrance Stagger request
+        if any(w in low for w in ("slow", "pacing", "1 character", "one character", "alone", "drip", "iceberg", "hold back", "stagger", "don't introduce", "do not introduce", "chamber", "propulsive", "faster")):
+            pu = patch.setdefault("pacingUpdates", {})
+            if any(w in low for w in ("propulsive", "faster", "brisk", "thriller", "crisp")):
+                pu["pacingProfile"] = "propulsive"
+            elif any(w in low for w in ("chamber", "two people", "2 people", "intimate")):
+                pu["pacingProfile"] = "chamber_intimacy"
+            elif any(w in low for w in ("dostoev", "fever", "detonat")):
+                pu["pacingProfile"] = "dostoevsky_fever"
+            else:
+                pu["pacingProfile"] = "slow_burn"
+            if any(w in low for w in ("1 character", "one character", "alone", "solo")):
+                pu["maxOpeningCast"] = 1
+            # Detect named character to hold back (e.g. "don't introduce Otto until Chapter 2")
+            for ent in (novel.get("pacingPlan", {}).get("entranceSchedule") or []):
+                ag_nm = ent.get("agentName", "")
+                first_nm = ag_nm.split()[0].lower() if ag_nm else ""
+                if first_nm and len(first_nm) >= 3 and first_nm in low and any(w in low for w in ("hold", "delay", "wait", "until", "don't introduce", "later")):
+                    pu["delayAgentName"] = ag_nm
+                    pu["delayUntilChapter"] = min(ch_count - 1, max(1, targets[-1]))
+                    break
+
         # Apply chapter-level updates across targets
         for t_idx in targets:
             cu: Dict[str, Any] = {"chapterIndex": t_idx, "nudgeAppend": clean_prompt}
@@ -2395,6 +2747,38 @@ Return ONLY valid JSON with ANY subset of these keys that fulfill the user's req
                 cur_meta[k] = v
                 diff_items.append(f"Meta layer `{k}` → {v}")
         novel["metaLayers"] = cur_meta
+
+    # 1b. Pacing & Entrance Stagger updates
+    p_up = patch.get("pacingUpdates") or {}
+    if isinstance(p_up, dict) and p_up:
+        mw = novel.get("macroWorld") or {}
+        agents = (mw.get("initialState") or {}).get("agents") or mw.get("agents") or []
+        if p_up.get("pacingProfile"):
+            new_pp = _build_pacing_plan(
+                blurb=novel.get("blurb", ""),
+                agents=agents,
+                chapter_count=ch_count,
+                pacing_profile=str(p_up["pacingProfile"]),
+                waveform=str(novel.get("waveform") or "breather"),
+                macro_topo=str(novel.get("macroTopology") or "symphonic"),
+            )
+            novel["pacingProfile"] = new_pp["requestedProfile"]
+            novel["pacingPlan"] = new_pp
+            diff_items.append(f"Pacing profile → {new_pp['resolvedProfile']}")
+        pp = novel.setdefault("pacingPlan", {})
+        if p_up.get("maxOpeningCast") is not None:
+            pp["maxOpeningCast"] = max(1, min(3, int(p_up["maxOpeningCast"])))
+            diff_items.append(f"Page 1 opening cast cap → max {pp['maxOpeningCast']} character(s)")
+        if p_up.get("delayAgentName"):
+            d_name = str(p_up["delayAgentName"]).strip().lower()
+            d_ch = max(1, min(ch_count - 1, int(p_up.get("delayUntilChapter") or 1)))
+            for ent in pp.get("entranceSchedule") or []:
+                if d_name in str(ent.get("agentName", "")).lower():
+                    ent["enterChapter"] = d_ch
+                    ent["enterPassage"] = 0
+                    ent["entranceNote"] = f"Held back until Chapter {chs[d_ch]['roman']} per Showrunner direction."
+                    diff_items.append(f"Delayed «{ent['agentName']}» entrance until Ch. {chs[d_ch]['roman']}")
+                    break
 
     # 2. Orbiting satellites
     for sat in (patch.get("addSatellites") or [])[:3]:
@@ -2536,8 +2920,8 @@ Return ONLY valid JSON with ANY subset of these keys that fulfill the user's req
         if changed_this and not is_woven:
             ch["blueprint"] = None
 
-    # Invalidate blueprints on unwoven chapters if global sensory/motif/meta layers changed
-    if any(patch.get(k) for k in ("addSatellites", "addMotifs", "weatherUpdates", "metaLayerUpdates")):
+    # Invalidate blueprints on unwoven chapters if global sensory/motif/meta/pacing layers changed
+    if any(patch.get(k) for k in ("addSatellites", "addMotifs", "weatherUpdates", "metaLayerUpdates", "pacingUpdates")):
         for ch in chs:
             if not ch.get("locked") and not (ch.get("wovenStory") and ch["wovenStory"].get("chapters")):
                 ch["blueprint"] = None

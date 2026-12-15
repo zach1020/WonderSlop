@@ -252,6 +252,14 @@
     { id: "reverberation", name: "Quiet Reverberation", short: "Aftermath" },
   ];
 
+  const PACING_PROFILE_OPTIONS = [
+    { id: "ai_auto", name: "AI Auto-Choreographed (Recommended)" },
+    { id: "slow_burn", name: "Classic Slow-Burn (Proust / James)" },
+    { id: "dostoevsky_fever", name: "Dostoevskian Fever (Quiet → Detonation)" },
+    { id: "chamber_intimacy", name: "Chamber Intimacy (1–2 People Focus)" },
+    { id: "propulsive", name: "Taut & Propulsive (Noir / Thriller)" },
+  ];
+
   const WAVEFORM_OPTIONS = [
     { id: "breather", name: "Novel Breather (Peaks & Quiet Valleys)" },
     { id: "tragic_arc", name: "Tragic Arc (Warmth → Shatter)" },
@@ -341,6 +349,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       waveform: "breather",
       chapterCount: 6,
       targetPagesPerChapter: 20,
+      pacingProfile: "ai_auto",
       chaos: 45,
       unifiedVoice: true,
       styleId: "auto",
@@ -5170,6 +5179,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           waveform: n.waveform,
           chapterCount: Number(n.chapterCount || 6),
           targetPagesPerChapter: Number(n.targetPagesPerChapter || 20),
+          pacingProfile: n.pacingProfile || "ai_auto",
           chaos: Number(n.chaos ?? 45),
           unifiedVoice: Boolean(n.unifiedVoice),
           styleId: n.styleId || "auto",
@@ -5671,6 +5681,12 @@ She did what the Service required of a keeper who finds an irregularity. She ini
                 </select>
               </div>
               <div>
+                <label class="eb" for="novelPacing">Pacing &amp; Info Drip</label>
+                <select id="novelPacing" style="margin-top:6px">
+                  ${PACING_PROFILE_OPTIONS.map((p) => `<option value="${p.id}" ${n.pacingProfile === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
                 <label class="eb" for="novelPovMode">Narrator / POV Continuity</label>
                 <select id="novelPovMode" style="margin-top:6px">
                   ${POV_CONTINUITY_OPTIONS.map((p) => `<option value="${p.id}" ${n.povMode === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
@@ -5926,6 +5942,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               <button class="tg-suggest-chip" data-prompt="Introduce a nosy orbiting clerk who pops in early and boomerangs back with a contradicting receipt" type="button">+ Boomerang pop-in character</button>
               <button class="tg-suggest-chip" data-prompt="Add a Proustian involuntary-memory spiral triggered by the smell of bitter almonds and wet wool" type="button">+ Proustian memory &amp; scent motif</button>
               <button class="tg-suggest-chip" data-prompt="Turn on Archivist Footnotes and insert a documentary parish ledger discrepancy" type="button">+ Archivist footnotes &amp; ledger artifact</button>
+              <button class="tg-suggest-chip" data-prompt="Slow the opening pacing way down: strictly 1 character on Page 1, hold back extra cast entrances, and drip buried secrets slowly" type="button">+ Slow Page 1 (1 character &amp; iceberg drip)</button>
             </div>
           </div>
           ${diffBannerHtml}
@@ -5977,6 +5994,44 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               .join("")}
           </div>
         `;
+      } else if (n.atlasTab === "pacing") {
+        const pp = nov.pacingPlan || {};
+        const entList = pp.entranceSchedule || [];
+        const drip = pp.infoDrip || {};
+        atlasBodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center">
+              <div style="flex:0 1 320px">
+                <label class="eb" for="livePacingSelect">Active Pacing Profile</label>
+                <select id="livePacingSelect" style="margin-top:4px">
+                  ${PACING_PROFILE_OPTIONS.map((p) => `<option value="${p.id}" ${(pp.requestedProfile || nov.pacingProfile || "ai_auto") === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="export-arrow" style="flex:1 1 320px">
+                <strong>Choreography (${esc(pp.resolvedProfile || "slow_burn")}) · Page 1 Cap: max ${Number(pp.maxOpeningCast || 1)} character${Number(pp.maxOpeningCast || 1) === 1 ? "" : "s"}</strong><br>
+                <span style="color:var(--soft)">${esc(pp.rationale || "")}</span>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+              ${entList
+                .map(
+                  (e) => `
+                <div class="export-arrow">
+                  <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                    <strong>${esc(e.agentName)}</strong>
+                    <span class="mono" style="font-size:11px;color:var(--claret)">Ch. ${chs[e.enterChapter]?.roman || e.enterChapter + 1} · P.${Number(e.enterPassage || 0) + 1}</span>
+                  </div>
+                  <div style="font-size:13px;color:var(--soft);margin-top:4px">${esc(e.entranceNote || "")}</div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+            <div style="font-size:13.5px;color:var(--soft);border-top:1px solid var(--line);padding-top:10px">
+              <strong>Iceberg Information Drip:</strong> Thread A opens in Ch. I · Thread B surfaces in Ch. ${chs[drip.revealThreadBChapter]?.roman || Number(drip.revealThreadBChapter || 0) + 1} · Thread C surfaces in Ch. ${chs[drip.revealThreadCChapter]?.roman || Number(drip.revealThreadCChapter || 1) + 1} · Dialogue rhythm: ${esc(pp.dialogueRange || "")}
+            </div>
+          </div>
+        `;
       } else if (n.atlasTab === "meta") {
         atlasBodyHtml = `
           <div style="display:flex;flex-direction:column;gap:14px">
@@ -6025,6 +6080,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       const atlasPlateHtml = `
         <section class="plate" style="margin-top:20px;padding:20px 24px;display:flex;flex-direction:column;gap:14px">
           <div class="v4-tab-bar">
+            <button class="btn ${n.atlasTab === "pacing" ? "p" : "q"} v4-atlas-tab" data-tab="pacing" type="button">Pacing &amp; Entrances (${esc(nov.pacingPlan?.resolvedProfile || "auto")})</button>
             <button class="btn ${n.atlasTab === "motifs" ? "p" : "q"} v4-atlas-tab" data-tab="motifs" type="button">Living Motifs (${(nov.livingMotifs || []).length})</button>
             <button class="btn ${n.atlasTab === "orbiting" ? "p" : "q"} v4-atlas-tab" data-tab="orbiting" type="button">Orbiting Pop-In Cast (${(nov.orbitingCast || []).length})</button>
             <button class="btn ${n.atlasTab === "sensory" ? "p" : "q"} v4-atlas-tab" data-tab="sensory" type="button">5-Sense Place Atlas (${(nov.sensoryAtlas?.locations || []).length})</button>
@@ -6167,6 +6223,10 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     if (topoEl) topoEl.onchange = () => { n.macroTopology = topoEl.value; };
     const wfEl = root.querySelector("#novelWaveform");
     if (wfEl) wfEl.onchange = () => { n.waveform = wfEl.value; };
+    const pacEl = root.querySelector("#novelPacing");
+    if (pacEl) pacEl.onchange = () => { n.pacingProfile = pacEl.value; };
+    const livePacEl = root.querySelector("#livePacingSelect");
+    if (livePacEl) livePacEl.onchange = () => updateActiveNovelPlan({ pacingProfile: livePacEl.value });
     const povEl = root.querySelector("#novelPovMode");
     if (povEl) povEl.onchange = () => { n.povMode = povEl.value; };
     const stEl = root.querySelector("#novelStyle");

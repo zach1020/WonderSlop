@@ -32,6 +32,7 @@ from narrator import narrate_plot
 from novel_engine import (
     EXPANSION_KINDS,
     MACRO_TOPOLOGIES,
+    PACING_PROFILES,
     TENSION_WAVEFORMS,
     delete_novel,
     direct_novel_graph,
@@ -178,6 +179,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                         "waveforms": TENSION_WAVEFORMS,
                         "lenses": DRAMATIC_LENSES,
                         "expansionKinds": EXPANSION_KINDS,
+                        "pacingProfiles": PACING_PROFILES,
                     }
                 )
             elif path == "/api/novel/list":
@@ -635,6 +637,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                     add_expansion=body.get("addExpansion"),
                     remove_expansion_id=body.get("removeExpansionId"),
                     meta_layers=body.get("metaLayers"),
+                    pacing_profile=body.get("pacingProfile"),
                 )
                 self._send_json(res)
             elif path == "/api/novel/title":

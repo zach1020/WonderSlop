@@ -654,6 +654,8 @@ def test_http_e2e():
         assert n_opts["ok"] is True and len(n_opts["macroTopologies"]) == 8 and len(n_opts["waveforms"]) >= 4
         assert n_opts["macroTopologies"][0]["id"] == "symphonic"
         assert len(n_opts.get("expansionKinds") or []) == 6
+        assert len(n_opts.get("pacingProfiles") or []) == 5
+        assert n_opts["pacingProfiles"][0]["id"] == "ai_auto"
         _, n_rand = _post_json(base, "/api/novel/random-pitch", {"seed": 123})
         assert n_rand["ok"] is True and len(n_rand["blurb"]) > 40
 
@@ -690,6 +692,9 @@ def test_http_e2e():
         assert len(sym_nov.get("livingMotifs") or []) == 4
         assert len(sym_nov.get("orbitingCast") or []) >= 4
         assert sym_nov.get("metaLayers", {}).get("archivistFootnotes") is True
+        assert sym_nov.get("pacingPlan", {}).get("requestedProfile") == "ai_auto"
+        assert sym_nov.get("pacingPlan", {}).get("maxOpeningCast", 99) <= 2
+        assert len(sym_nov.get("pacingPlan", {}).get("entranceSchedule") or []) >= 2
         assert isinstance(sym_nov.get("illustrations"), list)
         assert all(c["styleId"] == "gothic_analytical" for c in sym_nov["chapters"])
         assert all(len(c.get("activeThreads") or []) >= 1 for c in sym_nov["chapters"])
@@ -715,21 +720,25 @@ def test_http_e2e():
         _, undone = _post_json(base, "/api/novel/graph-undo", {"novelId": sym_nov["id"]})
         assert undone["ok"] is True and undone["novel"]["chapters"][1]["targetPages"] == 24
 
-        # Direct manual chapter plan update
+        # Direct manual chapter plan update + live pacingProfile switch
         _, planned = _post_json(
             base,
             "/api/novel/update-chapter-plan",
-            {"novelId": sym_nov["id"], "chapterIndex": 0, "targetPages": 28, "addExpansion": {"kind": "embedded_artifact", "label": "Forged Survey Page"}},
+            {"novelId": sym_nov["id"], "chapterIndex": 0, "targetPages": 28, "pacingProfile": "slow_burn", "addExpansion": {"kind": "embedded_artifact", "label": "Forged Survey Page"}},
         )
         assert planned["ok"] is True and planned["novel"]["chapters"][0]["targetPages"] == 28
+        assert planned["novel"]["pacingPlan"]["resolvedProfile"] == "slow_burn"
+        assert planned["novel"]["pacingPlan"]["maxOpeningCast"] == 1
 
-        # Weave streaming segment 0 (verifying interleaved expansion scenes boost total passages)
+        # Weave streaming segment 0 (verifying interleaved expansion scenes + Curtain-Raise Page 1 cap <= 1 character!)
         _, seg0 = _post_json(
             base,
             "/api/novel/weave-segment",
             {"novelId": sym_nov["id"], "chapterIndex": 0, "segmentIndex": 0, "provider": "instant", "resetChapter": True},
         )
         assert seg0["ok"] is True and seg0["segmentIndex"] == 0 and seg0["segmentsTotal"] >= 7
+        p0_brief = seg0["chapter"]["blueprint"]["scenes"][0].get("pacingBrief") or {}
+        assert len(p0_brief.get("allowedCast") or []) == 1 and len(p0_brief.get("withheldCast") or []) >= 1
         assert seg0["chapter"]["wovenStory"]["wordCount"] > 0
 
         # Weave the embedded artifact / footnote chapter and verify DOCX/PDF/EPUB export with artifacts & footnotes
