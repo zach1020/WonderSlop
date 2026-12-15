@@ -649,11 +649,45 @@ def test_http_e2e():
         assert all(b["action"]["actor"] != "vance" for b in off_run["beats"])
         print("[PASS] v3 Tension Waveforms (breather) & Silent Offscreen World Ticks verified in Lean 4")
 
-        # 22. v3 Fractal Novel Engine (Showrunner's Corkboard, Macro-Topologies, Unreliable Diff, Echo Ledger, Retro-Seeding, Exports)
+        # 22. v3 Fractal Novel Engine (Showrunner's Corkboard, Macro-Topologies, Symphonic Threads, Streaming Segment Weave, Unreliable Diff, Echo Ledger, Retro-Seeding, Exports)
         n_opts = _get_json(base, "/api/novel/options")
-        assert n_opts["ok"] is True and len(n_opts["macroTopologies"]) == 7 and len(n_opts["waveforms"]) >= 4
+        assert n_opts["ok"] is True and len(n_opts["macroTopologies"]) == 8 and len(n_opts["waveforms"]) >= 4
+        assert n_opts["macroTopologies"][0]["id"] == "symphonic"
         _, n_rand = _post_json(base, "/api/novel/random-pitch", {"seed": 123})
         assert n_rand["ok"] is True and len(n_rand["blurb"]) > 40
+
+        # 22a. Verify default Classic Interwoven Novel (symphonic) + Unified Voice Lock + plotThreads + streaming /api/novel/weave-segment
+        status_sym, n_sym = _post_json(
+            base,
+            "/api/novel/spin-up",
+            {
+                "blurb": n_rand["blurb"],
+                "options": {
+                    "macroTopology": "symphonic",
+                    "chapterCount": 3,
+                    "unifiedVoice": True,
+                    "styleId": "russian_realist",
+                    "povMode": "continuous_narrator",
+                },
+                "provider": "instant",
+            },
+        )
+        assert status_sym == 200 and n_sym["ok"] is True
+        sym_nov = n_sym["novel"]
+        assert sym_nov["macroTopology"] == "symphonic"
+        assert sym_nov["unifiedVoice"] is True
+        assert sym_nov["povMode"] == "continuous_narrator"
+        assert len(sym_nov.get("plotThreads") or []) == 3
+        assert all(c["styleId"] == "russian_realist" for c in sym_nov["chapters"])
+        assert all(len(c.get("activeThreads") or []) >= 1 for c in sym_nov["chapters"])
+        _, seg0 = _post_json(
+            base,
+            "/api/novel/weave-segment",
+            {"novelId": sym_nov["id"], "chapterIndex": 0, "segmentIndex": 0, "provider": "instant", "reset": True},
+        )
+        assert seg0["ok"] is True and seg0["segmentIndex"] == 0 and seg0["segmentsTotal"] >= 1
+        assert seg0["chapter"]["wovenStory"]["wordCount"] > 0
+        _post_json(base, "/api/novel/delete", {"novelId": sym_nov["id"]})
 
         status, n_spun = _post_json(
             base,
@@ -715,7 +749,7 @@ def test_http_e2e():
                 assert r.read().startswith(magic_b)
 
         _post_json(base, "/api/novel/delete", {"novelId": nid})
-        print("[PASS] v3 Fractal Novel Engine (7 Macro-Topologies, Corkboard, Unreliable Diff, Echo Ledger, Retro-Seeding, DOCX/PDF/EPUB/MD) verified")
+        print("[PASS] v3 Fractal Novel Engine (8 Macro-Topologies incl. Symphonic Threads, Unified Voice, Streaming Segment Weave, Corkboard, Unreliable Diff, Echo Ledger, Retro-Seeding, DOCX/PDF/EPUB/MD) verified")
 
     finally:
         httpd.shutdown()

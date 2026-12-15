@@ -40,6 +40,12 @@ NOVELS_DIR = ROOT_DIR / "novels"
 
 MACRO_TOPOLOGIES: List[Dict[str, str]] = [
     {
+        "id": "symphonic",
+        "name": "Classic Interwoven Novel (Symphonic Threads)",
+        "pattern": "Threads A ⇄ B ⇄ C Braiding Continuously",
+        "desc": "One unified authorial voice weaving 3 continuous plot threads (intimate, moral/social, hidden truth) together across every chapter—no fragmented anthology jumps.",
+    },
+    {
         "id": "scheherazade",
         "name": "Scheherazade / Frame-Pressure",
         "pattern": "Frame ⇄ Trojan-Horse Stories",
@@ -234,6 +240,39 @@ def generate_random_novel_pitch(seed: Optional[int] = None) -> Dict[str, Any]:
     }
 
 
+def _build_plot_threads(
+    macro_world: Dict[str, Any],
+    agents: List[Dict[str, Any]],
+    items: List[Dict[str, Any]],
+    facts: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Constructs 3 continuous, interwoven narrative threads (A / B / C) that braid across every chapter."""
+    a0 = agents[0]["name"] if len(agents) > 0 else "the narrator"
+    a1 = agents[1]["name"] if len(agents) > 1 else "the rival"
+    a2 = agents[2]["name"] if len(agents) > 2 else a0
+    f0 = facts[0]["label"] if len(facts) > 0 else "the central unspoken truth"
+    f1 = facts[1]["label"] if len(facts) > 1 else "the hidden debt or betrayal"
+    it0 = items[0]["name"] if items else "the conserved keepsake"
+    law0 = (macro_world.get("laws") or [{}])[0].get("name", "the household's unspoken code")
+    return [
+        {
+            "id": "A",
+            "name": "Thread A · Intimate & Moral Arc",
+            "focus": f"The bruised pride, devotion, and unspoken longing between {a0} and {a1}, carried through everyday gestures and {it0}.",
+        },
+        {
+            "id": "B",
+            "name": "Thread B · Social & Institutional Pressure",
+            "focus": f"The tightening pressure of {law0} and the quiet crisis surrounding {f1} drawing {a2} and the wider circle in.",
+        },
+        {
+            "id": "C",
+            "name": "Thread C · The Buried Truth & Echoes",
+            "focus": f"The slow surfacing of {f0} through offhand remarks, memories, and embedded stories that reframe everything already lived.",
+        },
+    ]
+
+
 def _plan_chapter_blueprints(
     macro_topo: str,
     chapter_count: int,
@@ -244,9 +283,14 @@ def _plan_chapter_blueprints(
     enable_unreliable: bool,
     rng: random.Random,
     waveform: str = "breather",
+    unified_voice: bool = True,
+    novel_style_id: str = "",
+    pov_mode: str = "continuous_narrator",
+    plot_threads: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Designs the nested architecture of chapters/stories-within-stories for the selected macro-topology."""
+    """Designs the chapter architecture for either a unified Classic Interwoven Novel or nested Macro-Topologies."""
     specs: List[Dict[str, Any]] = []
+    threads = plot_threads or _build_plot_threads({}, agents, items, facts)
     if waveform == "tragic_arc":
         lenses_pool = ["ensemble", "paranoia", "tragedy", "redemption", "balanced"]
     elif waveform == "comedy_wave":
@@ -254,14 +298,52 @@ def _plan_chapter_blueprints(
     else:
         lenses_pool = ["ensemble", "paranoia", "heist", "tragedy", "redemption", "balanced", "farce"]
 
+    primary_voice = novel_style_id if novel_style_id and novel_style_id != "auto" else (
+        "lyrical_tragedy" if waveform == "tragic_arc" else ("witty_satire" if waveform == "comedy_wave" else "gothic_analytical")
+    )
+    primary_focalizer = agents[0]["id"] if agents else "omniscient"
+
     for i in range(chapter_count):
         is_first = i == 0
         is_last = i == chapter_count - 1
         ag = agents[i % len(agents)] if agents else {"id": "omniscient", "name": "Lead"}
         next_ag = agents[(i + 1) % len(agents)] if agents else ag
 
+        # Choose 2-3 interwoven threads active in this chapter
+        if is_first:
+            ch_thread_ids = ["A", "B"]
+        elif is_last:
+            ch_thread_ids = ["A", "B", "C"]
+        else:
+            pairs = [["A", "C"], ["B", "C"], ["A", "B"], ["A", "B", "C"]]
+            ch_thread_ids = pairs[(i - 1) % len(pairs)]
+        active_threads = [t for t in threads if t["id"] in ch_thread_ids]
+
         # Role, medium, lens, framing, and boundary export by macro-topology
-        if macro_topo == "scheherazade":
+        if macro_topo == "symphonic":
+            mov_titles = [
+                "Part I · Gathering Clouds",
+                "Part II · Quiet Fractures",
+                "Part III · The Undercurrent",
+                "Part IV · Crossing Thresholds",
+                "Part V · The Weight of What Was Said",
+                "Part VI · Reckoning & Echo",
+                "Part VII · The Long Shadow",
+                "Part VIII · Aftermath",
+            ]
+            role = "collision_climax" if is_last else ("frame" if is_first else "braided_movement")
+            label = mov_titles[i % len(mov_titles)]
+            lens = "tragedy" if (is_last and waveform == "tragic_arc") else lenses_pool[i % len(lenses_pool)]
+            open_m = "image_hook" if is_first else "in_medias_res"
+            end_m = "ironic_echo" if is_last else "quiet_aftermath"
+            med = "screenplay" if (multi_medium and i == max(1, chapter_count // 2)) else "short_story"
+            t_names = " + ".join(t["id"] for t in active_threads)
+            b_exp = (
+                "Final Symphonic Convergence → Braids Threads A, B, and C into one irreversible moral & emotional reckoning."
+                if is_last
+                else f"Continuous Braid (Threads {t_names}) → Advances both threads simultaneously and carries their unresolved tension straight into Chapter {i + 2}."
+            )
+        elif macro_topo == "scheherazade":
             if is_first:
                 role, label = "frame", "Frame I · The Locked Threshold"
                 lens, open_m, end_m, med = "ensemble", "cold_dialogue", "open_aporia", "short_story"
@@ -347,13 +429,26 @@ def _plan_chapter_blueprints(
             med = "screenplay" if (is_doc and multi_medium) else "short_story"
             b_exp = "Exhibit Export → Legally injects verified offstage evidence into the Macro-World."
 
-        voice_pool = _VOICE_ROTATION_SCRIPT if med == "screenplay" else (
-            ["raw_minimalist", "gothic_analytical", "lyrical_tragedy", "calvino_modernist", "rain_noir"]
-            if waveform == "tragic_arc"
-            else _VOICE_ROTATION_PROSE
-        )
-        voice_id = voice_pool[i % len(voice_pool)]
-        focalizer = ag["id"] if (macro_topo in ("rashomon", "braid", "spiral") and not is_last and med != "screenplay") else "omniscient"
+        if med == "screenplay":
+            voice_id = _VOICE_ROTATION_SCRIPT[i % len(_VOICE_ROTATION_SCRIPT)]
+        elif unified_voice:
+            voice_id = primary_voice
+        else:
+            voice_pool = (
+                ["raw_minimalist", "gothic_analytical", "lyrical_tragedy", "calvino_modernist", "rain_noir"]
+                if waveform == "tragic_arc"
+                else _VOICE_ROTATION_PROSE
+            )
+            voice_id = voice_pool[i % len(voice_pool)]
+
+        if med == "screenplay":
+            focalizer = "omniscient"
+        elif pov_mode == "single_focalizer":
+            focalizer = primary_focalizer
+        elif pov_mode == "continuous_narrator":
+            focalizer = "omniscient"
+        else:
+            focalizer = ag["id"] if (macro_topo in ("rashomon", "braid", "spiral") and not is_last) else "omniscient"
 
         # Designate 1 unreliable chapter (Chapter 2 in a 4+ chapter novel) exposed near the end!
         unreliable_cfg = None
@@ -384,10 +479,12 @@ def _plan_chapter_blueprints(
                 "cameraMode": "focalizer" if focalizer != "omniscient" else "active_room",
                 "targetPages": 10 if med == "screenplay" else 12,
                 "depth": 6 if (is_first or is_last) else 5,
+                "activeThreads": active_threads,
                 "boundaryExport": b_exp,
                 "unreliableDiff": unreliable_cfg,
                 "locked": False,
                 "nudgeBlurb": "",
+                "chapterSummary": "",
                 "offscreenTicks": [],
                 "wovenStory": None,
                 "blueprint": None,
@@ -574,23 +671,26 @@ def spin_up_novel(
         opts.setdefault("waveform", rolled["waveform"])
         opts.setdefault("chapterCount", rolled["chapterCount"])
 
-    macro_topo = str(opts.get("macroTopology") or "auto").strip().lower()
+    macro_topo = str(opts.get("macroTopology") or "symphonic").strip().lower()
     valid_topos = [t["id"] for t in MACRO_TOPOLOGIES]
     if macro_topo not in valid_topos:
-        macro_topo = rng.choice(valid_topos)
+        macro_topo = "symphonic" if macro_topo in ("", "default") else rng.choice(valid_topos)
 
     waveform = str(opts.get("waveform") or "breather").strip().lower()
     if waveform not in {w["id"] for w in TENSION_WAVEFORMS}:
         waveform = "breather"
 
     chapter_count = max(3, min(8, int(opts.get("chapterCount") or 5)))
-    chaos = max(0, min(100, int(opts.get("chaos") if opts.get("chaos") is not None else 55)))
-    multi_medium = bool(opts.get("multiMedium", True))
+    chaos = max(0, min(100, int(opts.get("chaos") if opts.get("chaos") is not None else 45)))
+    multi_medium = bool(opts.get("multiMedium", False))
+    unified_voice = bool(opts.get("unifiedVoice", True))
+    novel_style_id = str(opts.get("styleId") or "auto").strip()
+    pov_mode = str(opts.get("povMode") or ("continuous_narrator" if macro_topo == "symphonic" else "single_focalizer")).strip()
     enable_unreliable = bool(opts.get("enableUnreliable", True))
     enable_offscreen = bool(opts.get("enableOffscreen", True))
 
     # 1. Conjure the Macro-World (prefer ensemble / hub / journey for rich multi-chapter cast!)
-    stage_topo = "ensemble" if macro_topo in ("scheherazade", "rashomon", "spiral") else ("journey" if macro_topo in ("cloud_atlas", "braid") else "hub")
+    stage_topo = "ensemble" if macro_topo in ("symphonic", "scheherazade", "rashomon", "spiral") else ("journey" if macro_topo in ("cloud_atlas", "braid") else "hub")
     macro_world = conjure_world(
         user_prompt=clean_blurb,
         twist_mode="ensemble",
@@ -619,8 +719,13 @@ def spin_up_novel(
     items = init_state.get("env", {}).get("items", [])
     locs = init_state.get("env", {}).get("locations", [])
     facts = init_state.get("factDefs", [])
+    plot_threads = _build_plot_threads(macro_world, agents, items, facts)
 
-    # 3. Plan N Fractal Chapters / Embedded Stories
+    resolved_style = novel_style_id if novel_style_id and novel_style_id != "auto" else (
+        macro_world.get("recommendedStyle") or ("lyrical_tragedy" if waveform == "tragic_arc" else "gothic_analytical")
+    )
+
+    # 3. Plan N Chapters (either unified Classic Interwoven Novel OR nested Macro-Topology)
     ch_specs = _plan_chapter_blueprints(
         macro_topo=macro_topo,
         chapter_count=chapter_count,
@@ -631,6 +736,10 @@ def spin_up_novel(
         enable_unreliable=enable_unreliable,
         rng=rng,
         waveform=waveform,
+        unified_voice=unified_voice,
+        novel_style_id=resolved_style,
+        pov_mode=pov_mode,
+        plot_threads=plot_threads,
     )
 
     novel_id = f"novel_{re.sub(r'[^a-z0-9]+', '_', macro_world['name'].lower()).strip('_')[:28]}_{int(time.time())}"
@@ -714,6 +823,10 @@ def spin_up_novel(
         "seed": seed,
         "chaos": chaos,
         "multiMedium": multi_medium,
+        "unifiedVoice": unified_voice,
+        "styleId": resolved_style,
+        "povMode": pov_mode,
+        "plotThreads": plot_threads,
         "enableUnreliable": enable_unreliable,
         "enableOffscreen": enable_offscreen,
         "macroWorld": {**macro_world, "initialState": init_state},
@@ -831,8 +944,25 @@ def _compose_chapter_memory_bible(novel: Dict[str, Any], chapter_index: int) -> 
         f"NOVEL: «{novel['title']}» ({novel['macroTopologyMeta']['name']})",
         f"CHAPTER {ch['roman']} ({ch['label']} · role={ch['role']})",
         f"BOUNDARY EXPORT TO MACRO-NOVEL: {ch['boundaryExport']}",
+        "COHESION & VOICE RULE: Write as ONE continuous, deeply interwoven literary novel—NEVER restart the premise from scratch or re-introduce characters the reader already met in earlier chapters!",
         "STYLE GUARD: Use completely natural English capitalization (NEVER Title-Case ordinary props, rooms, or unspoken rules in prose!) and never recycle character names from classic authors.",
     ]
+
+    # Active Interwoven Plot Threads for this chapter
+    if ch.get("activeThreads"):
+        t_lines = [f"  * {t['name']}: {t['focus']}" for t in ch["activeThreads"]]
+        lines.append("INTERWOVEN PLOT THREADS TO BRAID IN THIS CHAPTER:\n" + "\n".join(t_lines))
+
+    # Cumulative Rolling Memory ('Previously in This Novel') from earlier chapters!
+    prev_digests: List[str] = []
+    for prev_ch in novel["chapters"][:chapter_index]:
+        if prev_ch.get("chapterSummary"):
+            prev_digests.append(f"- Ch. {prev_ch['roman']} ({prev_ch['title']}): {prev_ch['chapterSummary']}")
+        elif prev_ch.get("plot", {}).get("beats"):
+            beats_brief = "; ".join(b["description"] for b in prev_ch["plot"]["beats"][:3])
+            prev_digests.append(f"- Ch. {prev_ch['roman']} ({prev_ch['title']}): {beats_brief}")
+    if prev_digests:
+        lines.append("PREVIOUSLY IN THIS NOVEL (continue seamlessly — do NOT repeat these events!):\n" + "\n".join(prev_digests[-4:]))
 
     # Dormancy & Semantic Drift instructions
     for entry in novel.get("echoLedger", []):
@@ -883,6 +1013,150 @@ def _compose_chapter_memory_bible(novel: Dict[str, Any], chapter_index: int) -> 
         lines.append(f"SHOWRUNNER MID-BOOK NOTE: {ch['nudgeBlurb']}")
 
     return "\n".join(lines)
+
+
+def _ensure_chapter_blueprint(novel: Dict[str, Any], chapter_index: int) -> Dict[str, Any]:
+    ch = novel["chapters"][chapter_index]
+    if ch.get("blueprint") and ch["blueprint"].get("scenes"):
+        return ch["blueprint"]
+    mw = novel["macroWorld"]
+    memory_bible = _compose_chapter_memory_bible(novel, chapter_index)
+    bp = compile_story_blueprint(
+        world_meta=mw,
+        initial_state=ch.get("startState") or mw["initialState"],
+        plot=ch["plot"],
+        target_pages=int(ch.get("targetPages", 10)),
+        style_id=ch.get("styleId"),
+        medium=ch.get("medium", "short_story"),
+        section_mode="continuous",
+        focalizer=ch.get("focalizer", "omniscient"),
+        include_subtext=True,
+        opening_mode=ch.get("openingMode", "in_medias_res"),
+        ending_mode=ch.get("endingMode", "quiet_aftermath"),
+        camera_mode=ch.get("cameraMode", "active_room"),
+        director_notes=memory_bible,
+    )
+    ch["blueprint"] = bp
+    return bp
+
+
+def weave_novel_segment(
+    novel_id: str,
+    chapter_index: int,
+    segment_index: int,
+    provider: str = "gemini",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+    redteam_mode: str = "fast",
+    reset_chapter: bool = False,
+) -> Dict[str, Any]:
+    """Weaves EXACTLY ONE passage (`segment_index`) of a novel chapter and persists immediately.
+    Powers live multi-chapter progress bars, Pause/Resume, and instant hard STOP without losing progress!
+    """
+    novel = get_novel(novel_id)
+    if not novel:
+        raise ValueError(f"Novel '{novel_id}' not found.")
+    ch = novel["chapters"][chapter_index]
+    if reset_chapter or not ch.get("blueprint"):
+        ch["blueprint"] = None
+        if reset_chapter:
+            ch["wovenStory"] = None
+    bp = _ensure_chapter_blueprint(novel, chapter_index)
+    scenes = bp.get("scenes", [])
+    if segment_index < 0 or segment_index >= len(scenes):
+        raise ValueError(f"segment_index {segment_index} out of bounds (0..{len(scenes) - 1})")
+
+    ws = ch.get("wovenStory")
+    if not ws or not isinstance(ws.get("chapters"), list):
+        ws = {
+            "id": f"{novel['id']}_ch_{chapter_index}",
+            "medium": ch.get("medium", "short_story"),
+            "title": f"Chapter {ch['roman']}: {ch['title']}",
+            "subtitle": f"{ch['label']} · {bp['style']['name']}",
+            "badges": ch["plot"].get("badges", ["LEAN VERIFIED"]),
+            "wordCount": 0,
+            "bookPages": 0.0,
+            "chapters": [],
+        }
+
+    # Build continuity tail from previous segment in this chapter, OR end of previous woven chapter!
+    tail = ""
+    if segment_index > 0 and segment_index - 1 < len(ws["chapters"]):
+        prev_p = ws["chapters"][segment_index - 1].get("paragraphs", [])
+        tail = "\n\n".join(prev_p[-2:])[-1000:]
+    elif chapter_index > 0:
+        prev_story = novel["chapters"][chapter_index - 1].get("wovenStory")
+        if prev_story and prev_story.get("chapters"):
+            prev_p = prev_story["chapters"][-1].get("paragraphs", [])
+            tail = "\n\n".join(prev_p[-2:])[-900:]
+
+    sc = scenes[segment_index]
+    if provider == "instant":
+        if ch.get("medium") == "screenplay":
+            paras = [
+                f"INT. {sc.get('roomScope', {}).get('locationName', 'THE ROOM').upper()} - NIGHT",
+                f"{sc['mandatoryEvent']}.",
+                "VOICE (O.S.)\n(quietly)\nYou knew this was coming.",
+            ]
+        else:
+            paras = [f"{sc['mandatoryEvent']}."]
+        woven_seg = {
+            "index": segment_index,
+            "beatStep": sc["beatStep"],
+            "chapterLabel": sc["chapterLabel"],
+            "title": sc["title"],
+            "plane": sc["plane"],
+            "leanRule": sc["leanRule"],
+            "dramaticTags": sc["dramaticTags"],
+            "paragraphs": paras,
+            "audit": {"wordCount": len(" ".join(paras).split()), "targetWords": sc["targetWords"]},
+        }
+    elif redteam_mode in ("redteam", "montecarlo"):
+        res = weave_single_segment_redteamed(
+            blueprint=bp,
+            scene_index=segment_index,
+            provider=provider,
+            model=model,
+            api_key=api_key,
+            continuity_tail=tail,
+            redteam_mode=redteam_mode,
+        )
+        woven_seg = res["chapter"]
+    else:
+        res = weave_single_segment(
+            blueprint=bp,
+            scene_index=segment_index,
+            provider=provider,
+            model=model,
+            api_key=api_key,
+            continuity_tail=tail,
+        )
+        woven_seg = res["chapter"]
+
+    while len(ws["chapters"]) <= segment_index:
+        ws["chapters"].append(None)
+    ws["chapters"][segment_index] = woven_seg
+    clean_segs = [x for x in ws["chapters"] if x is not None]
+    total_words = sum(len(" ".join(c.get("paragraphs", [])).split()) for c in clean_segs)
+    wpp = 190.0 if ch.get("medium") == "screenplay" else 275.0
+    ws["wordCount"] = total_words
+    ws["bookPages"] = round(total_words / wpp, 1)
+    ch["wovenStory"] = ws
+
+    # Update rolling chapter digest whenever segments land so the next chapter inherits exact memory!
+    last_sent = " ".join(woven_seg.get("paragraphs", []))[:240].strip()
+    beat_summary = "; ".join(b["description"] for b in ch.get("plot", {}).get("beats", [])[:3])
+    ch["chapterSummary"] = f"{beat_summary} — Closing texture: «{last_sent}»"
+
+    save_novel(novel)
+    return {
+        "ok": True,
+        "novel": novel,
+        "chapter": ch,
+        "segmentIndex": segment_index,
+        "segmentsTotal": len(scenes),
+        "chapterDone": segment_index + 1 >= len(scenes),
+    }
 
 
 def weave_novel_chapter(

@@ -43,6 +43,7 @@ from novel_engine import (
     spin_up_novel,
     toggle_lock_chapter,
     weave_novel_chapter,
+    weave_novel_segment,
 )
 from story_director import (
     CAMERA_MODES,
@@ -583,6 +584,18 @@ class WonderHandler(BaseHTTPRequestHandler):
                     api_key=body.get("apiKey"),
                     redteam_mode=str(body.get("redteamMode", "fast")),
                     max_segments=body.get("maxSegments"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/weave-segment":
+                res = weave_novel_segment(
+                    novel_id=str(body.get("novelId", "")),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    segment_index=int(body.get("segmentIndex", 0)),
+                    provider=str(body.get("provider", "gemini")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                    redteam_mode=str(body.get("redteamMode", "fast")),
+                    reset_chapter=bool(body.get("resetChapter", False)),
                 )
                 self._send_json({**res, "usage": get_usage_stats()})
             elif path == "/api/novel/retro-seed":

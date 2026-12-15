@@ -226,7 +226,7 @@
   ];
 
   const MACRO_TOPOLOGIES = [
-    { id: "auto", name: "Auto / Random Macro-Topology", pattern: "Surprise Me" },
+    { id: "symphonic", name: "Classic Interwoven Novel (Recommended)", pattern: "Threads A ⇄ B ⇄ C Continuously" },
     { id: "scheherazade", name: "Scheherazade / Frame-Pressure", pattern: "Frame ⇄ Trojan-Horse Stories" },
     { id: "cloud_atlas", name: "Cloud Atlas / Linear Relay", pattern: "Era 1 → Era 2 → Era 3 → Echo" },
     { id: "rashomon", name: "Rashomon / Colliding POVs", pattern: "POV A × POV B × POV C → Collision" },
@@ -234,6 +234,13 @@
     { id: "braid", name: "The Braid", pattern: "Strand A ∥ Strand B ∥ Strand C → Knot" },
     { id: "spiral", name: "The Spiral / Reframe", pattern: "Event (t₁) → (t₂) → (t₃)" },
     { id: "dossier", name: "The Dossier / Labyrinth", pattern: "Prose + Scripts + Depositions" },
+    { id: "auto", name: "Randomize Macro-Topology", pattern: "Surprise Me" },
+  ];
+
+  const POV_CONTINUITY_OPTIONS = [
+    { id: "continuous_narrator", name: "One Continuous Narrator (Classic omniscient / braided)" },
+    { id: "single_focalizer", name: "Single Character POV (Proustian memoir / limited)" },
+    { id: "rotating_pov", name: "Rotating Multi-POV (Different character per chapter)" },
   ];
 
   const WAVEFORM_OPTIONS = [
@@ -321,18 +328,31 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       selectedChapterIdx: 0,
       pitchOpen: true,
       blurb: "",
-      macroTopology: "auto",
-      waveform: "breather",
-      chapterCount: 5,
-      chaos: 55,
-      multiMedium: true,
+      macroTopology: "symphonic",
+      waveform: "tragic_arc",
+      chapterCount: 6,
+      chaos: 45,
+      unifiedVoice: true,
+      styleId: "auto",
+      povMode: "continuous_narrator",
+      multiMedium: false,
       enableUnreliable: true,
       enableOffscreen: true,
       busy: false,
+      weaving: false,
+      weavingAll: false,
+      pauseRequested: false,
+      stopRequested: false,
       weavingIdx: -1,
+      weavingSegIdx: -1,
+      weavingSegTotal: 0,
+      weavingDoneSteps: 0,
+      weavingTotalSteps: 0,
+      weaveStatusNote: "",
       retroBusy: false,
       titleIdeas: [],
     },
+    activeAbortController: null,
     redteamMode: "redteam",
     sectionMode: "continuous",
     maxSections: 3,
@@ -540,18 +560,36 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     return data;
   }
 
-  async function apiPost(url, body) {
-    const res = await fetch(url, {
+  async function apiPost(url, body, opts = {}) {
+    const fetchOpts = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    });
+    };
+    if (opts.signal) fetchOpts.signal = opts.signal;
+    const res = await fetch(url, fetchOpts);
     const data = await res.json();
     if (data && data.usage) updateUsage(data.usage);
     if (!res.ok || data.ok === false) {
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     return data;
+  }
+
+  function stopAllGenerationNow() {
+    state.weaveCancelRequested = true;
+    state.novel.pauseRequested = true;
+    state.novel.stopRequested = true;
+    if (state.activeAbortController) {
+      try {
+        state.activeAbortController.abort();
+      } catch (_) {}
+      state.activeAbortController = null;
+    }
+    state.lastWeaveNote = "Stopped immediately. Everything already woven is kept.";
+    state.novel.weaveStatusNote = "Stopped immediately — zero further tokens burned. Everything written so far is saved.";
+    showToast("Stopped generation immediately (in-flight request aborted).");
+    renderCurrentView();
   }
 
   function updateUsage(usage) {
@@ -1125,24 +1163,34 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     const { provider, model, apiKey } = getActiveAi();
     const prevCh = idx > 0 ? state.currentStory?.chapters?.[idx - 1] : null;
     const tail = prevCh?.paragraphs ? prevCh.paragraphs.slice(-2).join("\n\n") : "";
-    const res = await apiPost("/api/story/weave-segment", {
-      blueprint: bp,
-      sceneIndex: idx,
-      provider,
-      model,
-      apiKey,
-      continuityTail: tail,
-      redteamMode: state.redteamMode,
-    });
-    if (!state.currentStory || state.currentStory.plotId !== bp.plotId || state.currentStory.provider === "showcase") {
-      state.currentStory = initPartialStory(bp, res.provider, res.model);
+    const ctrl = new AbortController();
+    state.activeAbortController = ctrl;
+    try {
+      const res = await apiPost(
+        "/api/story/weave-segment",
+        {
+          blueprint: bp,
+          sceneIndex: idx,
+          provider,
+          model,
+          apiKey,
+          continuityTail: tail,
+          redteamMode: state.redteamMode,
+        },
+        { signal: ctrl.signal }
+      );
+      if (!state.currentStory || state.currentStory.plotId !== bp.plotId || state.currentStory.provider === "showcase") {
+        state.currentStory = initPartialStory(bp, res.provider, res.model);
+      }
+      state.currentStory.provider = res.provider;
+      state.currentStory.model = res.model;
+      state.currentStory.focalizer = state.focalizer;
+      state.currentStory.chapters[idx] = res.chapter;
+      recalcStoryCounts(state.currentStory);
+      return res;
+    } finally {
+      if (state.activeAbortController === ctrl) state.activeAbortController = null;
     }
-    state.currentStory.provider = res.provider;
-    state.currentStory.model = res.model;
-    state.currentStory.focalizer = state.focalizer;
-    state.currentStory.chapters[idx] = res.chapter;
-    recalcStoryCounts(state.currentStory);
-    return res;
   }
 
   async function weaveSegmentsLoop(startFresh = true) {
@@ -1203,8 +1251,12 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         showToast(`Complete — ${state.currentStory.wordCount.toLocaleString()} words ready to read or bind.`);
       }
     } catch (err) {
-      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
-      state.lastWeaveNote = `Stopped: ${err.message}`;
+      if (err && (err.name === "AbortError" || state.weaveCancelRequested)) {
+        state.lastWeaveNote = `Stopped immediately at ${state.currentStory?.chapters?.length || 0} of ${state.currentBlueprint?.scenes?.length || 0} passages. Everything written is kept.`;
+      } else {
+        showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+        state.lastWeaveNote = `Stopped: ${err.message}`;
+      }
     } finally {
       state.weaving = false;
       state.weavingIdx = -1;
@@ -1259,8 +1311,12 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       state.lastWeaveNote = `${labels[nextIdx] || `Passage ${nextIdx + 1}`} took ${res.elapsedSec} s${rt}`;
       await refreshSubtextForCurrentBeat();
     } catch (err) {
-      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
-      state.lastWeaveNote = `Stopped: ${err.message}`;
+      if (err && (err.name === "AbortError" || state.weaveCancelRequested)) {
+        state.lastWeaveNote = "Stopped immediately. Everything written so far is kept.";
+      } else {
+        showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+        state.lastWeaveNote = `Stopped: ${err.message}`;
+      }
     } finally {
       state.weaving = false;
       state.weavingIdx = -1;
@@ -1279,6 +1335,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       return;
     }
     clearError();
+    state.weaveCancelRequested = false;
     state.weaving = true;
     state.weavingIdx = idx;
     const labels = getPassageLabels();
@@ -1293,7 +1350,11 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       state.lastWeaveNote = `${labels[idx] || `Passage ${idx + 1}`} re-woven in ${res.elapsedSec} s${rt}`;
       showToast(`Re-wove ${labels[idx] || `passage ${idx + 1}`}.`);
     } catch (err) {
-      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+      if (err && (err.name === "AbortError" || state.weaveCancelRequested)) {
+        state.lastWeaveNote = "Re-weave stopped immediately. Original passage kept.";
+      } else {
+        showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+      }
     } finally {
       state.weaving = false;
       state.weavingIdx = -1;
@@ -2429,6 +2490,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               <button class="btn p" id="btnWeaveAll" type="button" ${state.weaving ? "disabled" : ""}>${SPARKLE_SVG}Weave story</button>
               <button class="btn" id="btnWeaveNext" type="button" ${state.weaving ? "disabled" : ""}>Next passage</button>
               <button class="btn" id="btnWeavePause" type="button" ${!state.weaving ? "disabled" : ""}>Pause</button>
+              <button class="btn" id="btnWeaveStop" type="button" ${!state.weaving ? "disabled" : ""} style="${state.weaving ? "border-color:var(--claret);color:var(--claret);font-weight:600" : ""}">■ Stop</button>
               <span style="margin-left:auto;font-size:15px;color:var(--soft)">${esc(state.lastWeaveNote || "Highlight any words in the selected passage to rewrite them")}</span>
             </div>
             <div role="progressbar" aria-label="Passages woven" aria-valuemin="0" aria-valuemax="${totalExpected}" aria-valuenow="${writtenCount}" style="height:3px;background:var(--line)">
@@ -2685,6 +2747,8 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         renderCurrentView();
       };
     }
+    const weaveStop = root.querySelector("#btnWeaveStop");
+    if (weaveStop) weaveStop.onclick = stopAllGenerationNow;
 
     const emptyWeave = root.querySelector("#btnEmptyWeave");
     if (emptyWeave) emptyWeave.onclick = () => weaveSegmentsLoop(true);
@@ -5084,8 +5148,11 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         options: {
           macroTopology: n.macroTopology,
           waveform: n.waveform,
-          chapterCount: Number(n.chapterCount || 5),
-          chaos: Number(n.chaos ?? 55),
+          chapterCount: Number(n.chapterCount || 6),
+          chaos: Number(n.chaos ?? 45),
+          unifiedVoice: Boolean(n.unifiedVoice),
+          styleId: n.styleId || "auto",
+          povMode: n.povMode || "continuous_narrator",
           multiMedium: Boolean(n.multiMedium),
           enableUnreliable: Boolean(n.enableUnreliable),
           enableOffscreen: Boolean(n.enableOffscreen),
@@ -5138,33 +5205,122 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     }
   }
 
-  async function weaveCorkboardChapter(idx) {
+  async function weaveNovelChaptersLoop(chapterIndices, startFresh = false) {
     const nov = state.novel.active;
-    if (!nov) return;
+    if (!nov || state.novel.weaving) return;
     const n = state.novel;
-    n.weavingIdx = idx;
-    n.selectedChapterIdx = idx;
-    renderCurrentView();
     const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+
+    n.weaving = true;
+    n.weavingAll = chapterIndices.length > 1;
+    n.pauseRequested = false;
+    n.stopRequested = false;
+    n.weavingDoneSteps = 0;
+
+    // Estimate total passages across queued chapters for a smooth real-time progress bar
+    const estPerCh = (c) => (c.blueprint?.scenes?.length || ((c.plot?.beats?.length || 5) + 1));
+    n.weavingTotalSteps = chapterIndices.reduce((acc, ci) => acc + estPerCh(nov.chapters[ci]), 0);
+    n.weaveStatusNote = `Starting weave across ${chapterIndices.length} chapter${chapterIndices.length === 1 ? "" : "s"}…`;
+    renderCurrentView();
+
     try {
-      const res = await apiPost("/api/novel/weave-chapter", {
-        novelId: nov.id,
-        chapterIndex: idx,
-        provider: ai.provider,
-        model: ai.model,
-        apiKey: ai.apiKey,
-        redteamMode: state.redteamMode || "fast",
-      });
-      if (res.usage) state.usage = res.usage;
-      n.active = res.novel;
+      for (let q = 0; q < chapterIndices.length; q++) {
+        const cIdx = chapterIndices[q];
+        if (n.pauseRequested || n.stopRequested) break;
+
+        let ch = state.novel.active.chapters[cIdx];
+        const existingSegs = startFresh ? 0 : (ch.wovenStory?.chapters?.length || 0);
+        const totalForCh = ch.blueprint?.scenes?.length || ((ch.plot?.beats?.length || 5) + 1);
+
+        // If weaving entire novel (resume mode) and chapter is already fully woven, skip cleanly!
+        if (!startFresh && existingSegs >= totalForCh && ch.blueprint?.scenes?.length) {
+          n.weavingDoneSteps += existingSegs;
+          continue;
+        }
+
+        n.selectedChapterIdx = cIdx;
+        n.weavingIdx = cIdx;
+        let segIdx = existingSegs;
+        let segTotal = totalForCh;
+
+        while (segIdx < segTotal) {
+          if (n.pauseRequested || n.stopRequested) break;
+          n.weavingSegIdx = segIdx;
+          n.weavingSegTotal = segTotal;
+          n.weaveStatusNote = `Weaving Chapter ${ch.roman} of ${state.novel.active.chapters.length} · Passage ${segIdx + 1} of ${segTotal}…`;
+          renderCurrentView();
+
+          const ctrl = new AbortController();
+          state.activeAbortController = ctrl;
+          let res;
+          try {
+            res = await apiPost(
+              "/api/novel/weave-segment",
+              {
+                novelId: state.novel.active.id,
+                chapterIndex: cIdx,
+                segmentIndex: segIdx,
+                provider: ai.provider,
+                model: ai.model,
+                apiKey: ai.apiKey,
+                redteamMode: state.redteamMode || "fast",
+                resetChapter: startFresh && segIdx === 0,
+              },
+              { signal: ctrl.signal }
+            );
+          } finally {
+            if (state.activeAbortController === ctrl) state.activeAbortController = null;
+          }
+
+          n.active = res.novel;
+          ch = res.chapter;
+          segTotal = res.segmentsTotal || segTotal;
+          n.weavingSegTotal = segTotal;
+          n.weavingDoneSteps += 1;
+          n.weavingTotalSteps = Math.max(n.weavingTotalSteps, n.weavingDoneSteps + (res.chapterDone ? 0 : segTotal - segIdx - 1));
+          const chWords = ch.wovenStory?.wordCount || 0;
+          n.weaveStatusNote = `Chapter ${ch.roman} · Passage ${segIdx + 1}/${segTotal} done (${chWords.toLocaleString()} words in ch.)`;
+          renderCurrentView();
+          segIdx += 1;
+          if (res.chapterDone) break;
+        }
+      }
+
       await refreshNovelList();
-      showToast(`Wove Chapter ${res.chapter.roman} (${res.chapter.wovenStory?.wordCount || 0} words).`);
+      if (n.stopRequested) {
+        n.weaveStatusNote = "Stopped immediately — everything already woven is safely saved.";
+      } else if (n.pauseRequested) {
+        n.weaveStatusNote = "Paused cleanly. Click Weave entire novel anytime to resume right where you left off.";
+      } else {
+        const allWords = (n.active?.chapters || []).reduce((a, c) => a + Number(c.wovenStory?.wordCount || 0), 0);
+        n.weaveStatusNote = `Finished weaving! ${allWords.toLocaleString()} total words (~${(allWords / 275).toFixed(1)} book pages).`;
+        showToast(`Weave complete (${allWords.toLocaleString()} words).`);
+      }
     } catch (err) {
-      showError("Chapter weave failed", err.message);
+      if (err && (err.name === "AbortError" || n.stopRequested)) {
+        n.weaveStatusNote = "Stopped immediately — zero further tokens burned. Everything written so far is saved.";
+      } else {
+        showError("Novel weave stopped", err.message);
+      }
     } finally {
+      n.weaving = false;
+      n.weavingAll = false;
       n.weavingIdx = -1;
+      n.weavingSegIdx = -1;
+      state.activeAbortController = null;
       renderCurrentView();
     }
+  }
+
+  async function weaveCorkboardChapter(idx) {
+    await weaveNovelChaptersLoop([idx], true);
+  }
+
+  async function weaveEntireNovel() {
+    const nov = state.novel.active;
+    if (!nov) return;
+    const indices = (nov.chapters || []).map((_, i) => i);
+    await weaveNovelChaptersLoop(indices, false);
   }
 
   async function runNovelRetroSeed(apply = false) {
@@ -5262,7 +5418,20 @@ She did what the Service required of a keeper who finds an irregularity. She ini
                 </select>
               </div>
               <div>
-                <label class="eb" for="novelChCount">Movements / Embedded Chapters · ${n.chapterCount}</label>
+                <label class="eb" for="novelPovMode">Narrator / POV Continuity</label>
+                <select id="novelPovMode" style="margin-top:6px">
+                  ${POV_CONTINUITY_OPTIONS.map((p) => `<option value="${p.id}" ${n.povMode === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="novelStyle">Novel Voice</label>
+                <select id="novelStyle" style="margin-top:6px">
+                  <option value="auto" ${n.styleId === "auto" ? "selected" : ""}>Auto (Match novel mood)</option>
+                  ${getAllVoices().map((v) => `<option value="${esc(v.id)}" ${n.styleId === v.id ? "selected" : ""}>${esc(v.name)}${v.custom ? " (your voice)" : ""}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="novelChCount">Chapters · ${n.chapterCount}</label>
                 <input id="novelChCount" type="range" min="3" max="8" value="${n.chapterCount}" style="accent-color:var(--claret);margin-top:6px" />
               </div>
               <div>
@@ -5272,6 +5441,9 @@ She did what the Service required of a keeper who finds an irregularity. She ini
             </div>
 
             <div style="display:flex;flex-wrap:wrap;gap:12px 28px;border-top:1px solid var(--line);padding-top:14px">
+              <button class="tog" id="btnNovUnifiedVoice" type="button" style="width:auto;gap:10px" aria-pressed="${n.unifiedVoice}">
+                <span>Unified Voice Lock (one authorial voice throughout)</span><span class="sw ${n.unifiedVoice ? "on" : ""}"></span>
+              </button>
               <button class="tog" id="btnNovMultiMed" type="button" style="width:auto;gap:10px" aria-pressed="${n.multiMedium}">
                 <span>Mix Prose + Fountain Screenplay chapters</span><span class="sw ${n.multiMedium ? "on" : ""}"></span>
               </button>
@@ -5311,6 +5483,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
                 <span class="eb" style="color:var(--claret)">Chapter ${esc(c.roman)}</span>
                 <span class="chip">${esc(c.medium === "screenplay" ? "Fountain Script" : "Prose")}</span>
                 <span class="chip">${esc(c.lens)}</span>
+                ${(c.activeThreads || []).length ? `<span class="chip" style="border-color:var(--blue);color:var(--blue)">Threads ${esc(c.activeThreads.map((t) => t.id).join(" + "))}</span>` : ""}
                 ${c.unreliableDiff?.enabled ? `<span class="chip" style="border-color:var(--claret);color:var(--claret)">Unreliable POV</span>` : ""}
                 ${c.locked ? `<span class="chip" style="color:var(--ink)">Locked</span>` : ""}
               </div>
@@ -5335,7 +5508,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               <ul style="margin:0;padding-left:18px">${beatsTxt}</ul>
               <input class="cork-nudge-inp" data-cidx="${idx}" type="text" placeholder="Mid-book director note for Ch. ${esc(c.roman)} (e.g., force a quiet meal or unlikely truce)…" value="${esc(c.nudgeBlurb || "")}" style="min-height:38px;font-size:14px" />
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:4px">
-                <button class="btn p cork-weave-btn" data-cidx="${idx}" type="button" ${n.weavingIdx >= 0 ? "disabled" : ""}>${SPARKLE_SVG}${isSpinning ? "Weaving…" : isWoven ? "Re-weave" : "Weave chapter"}</button>
+                <button class="btn p cork-weave-btn" data-cidx="${idx}" type="button" ${n.weaving ? "disabled" : ""}>${SPARKLE_SVG}${isSpinning ? "Weaving…" : isWoven ? "Re-weave" : "Weave chapter"}</button>
                 <button class="btn cork-read-btn" data-cidx="${idx}" type="button">${isWoven ? `Read (${c.wovenStory.wordCount} w)` : "Inspect"}</button>
                 <button class="btn q cork-reroll-btn" data-cidx="${idx}" type="button" ${c.locked ? "disabled" : ""}>🎲 Re-roll</button>
                 <button class="btn q cork-med-btn" data-cidx="${idx}" type="button" ${c.locked ? "disabled" : ""}>${c.medium === "screenplay" ? "→ Prose" : "→ Script"}</button>
@@ -5400,12 +5573,31 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         `;
       }
 
+      const totalSegsWritten = chs.reduce((acc, c) => acc + (c.wovenStory?.chapters?.length || 0), 0);
+      const totalSegsExpected = chs.reduce((acc, c) => acc + (c.blueprint?.scenes?.length || ((c.plot?.beats?.length || 5) + 1)), 0);
+      const barPct = n.weaving && n.weavingTotalSteps > 0
+        ? Math.min(100, Math.round((n.weavingDoneSteps / n.weavingTotalSteps) * 100))
+        : (totalSegsExpected > 0 ? Math.min(100, Math.round((totalSegsWritten / totalSegsExpected) * 100)) : 0);
+
+      const threadsHtml = (nov.plotThreads || []).length
+        ? `
+          <section class="plate" style="margin-top:20px;padding:20px 24px">
+            <div class="eb" style="color:var(--blue)">Interwoven Plot Threads · braided across one continuous narrative</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:10px">
+              ${nov.plotThreads
+                .map((t) => `<div class="export-arrow"><strong>${esc(t.name)}</strong><br><span style="color:var(--soft)">${esc(t.focus)}</span></div>`)
+                .join("")}
+            </div>
+          </section>
+        `
+        : "";
+
       boardHtml = `
         <section style="margin-top:32px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 28px;border-top:1px solid var(--line);padding-top:28px">
           <div style="flex:1 1 360px">
-            <div class="eb" style="color:var(--blue)">${esc(nov.macroTopologyMeta?.name || nov.macroTopology)} · Waveform: ${esc(nov.waveform)} · Seed #${esc(nov.seed)}</div>
+            <div class="eb" style="color:var(--blue)">${esc(nov.macroTopologyMeta?.name || nov.macroTopology)} · Waveform: ${esc(nov.waveform)} · ${nov.unifiedVoice !== false ? "Unified Voice" : "Multi-Voice"} · Seed #${esc(nov.seed)}</div>
             <h2 style="font-size:clamp(30px,4.5vw,42px);line-height:1.1;margin-top:6px">${esc(nov.title)}</h2>
-            <p style="margin:6px 0 0;color:var(--soft)">${writtenCh} of ${chs.length} chapters woven · ${totalWords.toLocaleString()} words (~${(totalWords / 275).toFixed(1)} book pages)</p>
+            <p style="margin:6px 0 0;color:var(--soft)">${writtenCh} of ${chs.length} chapters started (${totalSegsWritten}/${totalSegsExpected} passages) · ${totalWords.toLocaleString()} words (~${(totalWords / 275).toFixed(1)} book pages)</p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
               <input id="novelTitleInput" type="text" value="${esc(nov.title)}" style="width:260px;min-height:40px" />
               <button class="btn" id="btnNovelSetTitle" type="button">Set title</button>
@@ -5426,6 +5618,20 @@ She did what the Service required of a keeper who finds an irregularity. She ini
             <button class="btn" id="btnNovelExportMd" type="button">Markdown</button>
           </div>
         </section>
+
+        <section class="plate" style="margin-top:20px;padding:18px 24px;display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+            <button class="btn p" id="btnWeaveEntireNovel" type="button" ${n.weaving ? "disabled" : ""}>${SPARKLE_SVG}${n.weaving && n.weavingAll ? "Weaving entire novel…" : (totalSegsWritten > 0 && totalSegsWritten < totalSegsExpected ? "Resume weaving novel" : "Weave entire novel")}</button>
+            <button class="btn" id="btnNovelPause" type="button" ${!n.weaving ? "disabled" : ""}>Pause after passage</button>
+            <button class="btn" id="btnNovelStop" type="button" ${!n.weaving ? "disabled" : ""} style="${n.weaving ? "border-color:var(--claret);color:var(--claret);font-weight:600" : ""}">■ Stop now</button>
+            <span style="margin-left:auto;font-size:14.5px;color:${n.weaving ? "var(--ink)" : "var(--soft)"}">${esc(n.weaveStatusNote || `${totalSegsWritten} of ${totalSegsExpected} passages woven · ${barPct}%`)}</span>
+          </div>
+          <div role="progressbar" aria-label="Novel weave progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${barPct}" style="height:6px;background:var(--line);border-radius:3px;overflow:hidden">
+            <div style="width:${barPct}%;height:6px;background:var(--claret);transition:width .25s ease"></div>
+          </div>
+        </section>
+
+        ${threadsHtml}
 
         <section style="margin-top:24px">
           <div class="eb" style="margin-bottom:12px">Showrunner's Corkboard · lock, re-roll, nudge, or switch Prose ↔ Script per chapter</div>
@@ -5502,13 +5708,32 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     if (topoEl) topoEl.onchange = () => { n.macroTopology = topoEl.value; };
     const wfEl = root.querySelector("#novelWaveform");
     if (wfEl) wfEl.onchange = () => { n.waveform = wfEl.value; };
+    const povEl = root.querySelector("#novelPovMode");
+    if (povEl) povEl.onchange = () => { n.povMode = povEl.value; };
+    const stEl = root.querySelector("#novelStyle");
+    if (stEl) stEl.onchange = () => { n.styleId = stEl.value; };
     const chEl = root.querySelector("#novelChCount");
     if (chEl) chEl.oninput = () => { n.chapterCount = Number(chEl.value); renderCurrentView(); };
     const chaosEl = root.querySelector("#novelChaos");
     if (chaosEl) chaosEl.oninput = () => { n.chaos = Number(chaosEl.value); renderCurrentView(); };
 
+    const togUV = root.querySelector("#btnNovUnifiedVoice");
+    if (togUV) togUV.onclick = () => { n.unifiedVoice = !n.unifiedVoice; renderCurrentView(); };
     const togMM = root.querySelector("#btnNovMultiMed");
     if (togMM) togMM.onclick = () => { n.multiMedium = !n.multiMedium; renderCurrentView(); };
+
+    const weaveAllBtn = root.querySelector("#btnWeaveEntireNovel");
+    if (weaveAllBtn) weaveAllBtn.onclick = weaveEntireNovel;
+    const novPauseBtn = root.querySelector("#btnNovelPause");
+    if (novPauseBtn) {
+      novPauseBtn.onclick = () => {
+        n.pauseRequested = true;
+        n.weaveStatusNote = "Pausing cleanly after the current passage finishes…";
+        renderCurrentView();
+      };
+    }
+    const novStopBtn = root.querySelector("#btnNovelStop");
+    if (novStopBtn) novStopBtn.onclick = stopAllGenerationNow;
     const togUn = root.querySelector("#btnNovUnrel");
     if (togUn) togUn.onclick = () => { n.enableUnreliable = !n.enableUnreliable; renderCurrentView(); };
     const togOff = root.querySelector("#btnNovOffscreen");
