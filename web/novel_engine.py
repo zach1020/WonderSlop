@@ -243,10 +243,16 @@ def _plan_chapter_blueprints(
     multi_medium: bool,
     enable_unreliable: bool,
     rng: random.Random,
+    waveform: str = "breather",
 ) -> List[Dict[str, Any]]:
     """Designs the nested architecture of chapters/stories-within-stories for the selected macro-topology."""
     specs: List[Dict[str, Any]] = []
-    lenses_pool = ["farce", "ensemble", "paranoia", "heist", "tragedy", "redemption", "absurdist"]
+    if waveform == "tragic_arc":
+        lenses_pool = ["ensemble", "paranoia", "tragedy", "redemption", "balanced"]
+    elif waveform == "comedy_wave":
+        lenses_pool = ["farce", "heist", "ensemble", "absurdist", "paranoia"]
+    else:
+        lenses_pool = ["ensemble", "paranoia", "heist", "tragedy", "redemption", "balanced", "farce"]
 
     for i in range(chapter_count):
         is_first = i == 0
@@ -266,7 +272,7 @@ def _plan_chapter_blueprints(
                 b_exp = "Every embedded parable's secret clicks into place in the live Frame, triggering formal Anagnorisis and resolving the Macro-Law."
             else:
                 role, label = "embedded_story", f"Embedded Tale {i} · Told by {ag['name']}"
-                lens = rng.choice(["farce", "heist", "paranoia", "absurdist", "redemption"])
+                lens = lenses_pool[i % len(lenses_pool)]
                 open_m, end_m = rng.choice(["image_hook", "in_medias_res", "artifact"]), rng.choice(["smash_cut", "quiet_aftermath"])
                 med = "screenplay" if (multi_medium and i == 2) else "short_story"
                 tgt_fact = facts[i % len(facts)]["label"] if facts else "the hidden truth"
@@ -280,7 +286,11 @@ def _plan_chapter_blueprints(
             end_m = "ironic_echo" if is_last else ["smash_cut", "quiet_aftermath", "open_aporia"][i % 3]
             med = "screenplay" if (multi_medium and i == max(1, chapter_count // 2)) else "short_story"
             it_name = items[0]["name"] if items else "the conserved relic"
-            b_exp = f"Linear Relay Export → Passes {it_name} and its mutated meaning forward into Chapter {min(chapter_count, i + 2)}."
+            b_exp = (
+                f"Final Relay Echo → Returns {it_name} to its origin with its meaning completely inverted."
+                if is_last
+                else f"Linear Relay Export → Passes {it_name} and its mutated meaning forward into Chapter {i + 2}."
+            )
         elif macro_topo == "rashomon":
             role = "collision_climax" if is_last else "pov_strand"
             label = "Final Collision · Every Blindspot Shatters" if is_last else f"Testimony {i + 1} · {ag['name']}'s Version"
@@ -288,13 +298,17 @@ def _plan_chapter_blueprints(
             open_m = "cold_dialogue" if is_first else ("artifact" if i == 2 else "in_medias_res")
             end_m = "ironic_echo" if is_last else "smash_cut"
             med = "screenplay" if (multi_medium and i == 1) else "short_story"
-            b_exp = f"Epistemic Export → Reveals {ag['name']}'s blindspot while exposing a contradiction in {next_ag['name']}'s account."
+            b_exp = (
+                "Final Synthesis → Collides every contradictory testimony inside one room."
+                if is_last
+                else f"Epistemic Export → Reveals {ag['name']}'s blindspot while exposing a contradiction in {next_ag['name']}'s account."
+            )
         elif macro_topo == "matryoshka":
             mid = chapter_count // 2
             depth_lvl = i if i <= mid else (chapter_count - 1 - i)
             role = "embedded_story" if depth_lvl > 0 else ("frame" if is_first else "mirror_echo")
             label = f"Layer {depth_lvl + 1} · {'Innermost Core' if i == mid else ('Descent' if i < mid else 'Unwinding')}"
-            lens = "absurdist" if i == mid else ("tragedy" if is_last else lenses_pool[i % len(lenses_pool)])
+            lens = "paranoia" if i == mid else ("tragedy" if is_last else lenses_pool[i % len(lenses_pool)])
             open_m = "artifact" if depth_lvl == 1 and i < mid else "in_medias_res"
             end_m = "ironic_echo" if is_last else "open_aporia"
             med = "screenplay" if (multi_medium and i == mid) else "short_story"
@@ -309,28 +323,37 @@ def _plan_chapter_blueprints(
             b_exp = "Convergence Export → Moves character & conserved prop onto collision course for the Knot."
         elif macro_topo == "spiral":
             role = "collision_climax" if is_last else "mirror_echo"
-            label = f"Pass {i + 1} · Same Hour, Inverted Truth"
-            lens = ["farce", "paranoia", "tragedy", "redemption", "ensemble"][i % 5]
-            open_m = "cold_dialogue"
-            end_m = "ironic_echo" if is_last else "smash_cut"
+            label = (
+                f"Final Pass ({i + 1}) · The Present Reckoning"
+                if is_last
+                else f"Pass {i + 1} · {ag['name']}'s Memory of the Hour"
+            )
+            lens = "tragedy" if is_last else lenses_pool[i % len(lenses_pool)]
+            open_m = "cold_dialogue" if is_first else ("image_hook" if i % 2 == 1 else "in_medias_res")
+            end_m = "ironic_echo" if is_last else "quiet_aftermath"
             med = "screenplay" if (multi_medium and i == 1) else "short_story"
-            b_exp = f"Reframe Export → Flips one hidden Lean belief so the exact same dialogue means its opposite on Pass {min(chapter_count, i + 2)}."
+            b_exp = (
+                "Final Reframe → Unifies every prior memory pass into the irreversible present-day reckoning."
+                if is_last
+                else f"Reframe Export → Carries this chapter's revealed truths forward so Pass {i + 2} sees the same history in an inverted light."
+            )
         else:  # dossier
             is_doc = (i % 2 == 1) and not is_last
             role = "dossier_artifact" if is_doc else ("collision_climax" if is_last else "frame")
-            label = f"Exhibit {chr(65 + i)} · Transcript / Script" if is_doc else (f"Dossier Finale · The Reckoning" if is_last else f"Case File {i + 1}")
+            label = f"Exhibit {chr(65 + i)} · Transcript / Script" if is_doc else ("Dossier Finale · The Reckoning" if is_last else f"Case File {i + 1}")
             lens = "paranoia" if is_doc else ("ensemble" if is_last else lenses_pool[i % len(lenses_pool)])
             open_m = "artifact" if is_doc else "in_medias_res"
             end_m = "smash_cut" if is_doc else "quiet_aftermath"
             med = "screenplay" if (is_doc and multi_medium) else "short_story"
             b_exp = "Exhibit Export → Legally injects verified offstage evidence into the Macro-World."
 
-        voice_id = (
-            _VOICE_ROTATION_SCRIPT[i % len(_VOICE_ROTATION_SCRIPT)]
-            if med == "screenplay"
-            else _VOICE_ROTATION_PROSE[i % len(_VOICE_ROTATION_PROSE)]
+        voice_pool = _VOICE_ROTATION_SCRIPT if med == "screenplay" else (
+            ["raw_minimalist", "gothic_analytical", "lyrical_tragedy", "calvino_modernist", "rain_noir"]
+            if waveform == "tragic_arc"
+            else _VOICE_ROTATION_PROSE
         )
-        focalizer = ag["id"] if (macro_topo in ("rashomon", "braid") and not is_last and med != "screenplay") else "omniscient"
+        voice_id = voice_pool[i % len(voice_pool)]
+        focalizer = ag["id"] if (macro_topo in ("rashomon", "braid", "spiral") and not is_last and med != "screenplay") else "omniscient"
 
         # Designate 1 unreliable chapter (Chapter 2 in a 4+ chapter novel) exposed near the end!
         unreliable_cfg = None
@@ -431,6 +454,104 @@ def _build_rhyme_plan(world: Dict[str, Any], chapter_count: int) -> Dict[str, An
     }
 
 
+def _san_wspec(val: Any) -> str:
+    return str(val or "").replace("|", "/").replace("\n", " ").replace("\r", " ").strip()
+
+
+def _write_chained_wspec(
+    macro_world: Dict[str, Any],
+    lean_state: Dict[str, Any],
+    ch_world_id: str,
+    chapter_idx: int,
+    extra_fact_label: str = "",
+) -> Path:
+    """Serializes an evolved Lean WorldState into a chained `.wspec` file for Chapter `chapter_idx`,
+    carrying forward consumed items, revealed beliefs, shifted trust/debt, and transmuted vows so
+    chapters NEVER replay the exact same beats from t=0!"""
+    wdir = ROOT_DIR / "worlds_custom"
+    wdir.mkdir(parents=True, exist_ok=True)
+    lines = [
+        f"WORLD|{_san_wspec(ch_world_id)}|{_san_wspec(macro_world['name'])}|{_san_wspec(macro_world.get('subtitle', ''))}|{_san_wspec(macro_world.get('philosophicalFrame', ''))}|true"
+    ]
+    agents = lean_state.get("agents", [])
+    locs = lean_state.get("env", {}).get("locations", [])
+    for a in agents:
+        lines.append(f"AGENT|{a['id']}|{_san_wspec(a['name'])}|{_san_wspec(a.get('archetype', ''))}")
+    for l in locs:
+        lines.append(f"LOC|{l['id']}|{_san_wspec(l['name'])}")
+    for e in lean_state.get("env", {}).get("edges", []):
+        if len(e) >= 2:
+            lines.append(f"EDGE|{e[0]}|{e[1]}")
+    for al in lean_state.get("env", {}).get("agentLocs", []):
+        lines.append(f"AGENTLOC|{al['agent']}|{al['loc']}")
+    for it in lean_state.get("env", {}).get("items", []):
+        h = it.get("holder", {})
+        hk = h.get("kind", "atLoc")
+        hid = h.get("id", locs[0]["id"] if locs else "loc_1")
+        lines.append(
+            f"ITEM|{it['id']}|{_san_wspec(it['name'])}|{hk}|{hid}|{int(it.get('chekhovWeight', 8))}|{'true' if it.get('hidden') else 'false'}"
+        )
+
+    fact_vals = {f["id"]: bool(f["value"]) for f in lean_state.get("env", {}).get("facts", [])}
+    for fd in lean_state.get("factDefs", []):
+        lines.append(f"FACTDEF|{fd['id']}|{_san_wspec(fd['label'])}|{fd.get('locHint', '')}")
+        lines.append(f"FACT|{fd['id']}|{'true' if fact_vals.get(fd['id'], False) else 'false'}")
+
+    # Inject a fresh chapter-specific unresolved rumor/turn on chapters >= 1 so later chapters always have new dramatic fuel!
+    if chapter_idx >= 1 and extra_fact_label and agents and locs:
+        nfid = f"ch{chapter_idx + 1}_turn"
+        if nfid not in fact_vals:
+            loc_h = locs[chapter_idx % len(locs)]["id"]
+            lines.append(f"FACTDEF|{nfid}|{_san_wspec(extra_fact_label)}|{loc_h}")
+            lines.append(f"FACT|{nfid}|true")
+            knower = agents[chapter_idx % len(agents)]["id"]
+            blind = agents[(chapter_idx + 1) % len(agents)]["id"]
+            lines.append(f"BELIEF|{knower}|{nfid}|true")
+            lines.append(f"BELIEF|{blind}|{nfid}|false")
+
+    for b in lean_state.get("inner", {}).get("beliefs", []):
+        lines.append(f"BELIEF|{b['agent']}|{b['factId']}|{'true' if b['value'] else 'false'}")
+    for m in lean_state.get("inner", {}).get("metaBeliefs", []):
+        lines.append(f"META|{m['holder']}|{m['subject']}|{m['factId']}|{'true' if m['value'] else 'false'}")
+    for v in lean_state.get("inner", {}).get("vows", []):
+        vk = v.get("kind", {})
+        lines.append(
+            f"VOW|{v['id']}|{v['agent']}|{vk.get('kind', 'keepSecret')}|{vk.get('target', '')}|{_san_wspec(v.get('label', ''))}|{'true' if v.get('active', True) else 'false'}"
+        )
+    for g in macro_world.get("goals", []):
+        lines.append(
+            f"GOAL|{g['agent']}|{g['kind']}|{g.get('arg1', '')}|{g.get('arg2', '')}|{g.get('arg3', 'true')}|{_san_wspec(g.get('label', ''))}"
+        )
+    for r in lean_state.get("extra", {}).get("relations", []):
+        lines.append(f"REL|{r['src']}|{r['dst']}|{r.get('trust', 0)}|{r.get('desire', 0)}|{r.get('suspicion', 0)}|{r.get('debt', 0)}")
+    for lw in lean_state.get("extra", {}).get("laws", []):
+        # Carry active status cleanly (suspended laws stay suspended!)
+        lines.append(f"LAW|{lw['id']}|{_san_wspec(lw['name'])}|{lw['enforcer']}|{lw['forbiddenFact']}|{'true' if lw.get('active', True) else 'false'}")
+    for op in lean_state.get("extra", {}).get("oppositions", []):
+        lines.append(f"OPP|{op['id']}|{_san_wspec(op['poleA'])}|{_san_wspec(op['poleB'])}|{op.get('tension', 5)}")
+
+    out_path = wdir / f"{ch_world_id}.wspec"
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out_path
+
+
+def _chapter_turn_seed(idx: int, agents: List[Dict[str, Any]], items: List[Dict[str, Any]], locs: List[Dict[str, Any]]) -> str:
+    """Generates a grounded, non-generic fresh chapter secret/discovery when chaining into chapters II–VIII."""
+    ag_a = agents[idx % len(agents)]["name"] if agents else "the host"
+    ag_b = agents[(idx + 1) % len(agents)]["name"] if agents else "the guest"
+    loc = locs[idx % len(locs)]["name"] if locs else "the back parlor"
+    it = items[idx % len(items)]["name"] if items else "the missing letter"
+    templates = [
+        f"{ag_a} quietly wrote an unmailed confession inside {loc} that contradicts what everyone remembers",
+        f"{ag_b} secretly paid off a humiliating debt on {ag_a}'s behalf years earlier and never spoke of it",
+        f"a witness in {loc} overheard {ag_a} make a private promise concerning {it}",
+        f"{ag_b} discovered that the version of events told about {ag_a} left out who was standing at the doorway",
+        f"the real reason {ag_a} returned to {loc} had nothing to do with pride and everything to do with atonement",
+        f"{ag_b} kept a hidden copy of the truth about {it} long after everyone assumed it was gone",
+    ]
+    return templates[(idx - 1) % len(templates)]
+
+
 def spin_up_novel(
     blurb: str,
     options: Optional[Dict[str, Any]] = None,
@@ -438,8 +559,8 @@ def spin_up_novel(
     model: Optional[str] = None,
     api_key: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Builds a complete v3 Fractal Novel Cathedral in seconds:
-    Macro-World (.wspec) + Macro-Spine + N Nested Lean-Verified Chapters + Offscreen Ticks + Echo/Drift Ledger + Unreliable Diffs.
+    """Builds a complete v3 Fractal Novel Cathedral with TRUE sequential state chaining:
+    Macro-World (.wspec) → Ch.1 → Silent Offscreen Ticks → Ch.2 → ... → Ch.N (zero repeated beats!).
     """
     opts = options or {}
     clean_blurb = (blurb or "").strip()
@@ -496,6 +617,7 @@ def spin_up_novel(
     init_state = macro_solved["initialState"]
     agents = init_state.get("agents", [])
     items = init_state.get("env", {}).get("items", [])
+    locs = init_state.get("env", {}).get("locations", [])
     facts = init_state.get("factDefs", [])
 
     # 3. Plan N Fractal Chapters / Embedded Stories
@@ -508,47 +630,79 @@ def spin_up_novel(
         multi_medium=multi_medium,
         enable_unreliable=enable_unreliable,
         rng=rng,
+        waveform=waveform,
     )
 
-    # 4. Solve each chapter's own Lean proof trace (+ Silent Offscreen World Ticks!)
+    novel_id = f"novel_{re.sub(r'[^a-z0-9]+', '_', macro_world['name'].lower()).strip('_')[:28]}_{int(time.time())}"
+
+    # 4. TRUE SEQUENTIAL STATE CHAINING across Chapters + Offscreen Ticks!
+    # Every chapter starts from the evolved finalState of the previous chapter (+ offscreen ticks + fresh chapter turn),
+    # guaranteeing zero repeated exposures, zero re-sabotaging consumed items, and zero repeated offscreen ticks!
+    running_state = init_state
+    diversity_nudges = [
+        ["shareMeal", "confideTrivial"],
+        ["eavesdrop", "forgive"],
+        ["give", "tempt"],
+        ["blackmail", "realize"],
+        ["forgePact", "confess"],
+        ["transmuteVow", "supplement"],
+    ]
+
     for idx, ch in enumerate(ch_specs):
         ch_seed = seed + (idx + 1) * 7919
+        ch_world_id = f"{novel_id}_ch{idx + 1}"
+
+        # Run Silent Offscreen Ticks from the CURRENT evolved running_state (not t=0!)
+        if enable_offscreen and idx > 0 and len(agents) >= 3:
+            pre_off_id = f"{ch_world_id}_pre"
+            _write_chained_wspec(macro_world, running_state, pre_off_id, idx, extra_fact_label="")
+            excl = [ch["focalizer"]] if ch["focalizer"] != "omniscient" else [agents[idx % len(agents)]["id"]]
+            try:
+                off = run_offscreen_ticks(
+                    world_id=pre_off_id,
+                    ticks=2,
+                    exclude_agents=excl,
+                    seed=ch_seed + 13,
+                    chaos=max(45, chaos),
+                )
+                ch["offscreenTicks"] = [b["description"] for b in off.get("beats", [])]
+                if off.get("finalState"):
+                    running_state = off["finalState"]
+            except Exception:
+                ch["offscreenTicks"] = []
+
+        # Write this chapter's chained starting state (+ fresh unresolved chapter turn on chapters >= 1)
+        fresh_turn = _chapter_turn_seed(idx, agents, items, locs) if idx >= 1 else ""
+        _write_chained_wspec(macro_world, running_state, ch_world_id, idx, extra_fact_label=fresh_turn)
+
         ch_solved = solve_world(
-            world_id=macro_world["id"],
+            world_id=ch_world_id,
             depth=ch["depth"],
             beam=18,
             top_k=3,
             allow_supplements=True,
             seed=ch_seed,
-            chaos=chaos,
+            chaos=max(35, chaos),
             lens=ch["lens"],
+            require_kinds=diversity_nudges[idx % len(diversity_nudges)],
             waveform=waveform,
         )
+        ch["chapterWorldId"] = ch_world_id
+        ch["startState"] = ch_solved.get("initialState", running_state)
         ch["seed"] = ch_seed
         ch["chaos"] = chaos
         ch["waveform"] = waveform
         ch["plot"] = ch_solved["plots"][0] if ch_solved.get("plots") else macro_solved["plots"][0]
-        ch["title"] = ch["plot"].get("title", ch["label"])
+        ch["title"] = ch["label"]  # Distinct chapter title instead of repeated classifier names!
 
-        if enable_offscreen and idx > 0 and len(agents) >= 3:
-            excl = [ch["focalizer"]] if ch["focalizer"] != "omniscient" else [agents[0]["id"]]
-            try:
-                off = run_offscreen_ticks(
-                    world_id=macro_world["id"],
-                    ticks=2,
-                    exclude_agents=excl,
-                    seed=ch_seed + 13,
-                    chaos=max(40, chaos),
-                )
-                ch["offscreenTicks"] = [b["description"] for b in off.get("beats", [])]
-            except Exception:
-                ch["offscreenTicks"] = []
+        # Advance running_state to this chapter's proven finalState!
+        if ch["plot"].get("finalState"):
+            running_state = ch["plot"]["finalState"]
 
     echo_ledger = _build_echo_ledger(items, chapter_count, rng)
     rhyme_plan = _build_rhyme_plan(macro_world, chapter_count)
     topo_meta = next((t for t in MACRO_TOPOLOGIES if t["id"] == macro_topo), MACRO_TOPOLOGIES[0])
 
-    novel_id = f"novel_{re.sub(r'[^a-z0-9]+', '_', macro_world['name'].lower()).strip('_')[:28]}_{int(time.time())}"
     novel = {
         "id": novel_id,
         "title": macro_world["name"],
@@ -630,21 +784,27 @@ def reroll_novel_chapter(
     if any(k in low for k in ("blowout", "expose", "public")):
         req_kinds.append("exposePublicly")
 
+    target_wid = ch.get("chapterWorldId") or novel["macroWorld"]["id"]
     solved = solve_world(
-        world_id=novel["macroWorld"]["id"],
+        world_id=target_wid,
         depth=int(ch.get("depth", 5)),
         beam=20,
-        top_k=3,
+        top_k=4,
         allow_supplements=True,
         seed=new_seed,
-        chaos=max(40, int(ch.get("chaos", 60))),
+        chaos=max(55, int(ch.get("chaos", 65))),
         lens=ch["lens"],
         require_kinds=req_kinds,
         waveform=ch.get("waveform", novel.get("waveform", "breather")),
     )
-    if solved.get("plots"):
-        ch["plot"] = solved["plots"][0]
-        ch["title"] = ch["plot"].get("title", ch["label"])
+    plots = solved.get("plots") or []
+    if plots:
+        # Prefer a plot whose beat sequence actually differs from the previous roll!
+        old_sig = [b["action"]["wire"] for b in ch.get("plot", {}).get("beats", [])]
+        picked = next((p for p in plots if [b["action"]["wire"] for b in p.get("beats", [])] != old_sig), plots[0])
+        ch["plot"] = picked
+        if solved.get("initialState"):
+            ch["startState"] = solved["initialState"]
     ch["wovenStory"] = None
     ch["blueprint"] = None
     return save_novel(novel)
@@ -744,7 +904,7 @@ def weave_novel_chapter(
 
     bp = compile_story_blueprint(
         world_meta=mw,
-        initial_state=mw["initialState"],
+        initial_state=ch.get("startState") or mw["initialState"],
         plot=ch["plot"],
         target_pages=int(ch.get("targetPages", 10)),
         style_id=ch.get("styleId"),
