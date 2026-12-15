@@ -649,14 +649,15 @@ def test_http_e2e():
         assert all(b["action"]["actor"] != "vance" for b in off_run["beats"])
         print("[PASS] v3 Tension Waveforms (breather) & Silent Offscreen World Ticks verified in Lean 4")
 
-        # 22. v3 Fractal Novel Engine (Showrunner's Corkboard, Macro-Topologies, Symphonic Threads, Streaming Segment Weave, Unreliable Diff, Echo Ledger, Retro-Seeding, Exports)
+        # 22. v3/v4 Grand Novel Engine (Story-Time Graph, Sensory Atlas, Living Motifs, Orbiting Cast, Expansion Passages, Meta Layers, Showrunner Graph Direct + Undo, Exports)
         n_opts = _get_json(base, "/api/novel/options")
         assert n_opts["ok"] is True and len(n_opts["macroTopologies"]) == 8 and len(n_opts["waveforms"]) >= 4
         assert n_opts["macroTopologies"][0]["id"] == "symphonic"
+        assert len(n_opts.get("expansionKinds") or []) == 6
         _, n_rand = _post_json(base, "/api/novel/random-pitch", {"seed": 123})
         assert n_rand["ok"] is True and len(n_rand["blurb"]) > 40
 
-        # 22a. Verify default Classic Interwoven Novel (symphonic) + Unified Voice Lock + plotThreads + streaming /api/novel/weave-segment
+        # 22a. Verify v4 Classic Interwoven Novel (symphonic) + Sensory Atlas + Living Motifs + Orbiting Cast + 24p Expansion Passages + Graph Direct + Undo + Footnote/Artifact Exports
         status_sym, n_sym = _post_json(
             base,
             "/api/novel/spin-up",
@@ -665,9 +666,15 @@ def test_http_e2e():
                 "options": {
                     "macroTopology": "symphonic",
                     "chapterCount": 3,
+                    "targetPagesPerChapter": 24,
                     "unifiedVoice": True,
-                    "styleId": "russian_realist",
+                    "styleId": "gothic_analytical",
                     "povMode": "continuous_narrator",
+                    "metaLayers": {
+                        "archivistFootnotes": True,
+                        "mirrorTale": True,
+                        "memoryArchiveDrift": True,
+                    },
                 },
                 "provider": "instant",
             },
@@ -678,15 +685,70 @@ def test_http_e2e():
         assert sym_nov["unifiedVoice"] is True
         assert sym_nov["povMode"] == "continuous_narrator"
         assert len(sym_nov.get("plotThreads") or []) == 3
-        assert all(c["styleId"] == "russian_realist" for c in sym_nov["chapters"])
+        assert len(sym_nov.get("sensoryAtlas", {}).get("locations") or []) >= 1
+        assert len(sym_nov.get("sensoryAtlas", {}).get("weatherArc") or []) == 3
+        assert len(sym_nov.get("livingMotifs") or []) == 4
+        assert len(sym_nov.get("orbitingCast") or []) >= 4
+        assert sym_nov.get("metaLayers", {}).get("archivistFootnotes") is True
+        assert isinstance(sym_nov.get("illustrations"), list)
+        assert all(c["styleId"] == "gothic_analytical" for c in sym_nov["chapters"])
         assert all(len(c.get("activeThreads") or []) >= 1 for c in sym_nov["chapters"])
+        assert all(int(c.get("targetPages", 0)) == 24 and len(c.get("expansionPassages") or []) >= 3 for c in sym_nov["chapters"])
+
+        # Prompt the Story-Time Graph & verify structured mutations + Undo
+        _, directed = _post_json(
+            base,
+            "/api/novel/direct-graph",
+            {
+                "novelId": sym_nov["id"],
+                "scope": "chapter",
+                "chapterIndices": [1],
+                "prompt": "Stretch to 30 pages with a crowded salon dinner set-piece, a nosy visiting notary cameo, and a recurring coal smoke scent motif",
+                "provider": "instant",
+            },
+        )
+        assert directed["ok"] is True and len(directed["graphDiff"]) >= 2
+        assert directed["novel"]["chapters"][1]["targetPages"] == 30
+        assert len(directed["novel"]["orbitingCast"]) > len(sym_nov["orbitingCast"])
+        assert len(directed["novel"]["livingMotifs"]) > len(sym_nov["livingMotifs"])
+
+        _, undone = _post_json(base, "/api/novel/graph-undo", {"novelId": sym_nov["id"]})
+        assert undone["ok"] is True and undone["novel"]["chapters"][1]["targetPages"] == 24
+
+        # Direct manual chapter plan update
+        _, planned = _post_json(
+            base,
+            "/api/novel/update-chapter-plan",
+            {"novelId": sym_nov["id"], "chapterIndex": 0, "targetPages": 28, "addExpansion": {"kind": "embedded_artifact", "label": "Forged Survey Page"}},
+        )
+        assert planned["ok"] is True and planned["novel"]["chapters"][0]["targetPages"] == 28
+
+        # Weave streaming segment 0 (verifying interleaved expansion scenes boost total passages)
         _, seg0 = _post_json(
             base,
             "/api/novel/weave-segment",
-            {"novelId": sym_nov["id"], "chapterIndex": 0, "segmentIndex": 0, "provider": "instant", "reset": True},
+            {"novelId": sym_nov["id"], "chapterIndex": 0, "segmentIndex": 0, "provider": "instant", "resetChapter": True},
         )
-        assert seg0["ok"] is True and seg0["segmentIndex"] == 0 and seg0["segmentsTotal"] >= 1
+        assert seg0["ok"] is True and seg0["segmentIndex"] == 0 and seg0["segmentsTotal"] >= 7
         assert seg0["chapter"]["wovenStory"]["wordCount"] > 0
+
+        # Weave the embedded artifact / footnote chapter and verify DOCX/PDF/EPUB export with artifacts & footnotes
+        _, ch_art = _post_json(
+            base,
+            "/api/novel/weave-chapter",
+            {"novelId": sym_nov["id"], "chapterIndex": 1, "provider": "instant"},
+        )
+        assert ch_art["ok"] is True and ch_art["chapter"]["wovenStory"]["wordCount"] > 0
+        for fmt, magic_b in [("docx", b"PK"), ("pdf", b"%PDF-1.4"), ("epub", b"PK")]:
+            req_v4 = urllib.request.Request(
+                f"{base}/api/novel/export",
+                data=json.dumps({"novelId": sym_nov["id"], "format": fmt}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with _opener().open(req_v4, timeout=15) as r:
+                assert r.status == 200 and r.read().startswith(magic_b)
+
         _post_json(base, "/api/novel/delete", {"novelId": sym_nov["id"]})
 
         status, n_spun = _post_json(

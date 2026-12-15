@@ -101,6 +101,23 @@ h2.titled-head {
   font-size: 1.25em;
   margin: 1.8em 0 0.8em;
 }
+blockquote.artifact {
+  margin: 1em 1.4em;
+  padding: 0.6em 1em;
+  border-left: 2px solid #8a6d3b;
+  font-style: italic;
+  font-size: 0.94em;
+  color: #3a332b;
+  background: #f5efe2;
+}
+aside.archivist-note {
+  margin: 0.9em 0 1.2em;
+  padding: 0.55em 0.9em;
+  border-top: 1px solid #c9beaa;
+  font-size: 0.84em;
+  font-style: italic;
+  color: #57534e;
+}
 """
 
 
@@ -150,8 +167,14 @@ def build_epub_bytes(
                 body_parts.append('<div class="dinkus">* * *</div>')
 
         for p_idx, para in enumerate(ch.get("paragraphs", [])):
-            cls = ' class="no-indent"' if (starts_section and p_idx == 0) else ""
-            body_parts.append(f"<p{cls}>{html.escape(str(para))}</p>")
+            p_str = str(para).strip()
+            if p_str.startswith(">"):
+                body_parts.append(f'<blockquote class="artifact">{html.escape(p_str.lstrip(">").strip())}</blockquote>')
+            elif p_str.startswith("[Archivist's Note:") or p_str.startswith("[Editor's Note:"):
+                body_parts.append(f'<aside class="archivist-note">{html.escape(p_str)}</aside>')
+            else:
+                cls = ' class="no-indent"' if (starts_section and p_idx == 0) else ""
+                body_parts.append(f"<p{cls}>{html.escape(p_str)}</p>")
 
     story_xhtml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -436,13 +459,34 @@ def build_pdf_bytes(
                 y -= 22.0
 
         for p_idx, para in enumerate(ch.get("paragraphs", [])):
-            first_indent = 0.0 if (starts_section and p_idx == 0) else 16.0
-            wrapped = _wrap_text(str(para), TEXT_W, BODY_SIZE, first_indent=first_indent)
-            for l_text, l_indent in wrapped:
-                ensure_space(BODY_LEAD)
-                emit_line("F1", BODY_SIZE, MARGIN_X + l_indent, y, l_text)
-                y -= BODY_LEAD
-            y -= 5.0  # slight paragraph breath
+            p_str = str(para).strip()
+            if p_str.startswith(">"):
+                art_txt = p_str.lstrip(">").strip()
+                wrapped = _wrap_text(art_txt, TEXT_W - 36.0, BODY_SIZE - 0.6, first_indent=0.0)
+                y -= 4.0
+                for l_text, l_indent in wrapped:
+                    ensure_space(BODY_LEAD - 1.2)
+                    emit_line("F3", BODY_SIZE - 0.6, MARGIN_X + 22.0 + l_indent, y, l_text)
+                    y -= (BODY_LEAD - 1.2)
+                y -= 6.0
+            elif p_str.startswith("[Archivist's Note:") or p_str.startswith("[Editor's Note:"):
+                y -= 6.0
+                ensure_space(BODY_LEAD + 6.0)
+                cur_cmds.append(f"0.4 w {MARGIN_X:.1f} {y + 6.0:.1f} m {MARGIN_X + 90.0:.1f} {y + 6.0:.1f} l S\n".encode())
+                wrapped = _wrap_text(p_str, TEXT_W - 12.0, BODY_SIZE - 1.6, first_indent=0.0)
+                for l_text, l_indent in wrapped:
+                    ensure_space(BODY_LEAD - 2.6)
+                    emit_line("F3", BODY_SIZE - 1.6, MARGIN_X + 6.0 + l_indent, y, l_text)
+                    y -= (BODY_LEAD - 2.6)
+                y -= 8.0
+            else:
+                first_indent = 0.0 if (starts_section and p_idx == 0) else 16.0
+                wrapped = _wrap_text(p_str, TEXT_W, BODY_SIZE, first_indent=first_indent)
+                for l_text, l_indent in wrapped:
+                    ensure_space(BODY_LEAD)
+                    emit_line("F1", BODY_SIZE, MARGIN_X + l_indent, y, l_text)
+                    y -= BODY_LEAD
+                y -= 5.0  # slight paragraph breath
 
     if cur_cmds or not pages:
         flush_page()
@@ -997,8 +1041,39 @@ def build_docx_bytes(
                     paras_xml.append(_w_p("*   *   *", font="Georgia", size_half_pt=24, align="center", space_before=320, space_after=240, color="57534E"))
 
             for p_idx, para in enumerate(ch.get("paragraphs", [])):
-                fl = 0 if (starts_section and p_idx == 0) else 420
-                paras_xml.append(_w_p(str(para), font="Georgia", size_half_pt=23, first_line=fl, space_after=140, line_spacing=320))
+                p_str = str(para).strip()
+                if p_str.startswith(">"):
+                    paras_xml.append(
+                        _w_p(
+                            p_str.lstrip(">").strip(),
+                            font="Georgia",
+                            size_half_pt=21,
+                            italic=True,
+                            indent_left=720,
+                            indent_right=540,
+                            space_before=100,
+                            space_after=140,
+                            line_spacing=300,
+                            color="3A332B",
+                        )
+                    )
+                elif p_str.startswith("[Archivist's Note:") or p_str.startswith("[Editor's Note:"):
+                    paras_xml.append(
+                        _w_p(
+                            p_str,
+                            font="Georgia",
+                            size_half_pt=19,
+                            italic=True,
+                            indent_left=360,
+                            space_before=120,
+                            space_after=180,
+                            line_spacing=270,
+                            color="57534E",
+                        )
+                    )
+                else:
+                    fl = 0 if (starts_section and p_idx == 0) else 420
+                    paras_xml.append(_w_p(p_str, font="Georgia", size_half_pt=23, first_line=fl, space_after=140, line_spacing=320))
         sect_pr = '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>'
 
     document_xml = (

@@ -243,6 +243,15 @@
     { id: "rotating_pov", name: "Rotating Multi-POV (Different character per chapter)" },
   ];
 
+  const EXPANSION_KIND_OPTIONS = [
+    { id: "threshold_walk", name: "Threshold Walk", short: "Threshold" },
+    { id: "salon_setpiece", name: "Salon / Table Set-Piece", short: "Set-Piece" },
+    { id: "memory_spiral", name: "Involuntary-Memory Spiral", short: "Memory" },
+    { id: "embedded_artifact", name: "Embedded Artifact", short: "Artifact" },
+    { id: "mirror_tale", name: "Mirror Tale (Mise en Abyme)", short: "Mirror Tale" },
+    { id: "reverberation", name: "Quiet Reverberation", short: "Aftermath" },
+  ];
+
   const WAVEFORM_OPTIONS = [
     { id: "breather", name: "Novel Breather (Peaks & Quiet Valleys)" },
     { id: "tragic_arc", name: "Tragic Arc (Warmth → Shatter)" },
@@ -329,8 +338,9 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       pitchOpen: true,
       blurb: "",
       macroTopology: "symphonic",
-      waveform: "tragic_arc",
+      waveform: "breather",
       chapterCount: 6,
+      targetPagesPerChapter: 20,
       chaos: 45,
       unifiedVoice: true,
       styleId: "auto",
@@ -338,6 +348,16 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       multiMedium: false,
       enableUnreliable: true,
       enableOffscreen: true,
+      enableArchivistFootnotes: false,
+      enableMirrorTale: false,
+      enableMemoryArchiveDrift: false,
+      graphScope: "whole", // "whole" | "chapter" | "range" | "thread"
+      graphChapterIndices: [],
+      graphThreadId: "",
+      graphPrompt: "",
+      graphBusy: false,
+      lastGraphDiff: [],
+      atlasTab: "motifs", // "motifs" | "orbiting" | "sensory" | "meta"
       busy: false,
       weaving: false,
       weavingAll: false,
@@ -5149,6 +5169,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           macroTopology: n.macroTopology,
           waveform: n.waveform,
           chapterCount: Number(n.chapterCount || 6),
+          targetPagesPerChapter: Number(n.targetPagesPerChapter || 20),
           chaos: Number(n.chaos ?? 45),
           unifiedVoice: Boolean(n.unifiedVoice),
           styleId: n.styleId || "auto",
@@ -5156,6 +5177,11 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           multiMedium: Boolean(n.multiMedium),
           enableUnreliable: Boolean(n.enableUnreliable),
           enableOffscreen: Boolean(n.enableOffscreen),
+          metaLayers: {
+            archivistFootnotes: Boolean(n.enableArchivistFootnotes),
+            mirrorTale: Boolean(n.enableMirrorTale),
+            memoryArchiveDrift: Boolean(n.enableMemoryArchiveDrift),
+          },
         },
         provider: ai.provider,
         model: ai.model,
@@ -5217,8 +5243,8 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     n.stopRequested = false;
     n.weavingDoneSteps = 0;
 
-    // Estimate total passages across queued chapters for a smooth real-time progress bar
-    const estPerCh = (c) => (c.blueprint?.scenes?.length || ((c.plot?.beats?.length || 5) + 1));
+    // Estimate total passages across queued chapters for a smooth real-time progress bar (including v4 expansions!)
+    const estPerCh = (c) => (c.blueprint?.scenes?.length || ((c.plot?.beats?.length || 5) + 1 + (c.expansionPassages?.length || 0)));
     n.weavingTotalSteps = chapterIndices.reduce((acc, ci) => acc + estPerCh(nov.chapters[ci]), 0);
     n.weaveStatusNote = `Starting weave across ${chapterIndices.length} chapter${chapterIndices.length === 1 ? "" : "s"}…`;
     renderCurrentView();
@@ -5230,7 +5256,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
 
         let ch = state.novel.active.chapters[cIdx];
         const existingSegs = startFresh ? 0 : (ch.wovenStory?.chapters?.length || 0);
-        const totalForCh = ch.blueprint?.scenes?.length || ((ch.plot?.beats?.length || 5) + 1);
+        const totalForCh = ch.blueprint?.scenes?.length || ((ch.plot?.beats?.length || 5) + 1 + (ch.expansionPassages?.length || 0));
 
         // If weaving entire novel (resume mode) and chapter is already fully woven, skip cleanly!
         if (!startFresh && existingSegs >= totalForCh && ch.blueprint?.scenes?.length) {
@@ -5321,6 +5347,233 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     if (!nov) return;
     const indices = (nov.chapters || []).map((_, i) => i);
     await weaveNovelChaptersLoop(indices, false);
+  }
+
+  async function directActiveNovelGraph(forceInstant = false) {
+    const nov = state.novel.active;
+    const n = state.novel;
+    if (!nov || n.graphBusy) return;
+    const prompt = String(n.graphPrompt || "").trim();
+    if (!prompt) {
+      showToast("Type a direction for the Story-Time Graph first (or click a suggestion chip).");
+      return;
+    }
+    n.graphBusy = true;
+    renderCurrentView();
+    const ai = !forceInstant && hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/novel/direct-graph", {
+        novelId: nov.id,
+        prompt,
+        scope: n.graphScope || "whole",
+        chapterIndices: n.graphChapterIndices || [],
+        threadId: n.graphThreadId || "",
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      n.active = res.novel;
+      n.lastGraphDiff = res.graphDiff || [];
+      n.graphPrompt = "";
+      showToast(res.summary || "Story-Time Graph updated.");
+    } catch (err) {
+      showError("Could not update Story-Time Graph", err.message);
+    } finally {
+      n.graphBusy = false;
+      renderCurrentView();
+    }
+  }
+
+  async function undoActiveNovelGraph() {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/graph-undo", { novelId: nov.id });
+      state.novel.active = res.novel;
+      state.novel.lastGraphDiff = [`Undid graph edit: ${res.restoredLabel || "restored previous snapshot"}`];
+      showToast("Reverted Story-Time Graph to previous snapshot.");
+      renderCurrentView();
+    } catch (err) {
+      showError("Undo failed", err.message);
+    }
+  }
+
+  async function updateActiveNovelPlan(payload) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/update-chapter-plan", { novelId: nov.id, ...payload });
+      state.novel.active = res.novel;
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not update chapter plan", err.message);
+    }
+  }
+
+  function renderStoryTimeGraphSvg(nov, n) {
+    const chs = nov.chapters || [];
+    if (!chs.length) return "";
+    const count = chs.length;
+    const W = Math.max(760, count * 136 + 110);
+    const H = 296;
+    const leftPad = 68;
+    const rightPad = 42;
+    const stepX = count > 1 ? (W - leftPad - rightPad) / (count - 1) : 0;
+    const colW = count > 1 ? Math.min(118, stepX - 10) : 140;
+    const cx = (i) => (count === 1 ? W / 2 : leftPad + i * stepX);
+
+    const weatherArc = nov.sensoryAtlas?.weatherArc || [];
+    const motifs = nov.livingMotifs || [];
+    const satellites = nov.orbitingCast || [];
+
+    // Compute smooth tension curve based on waveform + beat density
+    const wf = nov.waveform || "breather";
+    const tensionY = (i) => {
+      const t = count > 1 ? i / (count - 1) : 0.5;
+      let val = 0.5;
+      if (wf === "breather") val = i % 2 === 0 ? 0.35 + t * 0.35 : 0.7 + t * 0.22;
+      else if (wf === "tragic_arc") val = 0.25 + Math.pow(t, 1.35) * 0.68;
+      else if (wf === "comedy_wave") val = 0.4 + Math.abs(Math.sin(t * Math.PI * 2.2)) * 0.5;
+      else val = 0.2 + t * 0.72;
+      return 152 - val * 84; // y range [68..152]
+    };
+
+    let tensionPath = "";
+    for (let i = 0; i < count; i++) {
+      const x = cx(i);
+      const y = tensionY(i);
+      if (i === 0) tensionPath += `M ${x.toFixed(1)} ${y.toFixed(1)}`;
+      else {
+        const px = cx(i - 1);
+        const py = tensionY(i - 1);
+        const mx = (px + x) / 2;
+        tensionPath += ` C ${mx.toFixed(1)} ${py.toFixed(1)}, ${mx.toFixed(1)} ${y.toFixed(1)}, ${x.toFixed(1)} ${y.toFixed(1)}`;
+      }
+    }
+    const tensionArea = `${tensionPath} L ${cx(count - 1).toFixed(1)} 160 L ${cx(0).toFixed(1)} 160 Z`;
+
+    // Braided thread paths (Threads A, B, C)
+    const threadMeta = [
+      { id: "A", color: "var(--claret)", baseY: 94 },
+      { id: "B", color: "var(--blue)", baseY: 122 },
+      { id: "C", color: "var(--gilt)", baseY: 148 },
+    ];
+    const threadPathsHtml = threadMeta
+      .map((tm) => {
+        const activeIdx = [];
+        for (let i = 0; i < count; i++) {
+          const active = (chs[i].activeThreads || []).some((t) => t.id === tm.id);
+          if (active || !chs[i].activeThreads?.length) activeIdx.push(i);
+        }
+        const pts = (activeIdx.length ? activeIdx : [0, count - 1]).map((i) => {
+          const allThree = (chs[i].activeThreads || []).length >= 3;
+          const y = allThree ? 122 + (tm.id === "A" ? -6 : tm.id === "C" ? 6 : 0) : tm.baseY + (i % 2 === 0 ? -5 : 5);
+          return { x: cx(i), y, i };
+        });
+        let d = "";
+        pts.forEach((p, idx) => {
+          if (idx === 0) d += `M ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+          else {
+            const prev = pts[idx - 1];
+            const mx = (prev.x + p.x) / 2;
+            d += ` C ${mx.toFixed(1)} ${prev.y.toFixed(1)}, ${mx.toFixed(1)} ${p.y.toFixed(1)}, ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+          }
+        });
+        const isSelThread = n.graphScope === "thread" && n.graphThreadId === tm.id;
+        const opacity = n.graphScope === "thread" && !isSelThread ? 0.24 : 0.92;
+        const sw = isSelThread ? 3.5 : 2.3;
+        return `
+          <path d="${d}" fill="none" stroke="${tm.color}" stroke-width="${sw}" stroke-opacity="${opacity}" stroke-linecap="round" />
+          ${pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSelThread ? 4.8 : 3.6}" fill="${tm.color}" fill-opacity="${opacity}" />`).join("")}
+        `;
+      })
+      .join("");
+
+    // Orbiting pop-in / boomerang comet arcs (dotted arcs across y=184..216)
+    const cometHtml = satellites
+      .slice(0, 6)
+      .map((sat, sIdx) => {
+        const apps = (sat.appearances || []).filter((a) => a >= 0 && a < count);
+        if (!apps.length) return "";
+        const laneY = 186 + (sIdx % 3) * 14;
+        let arcPath = "";
+        if (apps.length >= 2) {
+          const x1 = cx(apps[0]);
+          const x2 = cx(apps[apps.length - 1]);
+          const midX = (x1 + x2) / 2;
+          const ctrlY = laneY - 14 - (sIdx % 2) * 8;
+          arcPath = `<path d="M ${x1.toFixed(1)} ${laneY} Q ${midX.toFixed(1)} ${ctrlY} ${x2.toFixed(1)} ${laneY}" fill="none" stroke="var(--soft)" stroke-width="1.35" stroke-dasharray="3 3" opacity="0.85" />`;
+        }
+        const dots = apps
+          .map(
+            (a, idx) => `
+            <circle cx="${cx(a).toFixed(1)}" cy="${laneY}" r="${idx > 0 ? 4.2 : 3.2}" fill="${idx > 0 ? "var(--claret)" : "var(--page)"}" stroke="var(--ink)" stroke-width="1.2">
+              <title>${esc(sat.name)} (${esc(sat.role)})${idx > 0 && sat.boomerangPayoff ? " · Boomerang: " + esc(sat.boomerangPayoff) : ""}</title>
+            </circle>
+          `
+          )
+          .join("");
+        return arcPath + dots;
+      })
+      .join("");
+
+    // Chapter columns (interactive click & Shift-click range selection!)
+    const colsHtml = chs
+      .map((c, i) => {
+        const x = cx(i);
+        const halfW = colW / 2;
+        const isSelected =
+          (n.graphScope === "chapter" || n.graphScope === "range") &&
+          (n.graphChapterIndices || []).includes(i);
+        const wInfo = weatherArc[i] || {};
+        const wShort = String(wInfo.label || "").slice(0, 16);
+        const tgtP = Number(c.targetPages || 20);
+        const wovP = Number(c.wovenStory?.bookPages || 0);
+        const fillRatio = Math.min(1, tgtP > 0 ? wovP / tgtP : 0);
+        const barW = Math.max(46, colW - 18);
+        const barX = x - barW / 2;
+        const expCount = (c.expansionPassages || []).length;
+        const motifHere = motifs[i % Math.max(1, motifs.length)];
+        return `
+          <g class="tg-ch-hit" data-tg-ch="${i}">
+            <rect class="tg-col-bg" x="${(x - halfW).toFixed(1)}" y="10" width="${colW.toFixed(1)}" height="${H - 20}" rx="3"
+              fill="${isSelected ? "var(--gold)" : "transparent"}"
+              stroke="${isSelected ? "var(--claret)" : "var(--line)"}"
+              stroke-width="${isSelected ? 1.6 : 0.7}"
+              stroke-dasharray="${isSelected ? "none" : "2 3"}" />
+            <text x="${x.toFixed(1)}" y="27" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="${isSelected ? "var(--claret)" : "var(--ink)"}">CH. ${esc(c.roman)}${c.locked ? " · 🔒" : ""}</text>
+            <text x="${x.toFixed(1)}" y="42" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-size="10.5" font-style="italic" fill="var(--soft)">${esc(wShort)}</text>
+            <line x1="${(x - halfW + 8).toFixed(1)}" y1="50" x2="${(x + halfW - 8).toFixed(1)}" y2="50" stroke="var(--line)" stroke-width="0.8" />
+            ${
+              motifHere
+                ? `<polygon points="${x.toFixed(1)},227 ${(x + 5).toFixed(1)},232 ${x.toFixed(1)},237 ${(x - 5).toFixed(1)},232" fill="var(--gilt)" stroke="var(--ink)" stroke-width="0.8"><title>Living Motif: ${esc(motifHere.symbol)}</title></polygon>`
+                : ""
+            }
+            <rect x="${barX.toFixed(1)}" y="248" width="${barW.toFixed(1)}" height="7" rx="2" fill="var(--line)" />
+            <rect x="${barX.toFixed(1)}" y="248" width="${(barW * fillRatio).toFixed(1)}" height="7" rx="2" fill="${wovP > 0 ? "var(--claret)" : "var(--blue)"}" />
+            <text x="${x.toFixed(1)}" y="269" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--ink)">${wovP > 0 ? `${wovP}p / ` : ""}${tgtP}p target</text>
+            <text x="${x.toFixed(1)}" y="282" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="var(--soft)">+${expCount} sub-scene${expCount === 1 ? "" : "s"}</text>
+          </g>
+        `;
+      })
+      .join("");
+
+    return `
+      <svg class="tg-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Interactive Story-Time Graph">
+        <text x="10" y="34" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--soft)">WEATHER</text>
+        <text x="10" y="102" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--soft)">THREADS</text>
+        <text x="10" y="114" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--soft)">&amp; TENSION</text>
+        <text x="10" y="196" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--soft)">POP-INS</text>
+        <text x="10" y="236" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--soft)">MOTIFS</text>
+        <text x="10" y="256" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--soft)">PAGES</text>
+        ${colsHtml}
+        <path d="${tensionArea}" fill="var(--claret)" fill-opacity="0.06" pointer-events="none" />
+        <path d="${tensionPath}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.45" pointer-events="none" />
+        <g pointer-events="none">${threadPathsHtml}</g>
+        <g>${cometHtml}</g>
+      </svg>
+    `;
   }
 
   async function runNovelRetroSeed(apply = false) {
@@ -5435,23 +5688,36 @@ She did what the Service required of a keeper who finds an irregularity. She ini
                 <input id="novelChCount" type="range" min="3" max="8" value="${n.chapterCount}" style="accent-color:var(--claret);margin-top:6px" />
               </div>
               <div>
+                <label class="eb" for="novelPagesPerCh">Target Pages / Ch · ${n.targetPagesPerChapter}p (~${n.chapterCount * n.targetPagesPerChapter}p book)</label>
+                <input id="novelPagesPerCh" type="range" min="8" max="36" step="2" value="${n.targetPagesPerChapter}" style="accent-color:var(--gilt);margin-top:6px" />
+              </div>
+              <div>
                 <label class="eb" for="novelChaos">Emergent Novelty (Chaos) · ${n.chaos}%</label>
                 <input id="novelChaos" type="range" min="0" max="100" value="${n.chaos}" style="accent-color:var(--blue);margin-top:6px" />
               </div>
             </div>
 
-            <div style="display:flex;flex-wrap:wrap;gap:12px 28px;border-top:1px solid var(--line);padding-top:14px">
+            <div style="display:flex;flex-wrap:wrap;gap:12px 24px;border-top:1px solid var(--line);padding-top:14px">
               <button class="tog" id="btnNovUnifiedVoice" type="button" style="width:auto;gap:10px" aria-pressed="${n.unifiedVoice}">
-                <span>Unified Voice Lock (one authorial voice throughout)</span><span class="sw ${n.unifiedVoice ? "on" : ""}"></span>
+                <span>Unified Voice Lock</span><span class="sw ${n.unifiedVoice ? "on" : ""}"></span>
               </button>
               <button class="tog" id="btnNovMultiMed" type="button" style="width:auto;gap:10px" aria-pressed="${n.multiMedium}">
-                <span>Mix Prose + Fountain Screenplay chapters</span><span class="sw ${n.multiMedium ? "on" : ""}"></span>
+                <span>Mix Prose + Screenplay</span><span class="sw ${n.multiMedium ? "on" : ""}"></span>
               </button>
               <button class="tog" id="btnNovUnrel" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableUnreliable}">
-                <span>Unreliable Narrator Diff (TrueProof vs. ToldProof)</span><span class="sw ${n.enableUnreliable ? "on" : ""}"></span>
+                <span>Unreliable Narrator Diff</span><span class="sw ${n.enableUnreliable ? "on" : ""}"></span>
               </button>
               <button class="tog" id="btnNovOffscreen" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableOffscreen}">
-                <span>Silent Offscreen World Ticks</span><span class="sw ${n.enableOffscreen ? "on" : ""}"></span>
+                <span>Silent Offscreen Ticks</span><span class="sw ${n.enableOffscreen ? "on" : ""}"></span>
+              </button>
+              <button class="tog" id="btnNovFootnotes" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableArchivistFootnotes}">
+                <span>Archivist Footnotes (Borges/Nabokov)</span><span class="sw ${n.enableArchivistFootnotes ? "on" : ""}"></span>
+              </button>
+              <button class="tog" id="btnNovMirrorTale" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableMirrorTale}">
+                <span>Mirror Tale (Mise en Abyme)</span><span class="sw ${n.enableMirrorTale ? "on" : ""}"></span>
+              </button>
+              <button class="tog" id="btnNovMemDrift" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableMemoryArchiveDrift}">
+                <span>Memory vs. Archive Drift</span><span class="sw ${n.enableMemoryArchiveDrift ? "on" : ""}"></span>
               </button>
             </div>
 
@@ -5472,17 +5738,27 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       const selIdx = Math.max(0, Math.min(n.selectedChapterIdx, chs.length - 1));
       const activeCh = chs[selIdx];
 
+      const weatherArc = nov.sensoryAtlas?.weatherArc || [];
       const corkCards = chs
         .map((c, idx) => {
           const isWoven = Boolean(c.wovenStory && c.wovenStory.chapters?.length);
           const isSpinning = n.weavingIdx === idx;
           const beatsTxt = (c.plot?.beats || []).slice(0, 4).map((b) => `<li style="margin:2px 0;font-size:14px;color:var(--soft)">${esc(b.description)}</li>`).join("");
+          const wLabel = weatherArc[idx]?.label || "";
+          const exps = c.expansionPassages || [];
+          const expChips = exps
+            .map((e) => {
+              const km = EXPANSION_KIND_OPTIONS.find((k) => k.id === e.kind);
+              return `<span class="v4-exp-chip" title="${esc(e.brief || "")}">${esc(km ? km.short : e.kind)}${!c.locked ? `<button class="cork-del-exp" data-cidx="${idx}" data-expid="${esc(e.id)}" type="button" aria-label="Remove sub-scene">×</button>` : ""}</span>`;
+            })
+            .join("");
           return `
             <article class="plate cork-card ${idx === selIdx ? "active-ch" : ""} ${c.locked ? "locked-ch" : ""}" data-cidx="${idx}">
               <div class="cork-meta">
                 <span class="eb" style="color:var(--claret)">Chapter ${esc(c.roman)}</span>
                 <span class="chip">${esc(c.medium === "screenplay" ? "Fountain Script" : "Prose")}</span>
                 <span class="chip">${esc(c.lens)}</span>
+                ${wLabel ? `<span class="chip" style="font-style:italic">${esc(wLabel)}</span>` : ""}
                 ${(c.activeThreads || []).length ? `<span class="chip" style="border-color:var(--blue);color:var(--blue)">Threads ${esc(c.activeThreads.map((t) => t.id).join(" + "))}</span>` : ""}
                 ${c.unreliableDiff?.enabled ? `<span class="chip" style="border-color:var(--claret);color:var(--claret)">Unreliable POV</span>` : ""}
                 ${c.locked ? `<span class="chip" style="color:var(--ink)">Locked</span>` : ""}
@@ -5491,6 +5767,17 @@ She did what the Service required of a keeper who finds an irregularity. She ini
                 <h3 style="font-size:22px;margin:0">${esc(c.title)}</h3>
                 <p style="margin:3px 0 0;font-size:14.5px;color:var(--soft);font-style:italic">${esc(c.label)} · ${esc(c.styleId)}</p>
               </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);background:var(--panel)">
+                <span class="eb" style="font-size:10px">Page Budget</span>
+                <button class="btn q cork-pg-step" data-cidx="${idx}" data-delta="-4" type="button" style="min-height:26px;padding:0 8px" ${c.locked ? "disabled" : ""}>−4p</button>
+                <strong class="mono" style="font-size:13px">${Number(c.targetPages || 20)}p</strong>
+                <button class="btn q cork-pg-step" data-cidx="${idx}" data-delta="4" type="button" style="min-height:26px;padding:0 8px" ${c.locked ? "disabled" : ""}>+4p</button>
+                <select class="cork-add-exp" data-cidx="${idx}" style="margin-left:auto;width:auto;min-height:28px;font-size:12px;padding:2px 8px" ${c.locked ? "disabled" : ""}>
+                  <option value="">+ Add sub-scene…</option>
+                  ${EXPANSION_KIND_OPTIONS.map((k) => `<option value="${k.id}">${esc(k.name)}</option>`).join("")}
+                </select>
+              </div>
+              ${expChips ? `<div style="display:flex;flex-wrap:wrap;gap:5px">${expChips}</div>` : ""}
               <div class="export-arrow">
                 <div class="eb" style="font-size:10px;color:var(--blue)">Boundary Export → Macro-World</div>
                 ${esc(c.boundaryExport)}
@@ -5509,7 +5796,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               <input class="cork-nudge-inp" data-cidx="${idx}" type="text" placeholder="Mid-book director note for Ch. ${esc(c.roman)} (e.g., force a quiet meal or unlikely truce)…" value="${esc(c.nudgeBlurb || "")}" style="min-height:38px;font-size:14px" />
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:4px">
                 <button class="btn p cork-weave-btn" data-cidx="${idx}" type="button" ${n.weaving ? "disabled" : ""}>${SPARKLE_SVG}${isSpinning ? "Weaving…" : isWoven ? "Re-weave" : "Weave chapter"}</button>
-                <button class="btn cork-read-btn" data-cidx="${idx}" type="button">${isWoven ? `Read (${c.wovenStory.wordCount} w)` : "Inspect"}</button>
+                <button class="btn cork-read-btn" data-cidx="${idx}" type="button">${isWoven ? `Read (${c.wovenStory.wordCount} w · ${c.wovenStory.bookPages}p)` : "Inspect"}</button>
                 <button class="btn q cork-reroll-btn" data-cidx="${idx}" type="button" ${c.locked ? "disabled" : ""}>🎲 Re-roll</button>
                 <button class="btn q cork-med-btn" data-cidx="${idx}" type="button" ${c.locked ? "disabled" : ""}>${c.medium === "screenplay" ? "→ Prose" : "→ Script"}</button>
                 <button class="btn q cork-lock-btn" data-cidx="${idx}" type="button">${c.locked ? "Unlock" : "Lock"}</button>
@@ -5555,11 +5842,21 @@ She did what the Service required of a keeper who finds an irregularity. She ini
             ? ws.chapters
                 .map((seg, sIdx) =>
                   (seg.paragraphs || [])
-                    .map((p, pIdx) => (isSc ? renderScreenplayParagraph(p, sIdx, pIdx, false) : `<p class="${sIdx === 0 && pIdx === 0 ? "cap" : ""}">${esc(p)}</p>`))
+                    .map((p, pIdx) => {
+                      if (isSc) return renderScreenplayParagraph(p, sIdx, pIdx, false);
+                      const trimmed = String(p || "").trim();
+                      if (trimmed.startsWith(">")) {
+                        return `<blockquote class="artifact-quote">${esc(trimmed.replace(/^>\s*/, ""))}</blockquote>`;
+                      }
+                      if (trimmed.startsWith("[Archivist's Note:") || trimmed.startsWith("[Editor's Note:")) {
+                        return `<aside class="archivist-note">${esc(trimmed)}</aside>`;
+                      }
+                      return `<p class="${sIdx === 0 && pIdx === 0 ? "cap" : ""}">${esc(trimmed)}</p>`;
+                    })
                     .join("")
                 )
                 .join("")
-            : `<p style="color:var(--soft);font-style:italic">Chapter ${esc(activeCh.roman)} is formally proved in Lean 4 (${(activeCh.plot?.beats || []).length} verified beats) and ready to weave. Click <strong>Weave chapter</strong> on its Corkboard card above.</p>`;
+            : `<p style="color:var(--soft);font-style:italic">Chapter ${esc(activeCh.roman)} is formally proved in Lean 4 (${(activeCh.plot?.beats || []).length} verified beats + ${(activeCh.expansionPassages || []).length} expansion sub-scenes · ${Number(activeCh.targetPages || 20)}p target) and ready to weave. Click <strong>Weave chapter</strong> on its Corkboard card above.</p>`;
         readerHtml = `
           <article class="plate leaf" style="margin-top:32px;padding:32px clamp(24px,8%,88px)">
             <div class="eb" style="display:flex;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)">
@@ -5574,10 +5871,168 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       }
 
       const totalSegsWritten = chs.reduce((acc, c) => acc + (c.wovenStory?.chapters?.length || 0), 0);
-      const totalSegsExpected = chs.reduce((acc, c) => acc + (c.blueprint?.scenes?.length || ((c.plot?.beats?.length || 5) + 1)), 0);
+      const totalSegsExpected = chs.reduce((acc, c) => acc + (c.blueprint?.scenes?.length || ((c.plot?.beats?.length || 5) + 1 + (c.expansionPassages?.length || 0))), 0);
+      const totalTargetPages = chs.reduce((acc, c) => acc + Number(c.targetPages || 20), 0);
       const barPct = n.weaving && n.weavingTotalSteps > 0
         ? Math.min(100, Math.round((n.weavingDoneSteps / n.weavingTotalSteps) * 100))
         : (totalSegsExpected > 0 ? Math.min(100, Math.round((totalSegsWritten / totalSegsExpected) * 100)) : 0);
+
+      // Interactive Story-Time Graph & Showrunner Prompt Bar
+      const scopeLabel =
+        n.graphScope === "thread" && n.graphThreadId
+          ? `Thread ${n.graphThreadId}`
+          : (n.graphScope === "chapter" || n.graphScope === "range") && (n.graphChapterIndices || []).length
+            ? n.graphChapterIndices.length === 1
+              ? `Chapter ${chs[n.graphChapterIndices[0]]?.roman || n.graphChapterIndices[0] + 1}`
+              : `Chapters ${n.graphChapterIndices.map((i) => chs[i]?.roman || i + 1).join(" – ")}`
+            : "Whole Novel";
+
+      const undoCount = (nov.graphHistory || []).length;
+      const diffBannerHtml = (n.lastGraphDiff || []).length
+        ? `<div class="tg-diff-banner"><strong>Last Graph Direct:</strong> ${esc(n.lastGraphDiff.join(" · "))}</div>`
+        : "";
+
+      const timeGraphHtml = `
+        <section class="plate timegraph-plate">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px">
+            <div>
+              <div class="eb" style="color:var(--claret)">Interactive Story-Time Graph · click chapters (Shift+click range) or a thread to target</div>
+              <h3 style="font-size:24px;margin-top:2px">Braided Timeline, Weather, Pop-In Cast &amp; Page Budgets (~${totalTargetPages}p target)</h3>
+            </div>
+            <div style="margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+              <button class="chip tg-scope-reset" type="button" style="cursor:pointer;${n.graphScope === "whole" ? "border-color:var(--claret);color:var(--claret)" : ""}">Whole Novel</button>
+              <button class="chip tg-thread-pick" data-tid="A" type="button" style="cursor:pointer;${n.graphScope === "thread" && n.graphThreadId === "A" ? "border-color:var(--claret);color:var(--claret)" : ""}">● Thread A</button>
+              <button class="chip tg-thread-pick" data-tid="B" type="button" style="cursor:pointer;${n.graphScope === "thread" && n.graphThreadId === "B" ? "border-color:var(--blue);color:var(--blue)" : ""}">● Thread B</button>
+              <button class="chip tg-thread-pick" data-tid="C" type="button" style="cursor:pointer;${n.graphScope === "thread" && n.graphThreadId === "C" ? "border-color:var(--gilt);color:var(--ink)" : ""}">● Thread C</button>
+            </div>
+          </div>
+
+          <div class="tg-svg-wrap">${renderStoryTimeGraphSvg(nov, n)}</div>
+
+          <div class="tg-prompt-bar">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+              <span class="eb" style="color:var(--blue)">Showrunner Graph Director</span>
+              <span class="chip" style="border-color:var(--claret);color:var(--claret)">Scope: ${esc(scopeLabel)}</span>
+              ${n.graphScope !== "whole" ? `<button class="btn q tg-scope-reset" type="button" style="min-height:26px;padding:0 10px;font-size:12px">Reset to Whole Novel</button>` : ""}
+              ${undoCount > 0 ? `<button class="btn q" id="btnGraphUndo" type="button" style="margin-left:auto;min-height:28px;padding:0 12px;font-size:12.5px">↶ Undo graph edit (${undoCount})</button>` : ""}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <input id="novelGraphPrompt" type="text" value="${esc(n.graphPrompt || "")}" placeholder="Direct the graph in plain English — e.g., “Stretch Ch. III to 26 pages with a rainy walk and a salon dinner interrupted by a nosy notary; thread coal smoke through Thread A”…" style="flex:1 1 380px;min-height:42px" />
+              <button class="btn p" id="btnDirectGraph" type="button" ${n.graphBusy ? "disabled" : ""}>${SPARKLE_SVG}${n.graphBusy ? "Directing graph…" : "Apply to graph"}</button>
+            </div>
+            <div class="tg-chip-row">
+              <span class="eb" style="font-size:10px;margin-right:4px">Try:</span>
+              <button class="tg-suggest-chip" data-prompt="Stretch to 26 pages with a rainy threshold walk and a crowded salon dinner set-piece" type="button">+ Stretch to 26p &amp; salon set-piece</button>
+              <button class="tg-suggest-chip" data-prompt="Introduce a nosy orbiting clerk who pops in early and boomerangs back with a contradicting receipt" type="button">+ Boomerang pop-in character</button>
+              <button class="tg-suggest-chip" data-prompt="Add a Proustian involuntary-memory spiral triggered by the smell of bitter almonds and wet wool" type="button">+ Proustian memory &amp; scent motif</button>
+              <button class="tg-suggest-chip" data-prompt="Turn on Archivist Footnotes and insert a documentary parish ledger discrepancy" type="button">+ Archivist footnotes &amp; ledger artifact</button>
+            </div>
+          </div>
+          ${diffBannerHtml}
+        </section>
+      `;
+
+      // Grand Novel Dossiers Plate (4 clean tabs: Living Motifs, Orbiting Pop-In Cast, Sensory Atlas, Meta Layers)
+      const metaL = nov.metaLayers || {};
+      let atlasBodyHtml = "";
+      if (n.atlasTab === "orbiting") {
+        atlasBodyHtml = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+            ${(nov.orbitingCast || [])
+              .map(
+                (s) => `
+              <div class="export-arrow">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                  <strong>${esc(s.name)}</strong>
+                  <span class="mono" style="font-size:11px;color:var(--claret)">${(s.appearances || []).map((a) => `Ch.${chs[a]?.roman || a + 1}`).join(" → ")}</span>
+                </div>
+                <div style="font-size:13.5px;color:var(--soft);font-style:italic;margin-top:2px">${esc(s.role)}</div>
+                <div style="font-size:13.5px;margin-top:6px"><strong>Tell:</strong> ${esc(s.physicalTell)} · <strong>Voice:</strong> ${esc(s.speechCadence)}</div>
+                ${s.boomerangPayoff ? `<div style="font-size:13px;color:var(--blue);margin-top:6px"><strong>Boomerang:</strong> ${esc(s.boomerangPayoff)}</div>` : ""}
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `;
+      } else if (n.atlasTab === "sensory") {
+        const locs = nov.sensoryAtlas?.locations || [];
+        atlasBodyHtml = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px">
+            ${locs
+              .map(
+                (l) => `
+              <div class="export-arrow">
+                <strong>${esc(l.name)}</strong>
+                <div style="font-size:13.5px;margin-top:6px;color:var(--ink)">
+                  <div><strong>Smell:</strong> ${esc(l.smell)}</div>
+                  <div><strong>Sound:</strong> ${esc(l.sound)}</div>
+                  <div><strong>Light:</strong> ${esc(l.light)}</div>
+                  <div><strong>Touch:</strong> ${esc(l.tactile)}</div>
+                </div>
+                <div style="font-size:13px;color:var(--soft);font-style:italic;margin-top:6px">${esc(l.placeMemory)}</div>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `;
+      } else if (n.atlasTab === "meta") {
+        atlasBodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;flex-wrap:wrap;gap:14px 28px">
+              <button class="tog v4-meta-tog" data-mkey="archivistFootnotes" type="button" style="width:auto;gap:10px" aria-pressed="${Boolean(metaL.archivistFootnotes)}">
+                <span>Archivist / Rival Editor Footnotes</span><span class="sw ${metaL.archivistFootnotes ? "on" : ""}"></span>
+              </button>
+              <button class="tog v4-meta-tog" data-mkey="mirrorTale" type="button" style="width:auto;gap:10px" aria-pressed="${Boolean(metaL.mirrorTale)}">
+                <span>Mirror Tale (Mise en Abyme)</span><span class="sw ${metaL.mirrorTale ? "on" : ""}"></span>
+              </button>
+              <button class="tog v4-meta-tog" data-mkey="memoryArchiveDrift" type="button" style="width:auto;gap:10px" aria-pressed="${Boolean(metaL.memoryArchiveDrift)}">
+                <span>Memory vs. Archive Drift</span><span class="sw ${metaL.memoryArchiveDrift ? "on" : ""}"></span>
+              </button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+              <div class="export-arrow"><strong>Archivist Persona</strong><br><span style="color:var(--soft)">${esc(metaL.archivistPersona || "")}</span></div>
+              <div class="export-arrow"><strong>Mirror Tale · ${esc(metaL.mirrorTaleTitle || "")}</strong><br><span style="color:var(--soft)">${esc(metaL.mirrorTalePremise || "")}</span></div>
+              <div class="export-arrow"><strong>Memory-vs-Archive Divergence</strong><br><span style="color:var(--soft)">${esc(metaL.driftDetail || "")}</span></div>
+            </div>
+          </div>
+        `;
+      } else {
+        atlasBodyHtml = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px">
+            ${(nov.livingMotifs || [])
+              .map((m) => {
+                const arc = m.meaningArc || [];
+                const firstM = arc[0]?.meaning || "";
+                const lastM = arc[arc.length - 1]?.meaning || "";
+                return `
+                  <div class="export-arrow">
+                    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                      <strong>${esc(m.symbol)}</strong>
+                      <span class="chip">${esc(m.channel)}</span>
+                    </div>
+                    <div style="font-size:13.5px;color:var(--soft);font-style:italic;margin-top:4px">${esc(m.sensoryAnchor)}</div>
+                    <div style="font-size:13px;margin-top:6px"><strong>Mutation:</strong> ${esc(firstM)} → ${esc(lastM)}</div>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        `;
+      }
+
+      const atlasPlateHtml = `
+        <section class="plate" style="margin-top:20px;padding:20px 24px;display:flex;flex-direction:column;gap:14px">
+          <div class="v4-tab-bar">
+            <button class="btn ${n.atlasTab === "motifs" ? "p" : "q"} v4-atlas-tab" data-tab="motifs" type="button">Living Motifs (${(nov.livingMotifs || []).length})</button>
+            <button class="btn ${n.atlasTab === "orbiting" ? "p" : "q"} v4-atlas-tab" data-tab="orbiting" type="button">Orbiting Pop-In Cast (${(nov.orbitingCast || []).length})</button>
+            <button class="btn ${n.atlasTab === "sensory" ? "p" : "q"} v4-atlas-tab" data-tab="sensory" type="button">5-Sense Place Atlas (${(nov.sensoryAtlas?.locations || []).length})</button>
+            <button class="btn ${n.atlasTab === "meta" ? "p" : "q"} v4-atlas-tab" data-tab="meta" type="button">Literary Meta Layers</button>
+          </div>
+          ${atlasBodyHtml}
+        </section>
+      `;
 
       const threadsHtml = (nov.plotThreads || []).length
         ? `
@@ -5631,6 +6086,10 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           </div>
         </section>
 
+        ${timeGraphHtml}
+
+        ${atlasPlateHtml}
+
         ${threadsHtml}
 
         <section style="margin-top:24px">
@@ -5675,9 +6134,9 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       <div style="max-width:1280px;margin:0 auto;padding:44px var(--gut) 72px">
         <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px">
           <div style="flex:1 1 400px">
-            <div class="eb">WonderSlop v3 · Fractal Narrative Calculus</div>
-            <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Novel Studio &amp; Showrunner's Corkboard</h1>
-            <p style="margin:8px 0 0;color:var(--soft);font-size:19px;max-width:64ch">Stories within stories with formal Boundary Exports, Unreliable Narrator Diffs, Dormant Chekhov Ledgers, Silent Offscreen Ticks, and multi-medium chapters.</p>
+            <div class="eb">WonderSlop v4 · Grand Novel Architecture &amp; Story-Time Graph</div>
+            <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Novel Studio &amp; Story-Time Graph</h1>
+            <p style="margin:8px 0 0;color:var(--soft);font-size:19px;max-width:66ch">Direct braided timelines, 20–36 page chapters, 5-sense place dossiers, living motifs, pop-in minor characters, and Borges/Nabokov meta layers on top of machine-checked Lean 4 proofs.</p>
           </div>
           ${nov && !n.pitchOpen ? `<button class="btn p" id="btnOpenNovelPitch" type="button">+ New fractal novel</button>` : ""}
         </div>
@@ -5714,6 +6173,8 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     if (stEl) stEl.onchange = () => { n.styleId = stEl.value; };
     const chEl = root.querySelector("#novelChCount");
     if (chEl) chEl.oninput = () => { n.chapterCount = Number(chEl.value); renderCurrentView(); };
+    const ppEl = root.querySelector("#novelPagesPerCh");
+    if (ppEl) ppEl.oninput = () => { n.targetPagesPerChapter = Number(ppEl.value); renderCurrentView(); };
     const chaosEl = root.querySelector("#novelChaos");
     if (chaosEl) chaosEl.oninput = () => { n.chaos = Number(chaosEl.value); renderCurrentView(); };
 
@@ -5721,6 +6182,112 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     if (togUV) togUV.onclick = () => { n.unifiedVoice = !n.unifiedVoice; renderCurrentView(); };
     const togMM = root.querySelector("#btnNovMultiMed");
     if (togMM) togMM.onclick = () => { n.multiMedium = !n.multiMedium; renderCurrentView(); };
+    const togFn = root.querySelector("#btnNovFootnotes");
+    if (togFn) togFn.onclick = () => { n.enableArchivistFootnotes = !n.enableArchivistFootnotes; renderCurrentView(); };
+    const togMt = root.querySelector("#btnNovMirrorTale");
+    if (togMt) togMt.onclick = () => { n.enableMirrorTale = !n.enableMirrorTale; renderCurrentView(); };
+    const togMd = root.querySelector("#btnNovMemDrift");
+    if (togMd) togMd.onclick = () => { n.enableMemoryArchiveDrift = !n.enableMemoryArchiveDrift; renderCurrentView(); };
+
+    // v4 Interactive Story-Time Graph & Showrunner Prompt Bar bindings
+    root.querySelectorAll(".tg-ch-hit").forEach((g) => {
+      g.onclick = (e) => {
+        const idx = Number(g.dataset.tgCh);
+        if (e.shiftKey && (n.graphChapterIndices || []).length > 0) {
+          const anchor = n.graphChapterIndices[0];
+          const lo = Math.min(anchor, idx);
+          const hi = Math.max(anchor, idx);
+          n.graphChapterIndices = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
+          n.graphScope = n.graphChapterIndices.length > 1 ? "range" : "chapter";
+        } else {
+          n.graphChapterIndices = [idx];
+          n.graphScope = "chapter";
+        }
+        n.graphThreadId = "";
+        n.selectedChapterIdx = idx;
+        renderCurrentView();
+      };
+    });
+    root.querySelectorAll(".tg-thread-pick").forEach((b) => {
+      b.onclick = () => {
+        n.graphScope = "thread";
+        n.graphThreadId = b.dataset.tid;
+        n.graphChapterIndices = [];
+        renderCurrentView();
+      };
+    });
+    root.querySelectorAll(".tg-scope-reset").forEach((b) => {
+      b.onclick = () => {
+        n.graphScope = "whole";
+        n.graphThreadId = "";
+        n.graphChapterIndices = [];
+        renderCurrentView();
+      };
+    });
+    const gpInp = root.querySelector("#novelGraphPrompt");
+    if (gpInp) {
+      gpInp.oninput = () => { n.graphPrompt = gpInp.value; };
+      gpInp.onkeydown = (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          directActiveNovelGraph(false);
+        }
+      };
+    }
+    const dirBtn = root.querySelector("#btnDirectGraph");
+    if (dirBtn) dirBtn.onclick = () => directActiveNovelGraph(false);
+    const undoBtn = root.querySelector("#btnGraphUndo");
+    if (undoBtn) undoBtn.onclick = undoActiveNovelGraph;
+    root.querySelectorAll(".tg-suggest-chip").forEach((b) => {
+      b.onclick = () => {
+        n.graphPrompt = b.dataset.prompt || "";
+        renderCurrentView();
+        const inp = document.querySelector("#novelGraphPrompt");
+        if (inp) inp.focus();
+      };
+    });
+
+    // Grand Novel Dossiers tabs & live Meta Layer toggles
+    root.querySelectorAll(".v4-atlas-tab").forEach((b) => {
+      b.onclick = () => {
+        n.atlasTab = b.dataset.tab || "motifs";
+        renderCurrentView();
+      };
+    });
+    root.querySelectorAll(".v4-meta-tog").forEach((b) => {
+      b.onclick = () => {
+        const key = b.dataset.mkey;
+        const cur = Boolean(n.active?.metaLayers?.[key]);
+        updateActiveNovelPlan({ metaLayers: { [key]: !cur } });
+      };
+    });
+
+    // Corkboard page-budget stepper & expansion sub-scene chips
+    root.querySelectorAll(".cork-pg-step").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.cidx);
+        const delta = Number(b.dataset.delta || 0);
+        const cur = Number(n.active?.chapters?.[idx]?.targetPages || 20);
+        const next = Math.max(8, Math.min(36, cur + delta));
+        updateActiveNovelPlan({ chapterIndex: idx, targetPages: next });
+      };
+    });
+    root.querySelectorAll(".cork-add-exp").forEach((sel) => {
+      sel.onchange = () => {
+        const kind = sel.value;
+        if (!kind) return;
+        const idx = Number(sel.dataset.cidx);
+        const km = EXPANSION_KIND_OPTIONS.find((k) => k.id === kind);
+        updateActiveNovelPlan({ chapterIndex: idx, addExpansion: { kind, label: km ? km.name : kind } });
+      };
+    });
+    root.querySelectorAll(".cork-del-exp").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.cidx);
+        const expid = b.dataset.expid;
+        updateActiveNovelPlan({ chapterIndex: idx, removeExpansionId: expid });
+      };
+    });
 
     const weaveAllBtn = root.querySelector("#btnWeaveEntireNovel");
     if (weaveAllBtn) weaveAllBtn.onclick = weaveEntireNovel;

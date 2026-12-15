@@ -30,9 +30,11 @@ from book_export import (
 from lean_bridge import LeanEngineError, list_theorems, list_worlds, run_offscreen_ticks, solve_world, step_world
 from narrator import narrate_plot
 from novel_engine import (
+    EXPANSION_KINDS,
     MACRO_TOPOLOGIES,
     TENSION_WAVEFORMS,
     delete_novel,
+    direct_novel_graph,
     export_novel_bytes,
     generate_random_novel_pitch,
     get_novel,
@@ -42,6 +44,8 @@ from novel_engine import (
     save_novel,
     spin_up_novel,
     toggle_lock_chapter,
+    undo_novel_graph,
+    update_chapter_plan,
     weave_novel_chapter,
     weave_novel_segment,
 )
@@ -173,6 +177,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                         "macroTopologies": MACRO_TOPOLOGIES,
                         "waveforms": TENSION_WAVEFORMS,
                         "lenses": DRAMATIC_LENSES,
+                        "expansionKinds": EXPANSION_KINDS,
                     }
                 )
             elif path == "/api/novel/list":
@@ -607,6 +612,31 @@ class WonderHandler(BaseHTTPRequestHandler):
                     api_key=body.get("apiKey"),
                 )
                 self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/direct-graph":
+                res = direct_novel_graph(
+                    novel_id=str(body.get("novelId", "")),
+                    prompt=str(body.get("prompt", "")),
+                    scope=str(body.get("scope", "whole")),
+                    chapter_indices=body.get("chapterIndices"),
+                    thread_id=body.get("threadId"),
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/graph-undo":
+                res = undo_novel_graph(novel_id=str(body.get("novelId", "")))
+                self._send_json(res)
+            elif path == "/api/novel/update-chapter-plan":
+                res = update_chapter_plan(
+                    novel_id=str(body.get("novelId", "")),
+                    chapter_index=body.get("chapterIndex"),
+                    target_pages=body.get("targetPages"),
+                    add_expansion=body.get("addExpansion"),
+                    remove_expansion_id=body.get("removeExpansionId"),
+                    meta_layers=body.get("metaLayers"),
+                )
+                self._send_json(res)
             elif path == "/api/novel/title":
                 nid = str(body.get("novelId", ""))
                 nov = get_novel(nid)

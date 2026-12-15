@@ -1155,6 +1155,63 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
 
     dir_notes_block = f"\nDIRECTOR'S CREATIVE BRIEF: {blueprint['directorNotes']}\n" if blueprint.get("directorNotes") else ""
 
+    # v4 Grand Novel Sensory Atlas, Living Motifs, Orbiting Cameos, Expansion Passages & Archivist Footnotes
+    v4_blocks: List[str] = []
+    sb = scene.get("sensoryBrief") or {}
+    if sb and any(sb.get(k) for k in ("smell", "sound", "light", "tactile", "weather")):
+        v4_blocks.append(
+            "FIVE-SENSE PLACE DOSSIER & ATMOSPHERE (anchor the scene physically through smell, touch, light, and acoustics):\n"
+            f"- Place: {sb.get('locationName', room.get('locationName', 'the room'))}\n"
+            f"- Smell: {sb.get('smell', '')}\n"
+            f"- Soundscape: {sb.get('sound', '')}\n"
+            f"- Light: {sb.get('light', '')}\n"
+            f"- Tactile Texture: {sb.get('tactile', '')}\n"
+            f"- Weather / Season: {sb.get('weather', '')} ({sb.get('seasonCue', '')}; air: {sb.get('temperature', '')})\n"
+            f"- Place Memory: {sb.get('placeMemory', '')}"
+        )
+
+    mc = scene.get("motifCue") or {}
+    if mc and mc.get("symbol"):
+        v4_blocks.append(
+            f"LIVING MOTIF & SYMBOLISM (SHOW, NEVER ANNOUNCE — weave through sensory perception without ever explaining its meaning):\n"
+            f"- Motif ({mc.get('channel', 'image')}): {mc['symbol']} ({mc.get('sensoryAnchor', '')})\n"
+            f"- Subtle emotional resonance in this chapter: {mc.get('meaning', '')}"
+        )
+
+    cameos = scene.get("cameoCues") or []
+    if cameos:
+        c_lines = [
+            f"- {c['name']} ({c.get('role', 'visitor')}) — tell: {c.get('physicalTell', '')}; speech: {c.get('speechCadence', '')}"
+            + (f" | BOOMERANG DETAIL: {c['boomerangPayoff']}" if c.get("boomerangPayoff") else "")
+            for c in cameos
+        ]
+        v4_blocks.append(
+            "ORBITING MINOR CHARACTER(S) POPPING INTO THIS PASSAGE (let them enter briefly, interrupt, deliver errands, or add social friction — then step out naturally):\n"
+            + "\n".join(c_lines)
+        )
+
+    exp_kind = str(scene.get("expansionKind") or "").strip()
+    if exp_kind:
+        exp_rules = {
+            "threshold_walk": "EXPANSION SUB-SCENE (THRESHOLD WALK): Spend this entire passage on the sensory approach toward the room — weather, street/corridor details, rehearsed words, bodily dread or anticipation. Do NOT skip ahead to resolve the next major plot beat!",
+            "salon_setpiece": "EXPANSION SUB-SCENE (SALON / TABLE SET-PIECE): Hold the crowded room open with lively surface chatter, clinking tableware, orbiting minor figures interrupting, and unspoken subtext running beneath politeness.",
+            "memory_spiral": "EXPANSION SUB-SCENE (PROUSTIAN INVOLUNTARY-MEMORY SPIRAL): Let one concrete smell, sound, or touch open naturally into a vivid memory of an earlier year — then snap cleanly back to the present room at the end of the passage.",
+            "embedded_artifact": "EXPANSION SUB-SCENE (EMBEDDED DOCUMENTARY ARTIFACT): Frame a character reading or examining an in-world paper artifact (letter, parish ledger, survey margin, or creditor's notice). Format the verbatim quoted document lines as standalone paragraphs starting literally with '> ' (e.g., '> ENTRY 14 — November 1892...').",
+            "mirror_tale": "EXPANSION SUB-SCENE (MIRROR TALE / MISE EN ABYME): Dramatize an embedded anecdote, fable, or pamphlet read aloud inside the room whose miniature drama obliquely reflects the novel's conflict — never explain the parallel.",
+            "reverberation": "EXPANSION SUB-SCENE (QUIET REVERBERATION): Linger in the physical aftermath after the room empties — cooling lamps, shifted chairs, a solitary gesture, and emotional residue.",
+        }
+        v4_blocks.append(exp_rules.get(exp_kind, f"EXPANSION SUB-SCENE ({exp_kind.upper()}): Deepen atmosphere, place, and subtext without repeating earlier beats."))
+
+    fn_cue = scene.get("archivistFootnoteCue")
+    if fn_cue:
+        drift_txt = f" Subtly note or echo this discrepancy: {fn_cue['driftHint']}" if fn_cue.get("driftHint") else ""
+        v4_blocks.append(
+            f"OPT-IN ARCHIVIST FOOTNOTE LAYER: Persona: {fn_cue.get('persona', 'Later archivist')}. "
+            f"At the very end of this passage, append ONE brief, restrained standalone paragraph beginning literally with `[Archivist's Note: ` and ending with `]` that quietly queries a date, mentions a damaged margin, or flags a factual discrepancy.{drift_txt}"
+        )
+
+    v4_block = ("\n\n" + "\n\n".join(v4_blocks) + "\n") if v4_blocks else ""
+
     subtext_block = ""
     if blueprint.get("includeSubtext", True) and scene.get("subtextSheet"):
         sub_list = [
@@ -1175,7 +1232,7 @@ STORY WORLD: {blueprint['worldName']}
 STORY TITLE: {blueprint['plotTitle']} ({blueprint['archetype']})
 LITERARY VOICE: {style['name']}
 VOICE GUIDANCE: {style['voice_guidance']}
-STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s)){dir_notes_block}{continuation_note}{voice_dna_block}{focalizer_block}{camera_block}{directing_block}{open_hook}{end_hook}{subtext_block}
+STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s)){dir_notes_block}{continuation_note}{voice_dna_block}{focalizer_block}{camera_block}{directing_block}{v4_block}{open_hook}{end_hook}{subtext_block}
 
 CAST:
 {cast_lines}
