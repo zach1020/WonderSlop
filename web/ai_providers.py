@@ -153,23 +153,30 @@ def _fetch_gemini_models(api_key: str) -> List[Dict[str, str]]:
 
     def _rank(item: Dict[str, str]) -> tuple:
         mid = item["id"].lower()
-        # Surface newest / strongest writing & reasoning Gemini models first
+        # Default to fast, free-tier-friendly Flash models first so new keys work immediately,
+        # while keeping Pro and newer preview models right below in the dropdown.
+        is_preview = 1 if ("exp" in mid or "preview" in mid or "latest" in mid) else 0
         tier = 50
-        if "gemini-3" in mid or "gemini-4" in mid:
+        if mid == "gemini-2.5-flash":
             tier = 1
-        elif "gemini-2.5-pro" in mid:
+        elif mid == "gemini-2.5-flash-lite":
             tier = 2
-        elif "gemini-2.5-flash" in mid and "lite" not in mid:
+        elif mid == "gemini-2.0-flash":
             tier = 3
-        elif "gemini-2.5-flash-lite" in mid:
+        elif "gemini-2.5-flash" in mid:
             tier = 4
-        elif "gemini-2.0-flash" in mid:
+        elif mid == "gemini-2.5-pro":
             tier = 5
-        elif "pro" in mid:
+        elif "gemini-2.5-pro" in mid:
+            tier = 6
+        elif "gemini-3" in mid and "flash" in mid:
+            tier = 8
+        elif "gemini-3" in mid or "gemini-4" in mid:
             tier = 10
         elif "flash" in mid:
-            tier = 15
-        is_preview = 1 if ("exp" in mid or "preview" in mid) else 0
+            tier = 12
+        elif "pro" in mid:
+            tier = 16
         return (tier, is_preview, mid)
 
     models.sort(key=_rank)

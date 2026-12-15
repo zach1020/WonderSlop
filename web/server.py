@@ -324,6 +324,8 @@ class WonderHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
         except (ValueError, KeyError, json.JSONDecodeError) as exc:
             self._send_json({"ok": False, "error": f"Bad request: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+        except Exception as exc:
+            self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_GATEWAY)
 
 
 def main() -> None:

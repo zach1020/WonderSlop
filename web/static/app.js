@@ -2032,7 +2032,18 @@
       designer.draftResult = res;
       renderDesigner();
     } catch (err) {
-      $("designerStage").innerHTML = `<div class="designer-question">Architect hiccup</div><p class="muted">${err.message}</p><p class="muted" style="margin-top:8px">Click <strong>AI Model</strong> in the top bar to check your API key/model, or re-try with Instant mode.</p>`;
+      $("designerStage").innerHTML = `
+        <div class="designer-question">Architect hiccup</div>
+        <p style="color:#fda4af;font-size:12.5px;margin-bottom:10px;white-space:pre-wrap">${err.message}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-accent" id="btnErrSwitchModel">Pick a Different Model (e.g. gemini-2.5-flash)</button>
+          <button class="btn btn-sm btn-ghost" id="btnErrRetry">↻ Retry With Current Model</button>
+          <button class="btn btn-sm btn-ghost" id="btnErrInstant">⚡ Try Instant Architect Instead</button>
+        </div>
+      `;
+      $("btnErrSwitchModel").onclick = () => openAiBrainModal();
+      $("btnErrRetry").onclick = () => draftDesignerWorld();
+      $("btnErrInstant").onclick = () => draftDesignerWorld("instant");
     } finally {
       $("btnDesignerNext").disabled = false;
     }
