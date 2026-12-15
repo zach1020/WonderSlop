@@ -30,6 +30,13 @@
     weaving: false,
     weaveCancelRequested: false,
     weavingIdx: -1,
+    // Unified Global AI Brain (powers propositions, draft rescue, design interview & weaving!)
+    ai: {
+      provider: "ollama",          // "gemini" | "anthropic" | "openai" | "ollama"
+      model: "",
+      keys: { gemini: "", anthropic: "", openai: "" },
+      modelsByProvider: { gemini: [], anthropic: [], openai: [], ollama: [] },
+    },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -679,16 +686,118 @@
     );
   }
 
-  function updateProviderInputs() {
-    const prov = $("providerSelect").value;
-    $("ollamaModelWrap").classList.toggle("hidden", prov !== "ollama");
-    $("apiKeyWrap").classList.toggle("hidden", prov !== "gemini" && prov !== "openai");
-    $("apiModelWrap").classList.toggle("hidden", prov !== "gemini" && prov !== "openai");
-    if (prov === "gemini" && !$("apiModelInput").value) {
-      $("apiModelInput").placeholder = "gemini-2.5-flash";
-    } else if (prov === "openai" && !$("apiModelInput").value) {
-      $("apiModelInput").placeholder = "gpt-4.1-mini";
+  function getActiveAi() {
+    const prov = state.ai.provider || "ollama";
+    const list = state.ai.modelsByProvider[prov] || [];
+    const model = state.ai.model || (list[0]?.id || "");
+    const apiKey = state.ai.keys[prov] || undefined;
+    return { provider: prov, model, apiKey };
+  }
+
+  function formatAiShortLabel() {
+    const { provider, model } = getActiveAi();
+    const provNames = { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", ollama: "Ollama" };
+    const pName = provNames[provider] || provider;
+    const shortM = model ? model.replace(/^models\//, "").slice(0, 26) : "select model";
+    return `${pName} · ${shortM}`;
+  }
+
+  function syncAiBadgesEverywhere() {
+    const label = formatAiShortLabel();
+    if ($("aiBrainBadgeText")) $("aiBrainBadgeText").textContent = label;
+    document.querySelectorAll(".ai-chip-label").forEach((el) => {
+      el.textContent = label;
+    });
+    const opt = $("providerSelect")?.querySelector('option[value="active_ai"]');
+    if (opt) opt.textContent = `AI: ${label}`;
+  }
+
+  let _keyDebounceTimer = null;
+
+  function openAiBrainModal() {
+    $("aiBrainModal").classList.remove("hidden");
+    renderAiBrainModal();
+    // Auto-load models if key already present (or ollama / env key) and list empty
+    const prov = state.ai.provider;
+    if (!(state.ai.modelsByProvider[prov] || []).length) {
+      if (prov === "ollama" || state.ai.keys[prov] || state.providersData?.envKeys?.[prov]) {
+        loadModelsForProvider(prov);
+      }
     }
+  }
+
+  function closeAiBrainModal() {
+    $("aiBrainModal").classList.add("hidden");
+  }
+
+  function renderAiBrainModal() {
+    const prov = state.ai.provider;
+    $("aiProviderGrid").querySelectorAll("[data-ai-prov]").forEach((btn) => {
+      btn.classList.toggle("selected", btn.dataset.aiProv === prov);
+    });
+
+    const needsKey = prov !== "ollama";
+    $("aiKeySection").classList.toggle("hidden", !needsKey);
+    if (needsKey) {
+      const names = { gemini: "Google Gemini", anthropic: "Anthropic Claude", openai: "OpenAI" };
+      const hasEnv = Boolean(state.providersData?.envKeys?.[prov]);
+      $("aiKeyLabel").textContent =
+        `${names[prov]} API Key (session memory only${hasEnv ? " · env key detected!" : ""})`;
+      $("aiGlobalKeyInput").value = state.ai.keys[prov] || "";
+    }
+
+    const models = state.ai.modelsByProvider[prov] || [];
+    const sel = $("aiGlobalModelSelect");
+    if (models.length) {
+      sel.innerHTML = models
+        .map((m) => `<option value="${m.id}">${m.label || m.id}</option>`)
+        .join("");
+      if (state.ai.model && models.some((m) => m.id === state.ai.model)) {
+        sel.value = state.ai.model;
+      } else {
+        state.ai.model = models[0].id;
+        sel.value = state.ai.model;
+      }
+      $("aiModelStatus").textContent = `✓ ${models.length} model${models.length === 1 ? "" : "s"} ready for ${prov}.`;
+    } else {
+      sel.innerHTML = `<option value="">${needsKey ? "Paste your API key above to fetch available models..." : "No local Ollama models detected"}</option>`;
+      $("aiModelStatus").textContent = needsKey
+        ? "Paste your API key above (or click ↻ Load Models) to populate every model available on your account."
+        : "Start Ollama locally or switch to Gemini / Claude / OpenAI above.";
+    }
+  }
+
+  async function loadModelsForProvider(prov) {
+    const key = prov === "ollama" ? "" : ($("aiGlobalKeyInput")?.value || state.ai.keys[prov] || "").trim();
+    if (prov !== "ollama") state.ai.keys[prov] = key;
+    $("aiModelStatus").textContent = `Fetching available ${prov} models...`;
+    $("btnLoadModels").disabled = true;
+    try {
+      const res = await fetch("/api/ai/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: prov, apiKey: key || undefined }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        $("aiModelStatus").textContent = data.error || "Could not load models.";
+        return;
+      }
+      state.ai.modelsByProvider[prov] = data.models || [];
+      if (data.models?.length) {
+        state.ai.model = data.models[0].id;
+      }
+      renderAiBrainModal();
+      syncAiBadgesEverywhere();
+    } catch (err) {
+      $("aiModelStatus").textContent = `Failed to load models: ${err.message}`;
+    } finally {
+      $("btnLoadModels").disabled = false;
+    }
+  }
+
+  function updateProviderInputs() {
+    syncAiBadgesEverywhere();
   }
 
   function toRoman(n) {
@@ -901,19 +1010,17 @@
     state.currentStory = null;
     state.currentBlueprint = null;
     $("weaveProgressWrap")?.classList.add("hidden");
+    $("redteamReportCard")?.classList.add("hidden");
     const isDraft = Boolean(state.activeWorldMeta?.isDraftContinuation && state.activeWorldMeta?.sourceDraft);
 
     if (isDraft) {
-      if (state.providersData?.ollamaAvailable && $("providerSelect").value === "showcase") {
-        $("providerSelect").value = "ollama";
-        updateProviderInputs();
-      }
+      $("providerSelect").value = "active_ai";
+      updateProviderInputs();
       // Pre-load the author's own draft verbatim as Segment 0 right in the Book Reader!
       const bp = await ensureBlueprint();
       if (bp) {
-        const prov = $("providerSelect").value === "showcase" ? "ollama" : $("providerSelect").value;
-        const model = prov === "ollama" ? $("ollamaModelSelect")?.value : $("apiModelInput")?.value?.trim();
-        state.currentStory = initPartialStory(bp, prov, model || prov);
+        const ai = getActiveAi();
+        state.currentStory = initPartialStory(bp, ai.provider, ai.model || ai.provider);
         const paras = state.activeWorldMeta.sourceDraftParagraphs || [state.activeWorldMeta.sourceDraft];
         const wc = paras.join(" ").split(/\s+/).filter(Boolean).length;
         state.currentStory.chapters = [
@@ -945,11 +1052,9 @@
       updateProviderInputs();
       await weaveCurrentStory(null, true);
     } else {
-      if ($("providerSelect").value === "showcase" && state.providersData?.ollamaAvailable) {
-        $("providerSelect").value = "ollama";
-        updateProviderInputs();
-      }
-      $("storyStatus").textContent = "Ready to weave! Click \"▶ Next Segment\" or \"✦ Weave Story\" below.";
+      $("providerSelect").value = "active_ai";
+      updateProviderInputs();
+      $("storyStatus").textContent = `Ready to weave with ${formatAiShortLabel()}! Click "▶ Next Segment" or "✦ Weave Story" below.`;
       renderBookReader();
     }
   }
@@ -1050,6 +1155,7 @@
       model,
       apiKey,
       continuityTail: tail,
+      redteamMode: $("redteamModeSelect")?.value || "redteam",
     });
     if (!state.currentStory || state.currentStory.plotId !== bp.plotId || state.currentStory.provider === "showcase") {
       state.currentStory = initPartialStory(bp, res.provider, res.model);
@@ -1061,10 +1167,18 @@
     return res;
   }
 
+  function resolveWeaveProvider() {
+    const sel = $("providerSelect").value;
+    if (sel === "showcase") {
+      return { provider: "showcase", model: undefined, apiKey: undefined };
+    }
+    return getActiveAi();
+  }
+
   async function weaveSegmentsLoop(startFresh = true) {
     const plot = getActivePlot();
     if (!plot || state.weaving) return;
-    const provider = $("providerSelect").value;
+    const { provider, model, apiKey } = resolveWeaveProvider();
 
     // Instant showcase path
     if (provider === "showcase") {
@@ -1072,11 +1186,11 @@
       return;
     }
 
-    const model =
-      provider === "ollama"
-        ? $("ollamaModelSelect").value
-        : $("apiModelInput").value.trim() || undefined;
-    const apiKey = $("apiKeyInput").value.trim() || undefined;
+    if (provider !== "ollama" && !apiKey && !state.providersData?.envKeys?.[provider]) {
+      openAiBrainModal();
+      $("aiModelStatus").textContent = `Paste your ${provider} API key and pick a model to start weaving.`;
+      return;
+    }
 
     state.weaveCancelRequested = false;
     setWeavingUI(true);
@@ -1102,22 +1216,27 @@
           break;
         }
         const sc = bp.scenes[i];
+        const rtMode = $("redteamModeSelect")?.value || "redteam";
+        const rtLbl = rtMode === "montecarlo" ? " [Monte-Carlo Best-of-2 + Red-Team]" : rtMode === "redteam" ? " [Red-Team + Polish]" : "";
         renderWeaveProgress(
           i,
           total,
           i,
-          `Weaving segment ${i + 1}/${total} (${sc.chapterLabel} · t=${sc.beatStep}) via ${provider}${model ? ` (${model})` : ""}...`
+          `Weaving segment ${i + 1}/${total} (${sc.chapterLabel})${rtLbl} via ${formatAiShortLabel()}...`
         );
         const res = await weaveOneSegmentAt(i, bp, provider, model, apiKey);
         renderManualBreakRibbon();
         renderBookReader();
+        const rtNote = res.redteam
+          ? ` · RT ${res.redteam.finalScore}/10${res.redteam.revised ? " (polished)" : ""}`
+          : "";
         renderWeaveProgress(
           i + 1,
           total,
           i + 1 < total ? i + 1 : -1,
-          `✓ Segment ${i + 1}/${total} done (${res.elapsedSec}s) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
+          `✓ Segment ${i + 1}/${total} done (${res.elapsedSec}s${rtNote}) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
         );
-        $("storyStatus").textContent = `Wove ${i + 1}/${total} segments — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages).`;
+        $("storyStatus").textContent = `Wove ${i + 1}/${total} segments — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages)${rtNote}.`;
       }
       if (!state.weaveCancelRequested && state.currentStory.chapters.length >= total) {
         renderWeaveProgress(total, total, -1, `✓ Complete! ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages) ready to read or export to PDF / EPUB.`);
@@ -1133,22 +1252,19 @@
   async function weaveNextSingleSegment() {
     const plot = getActivePlot();
     if (!plot || state.weaving) return;
-    let provider = $("providerSelect").value;
-    if (provider === "showcase" && !hasShowcaseForActive() && state.providersData?.ollamaAvailable) {
-      provider = "ollama";
-      $("providerSelect").value = "ollama";
-      updateProviderInputs();
+    if ($("providerSelect").value === "showcase" && !hasShowcaseForActive()) {
+      $("providerSelect").value = "active_ai";
     }
+    const { provider, model, apiKey } = resolveWeaveProvider();
     if (provider === "showcase") {
       await weaveCurrentStory(null, false);
       return;
     }
-
-    const model =
-      provider === "ollama"
-        ? $("ollamaModelSelect").value
-        : $("apiModelInput").value.trim() || undefined;
-    const apiKey = $("apiKeyInput").value.trim() || undefined;
+    if (provider !== "ollama" && !apiKey && !state.providersData?.envKeys?.[provider]) {
+      openAiBrainModal();
+      $("aiModelStatus").textContent = `Paste your ${provider} API key and pick a model to weave the next segment.`;
+      return;
+    }
 
     setWeavingUI(true);
     try {
@@ -1165,22 +1281,27 @@
         return;
       }
       const sc = bp.scenes[nextIdx];
+      const rtMode = $("redteamModeSelect")?.value || "redteam";
+      const rtLbl = rtMode === "montecarlo" ? " [Monte-Carlo Best-of-2 + Red-Team]" : rtMode === "redteam" ? " [Red-Team + Polish]" : "";
       renderWeaveProgress(
         nextIdx,
         bp.scenes.length,
         nextIdx,
-        `Weaving segment ${nextIdx + 1}/${bp.scenes.length} (${sc.chapterLabel} · t=${sc.beatStep}) via ${provider}...`
+        `Weaving segment ${nextIdx + 1}/${bp.scenes.length} (${sc.chapterLabel})${rtLbl} via ${formatAiShortLabel()}...`
       );
       const res = await weaveOneSegmentAt(nextIdx, bp, provider, model, apiKey);
       renderManualBreakRibbon();
       renderBookReader();
+      const rtNote = res.redteam
+        ? ` · RT ${res.redteam.finalScore}/10${res.redteam.revised ? " (polished)" : ""}`
+        : "";
       renderWeaveProgress(
         nextIdx + 1,
         bp.scenes.length,
         -1,
-        `✓ Segment ${nextIdx + 1}/${bp.scenes.length} ready (${res.elapsedSec}s) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
+        `✓ Segment ${nextIdx + 1}/${bp.scenes.length} ready (${res.elapsedSec}s${rtNote}) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
       );
-      $("storyStatus").textContent = `Segment ${nextIdx + 1}/${bp.scenes.length} woven — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp).`;
+      $("storyStatus").textContent = `Segment ${nextIdx + 1}/${bp.scenes.length} woven — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)${rtNote}.`;
     } catch (err) {
       $("storyStatus").textContent = `Weaver note: ${err.message}`;
     } finally {
@@ -1191,18 +1312,12 @@
   async function weaveCurrentStory(onlySceneIndex = null, silent = false) {
     const plot = getActivePlot();
     if (!plot) return;
-    const provider = $("providerSelect").value;
+    const { provider, model, apiKey } = resolveWeaveProvider();
     const targetPages = Number($("pagesSelect").value || 8);
     const styleId = $("styleSelect").value;
     const initState = state.customMode && state.stepData
       ? state.stepData.initialState
       : state.solveData?.initialState;
-
-    const model =
-      provider === "ollama"
-        ? $("ollamaModelSelect").value
-        : $("apiModelInput").value.trim() || undefined;
-    const apiKey = $("apiKeyInput").value.trim() || undefined;
 
     if (onlySceneIndex !== null && provider !== "showcase") {
       setWeavingUI(true);
@@ -1327,6 +1442,67 @@
     }
   }
 
+  async function runWholeStoryRedteam() {
+    if (!state.currentStory || !(state.currentStory.chapters || []).length) {
+      $("storyStatus").textContent = "Weave or open a story before running the Red-Team audit.";
+      return;
+    }
+    const card = $("redteamReportCard");
+    card.classList.remove("hidden", "needs-work");
+    const { provider, model, apiKey } = getActiveAi();
+    card.innerHTML = `<div class="mono" style="font-size:12px">🔍 Red-teaming the full story for logic, spoiler hygiene, and AI slop via ${formatAiShortLabel()}...</div>`;
+    $("btnRedteamStory").disabled = true;
+
+    try {
+      const res = await apiPost("/api/story/redteam", {
+        story: state.currentStory,
+        blueprint: state.currentBlueprint,
+        provider,
+        model,
+        apiKey,
+      });
+      const r = res.report;
+      const sc = r.scores || {};
+      const needsWork = (r.overallScore || 0) < 8.0 || (r.issues || []).length > 0;
+      card.classList.toggle("needs-work", needsWork);
+      const weakest = typeof r.weakestPassageIndex === "number" ? r.weakestPassageIndex : 0;
+      const canAutoFix = state.currentStory.provider !== "showcase" && !state.currentStory.chapters?.[weakest]?.isAuthorDraft;
+
+      card.innerHTML = `
+        <div class="redteam-head">
+          <div>
+            <strong>🔍 Editorial Red-Team Audit: ${r.overallScore}/10</strong>
+            <span class="pill ${needsWork ? "pill-amber" : "pill-green"}" style="margin-left:6px">${r.verdict}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="mono muted" style="font-size:10.5px">${r.provider}: ${r.model} (${r.elapsedSec}s)</span>
+            ${canAutoFix ? `<button class="btn btn-sm btn-accent" id="btnAutoFixWeakest">↻ Auto-Polish Passage #${weakest + 1}</button>` : ""}
+            <button class="btn btn-sm btn-ghost" id="btnDismissRedteam">✕</button>
+          </div>
+        </div>
+        <p style="font-size:12.8px;margin-bottom:8px">${r.summary || ""}</p>
+        <div class="redteam-scores">
+          <div class="rt-score-box"><div class="rt-score-num">${sc.coherenceAndLogic ?? "—"}</div><div class="rt-score-lbl">Logic</div></div>
+          <div class="rt-score-box"><div class="rt-score-num">${sc.spoilerDiscipline ?? "—"}</div><div class="rt-score-lbl">No Spoilers</div></div>
+          <div class="rt-score-box"><div class="rt-score-num">${sc.proseAndAntiSlop ?? "—"}</div><div class="rt-score-lbl">Anti-Slop</div></div>
+          <div class="rt-score-box"><div class="rt-score-num">${sc.interestAndPayoff ?? "—"}</div><div class="rt-score-lbl">Interest</div></div>
+        </div>
+        ${(r.strengths || []).length ? `<div class="group-label">What Works</div><ul class="rt-list">${r.strengths.map((s) => `<li>${s}</li>`).join("")}</ul>` : ""}
+        ${(r.issues || []).length ? `<div class="group-label">Red-Team Flags</div><ul class="rt-list">${r.issues.map((it) => `<li><strong>[${it.category} · Passage #${(it.passageIndex ?? 0) + 1}]</strong> ${it.detail}</li>`).join("")}</ul>` : `<div class="pill pill-green">✓ Zero logic, spoiler, or slop flags!</div>`}
+      `;
+
+      $("btnDismissRedteam").onclick = () => card.classList.add("hidden");
+      const fixBtn = $("btnAutoFixWeakest");
+      if (fixBtn) {
+        fixBtn.onclick = () => weaveCurrentStory(weakest, false);
+      }
+    } catch (err) {
+      card.innerHTML = `<div class="muted">Red-team error: ${err.message}</div>`;
+    } finally {
+      $("btnRedteamStory").disabled = false;
+    }
+  }
+
   async function downloadBookMarkdown() {
     if (!state.currentStory) {
       $("storyStatus").textContent = "Weave or open a story first before exporting.";
@@ -1412,18 +1588,10 @@
       return;
     }
     const twistMode = $("architectTwist").value;
-    const provider = $("architectProvider").value;
-    const model =
-      provider === "ollama"
-        ? $("ollamaModelSelect")?.value
-        : $("apiModelInput")?.value?.trim() || undefined;
-    const apiKey = $("apiKeyInput")?.value?.trim() || undefined;
+    const { provider, model, apiKey } = getActiveAi();
 
     $("btnConjureWorld").disabled = true;
-    $("architectStatus").textContent =
-      provider === "instant"
-        ? "Synthesizing Lean 4 world & propositions..."
-        : `Architecting 3-plane Lean world via ${provider}... (may take 10–30s locally)`;
+    $("architectStatus").textContent = `Architecting Lean propositions via ${formatAiShortLabel()}...`;
 
     try {
       const res = await apiPost("/api/world/conjure", {
@@ -1572,7 +1740,7 @@
       designer.prompt = existingPrompt;
       designer.premiseId = "custom";
     }
-    designer.provider = $("architectProvider")?.value || "ollama";
+    designer.provider = state.ai.provider;
     designer.draftResult = null;
     designer.draftVowOverrides = {};
     $("designerModal").classList.remove("hidden");
@@ -1763,7 +1931,7 @@
     if (!designer.draftResult) {
       stage.innerHTML = `
         <div class="designer-question">Drafting Lean 4 Propositions...</div>
-        <div class="designer-sub">Synthesizing your 3-plane multi-matrix (Env × Inner × Extra) and searching for verified emergent twists...</div>
+        <div class="designer-sub">Using <strong>${formatAiShortLabel()}</strong> to build your cast, secrets, character rules, and verified twist paths...</div>
       `;
       return;
     }
@@ -1780,7 +1948,8 @@
         <span class="pill pill-cyan">${s0.agents.length} Characters</span>
         <span class="pill pill-amber">${s0.env.items.length} Linear Chekhov Items</span>
         <span class="pill pill-purple">${designer.pages} pp · ${designer.sectionMode}</span>
-        <button class="btn-link" id="btnRerollDraft" style="margin-left:auto">↻ Re-roll with Instant Architect</button>
+        <button class="btn-link" id="btnDesignerSwitchAi" style="margin-left:auto">AI: ${formatAiShortLabel()} (Change)</button>
+        <button class="btn-link" id="btnRerollDraft">↻ Re-draft Props</button>
       </div>
       <div class="designer-review-grid">
         <div>
@@ -1826,7 +1995,11 @@
     });
     const reroll = $("btnRerollDraft");
     if (reroll) {
-      reroll.onclick = () => draftDesignerWorld("instant");
+      reroll.onclick = () => draftDesignerWorld();
+    }
+    const switchAi = $("btnDesignerSwitchAi");
+    if (switchAi) {
+      switchAi.onclick = () => openAiBrainModal();
     }
   }
 
@@ -1842,12 +2015,10 @@
     renderDesigner();
     $("btnDesignerNext").disabled = true;
 
-    const provider = forceProvider || $("architectProvider")?.value || "ollama";
-    const model =
-      provider === "ollama"
-        ? $("ollamaModelSelect")?.value
-        : $("apiModelInput")?.value?.trim() || undefined;
-    const apiKey = $("apiKeyInput")?.value?.trim() || undefined;
+    const ai = getActiveAi();
+    const provider = forceProvider || ai.provider;
+    const model = forceProvider === "instant" ? undefined : ai.model;
+    const apiKey = forceProvider === "instant" ? undefined : ai.apiKey;
 
     try {
       const res = await apiPost("/api/world/conjure", {
@@ -1861,7 +2032,7 @@
       designer.draftResult = res;
       renderDesigner();
     } catch (err) {
-      $("designerStage").innerHTML = `<div class="designer-question">Architect hiccup</div><p class="muted">${err.message}</p>`;
+      $("designerStage").innerHTML = `<div class="designer-question">Architect hiccup</div><p class="muted">${err.message}</p><p class="muted" style="margin-top:8px">Click <strong>AI Model</strong> in the top bar to check your API key/model, or re-try with Instant mode.</p>`;
     } finally {
       $("btnDesignerNext").disabled = false;
     }
@@ -1977,7 +2148,9 @@
     designer.maxSections = 1;
     designer.breakStyle = "ornament";
     $("designerModal").classList.remove("hidden");
-    await draftDesignerWorld("instant");
+    const ai = getActiveAi();
+    const hasCloud = ai.provider !== "ollama" && (ai.apiKey || state.providersData?.envKeys?.[ai.provider]);
+    await draftDesignerWorld(hasCloud ? ai.provider : "instant");
     if (designer.draftResult) {
       await commitDesignerToLab();
     }
@@ -2051,19 +2224,17 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
       $("draftStatus").textContent = "Paste at least a couple sentences (or click 'Load a Sample Unfinished Draft' above!).";
       return;
     }
-    const provider = $("draftProviderSelect").value;
     const guidance = ($("draftGuidanceInput")?.value || "").trim();
-    const model =
-      provider === "ollama"
-        ? $("ollamaModelSelect")?.value
-        : $("apiModelInput")?.value?.trim() || undefined;
-    const apiKey = $("apiKeyInput")?.value?.trim() || undefined;
+    const { provider, model, apiKey } = getActiveAi();
+
+    if (provider !== "ollama" && !apiKey && !state.providersData?.envKeys?.[provider]) {
+      openAiBrainModal();
+      $("aiModelStatus").textContent = `Paste your ${provider} API key and pick a model to analyze your draft.`;
+      return;
+    }
 
     $("btnExtractDraft").disabled = true;
-    $("draftStatus").textContent =
-      provider === "instant"
-        ? "Extracting your characters, secrets, and story rules..."
-        : `Reading your draft and extracting story logic via ${provider}... (10–25s)`;
+    $("draftStatus").textContent = `Reading your draft & extracting story propositions via ${formatAiShortLabel()}...`;
 
     try {
       const res = await apiPost("/api/world/from-draft", {
@@ -2172,6 +2343,7 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
     $("btnDownloadBook").onclick = downloadBookMarkdown;
     $("btnDownloadPdf").onclick = () => downloadBinaryExport("/api/story/export-pdf", "pdf");
     $("btnDownloadEpub").onclick = () => downloadBinaryExport("/api/story/export-epub", "epub");
+    $("btnRedteamStory").onclick = runWholeStoryRedteam;
     $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
     $("btnPaperTheme").onclick = () => {
       state.paperMode = !state.paperMode;
@@ -2206,6 +2378,46 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
       };
     });
     $("btnExtractDraft").onclick = extractMyDraft;
+    $("btnOpenAiBrain").onclick = openAiBrainModal;
+    $("btnCloseAiBrain").onclick = closeAiBrainModal;
+    $("aiBrainBackdrop").onclick = closeAiBrainModal;
+    $("btnDraftChangeAi").onclick = openAiBrainModal;
+    $("btnArchChangeAi").onclick = openAiBrainModal;
+    $("btnStudioChangeAi").onclick = openAiBrainModal;
+    $("btnLoadModels").onclick = () => loadModelsForProvider(state.ai.provider);
+    $("aiProviderGrid").querySelectorAll("[data-ai-prov]").forEach((btn) => {
+      btn.onclick = () => {
+        state.ai.provider = btn.dataset.aiProv;
+        const cached = state.ai.modelsByProvider[state.ai.provider] || [];
+        state.ai.model = cached[0]?.id || "";
+        renderAiBrainModal();
+        if (!cached.length && (state.ai.provider === "ollama" || state.ai.keys[state.ai.provider] || state.providersData?.envKeys?.[state.ai.provider])) {
+          loadModelsForProvider(state.ai.provider);
+        }
+      };
+    });
+    $("aiGlobalKeyInput").oninput = (e) => {
+      const val = e.target.value.trim();
+      state.ai.keys[state.ai.provider] = val;
+      if (_keyDebounceTimer) clearTimeout(_keyDebounceTimer);
+      if (val.length >= 16) {
+        _keyDebounceTimer = setTimeout(() => loadModelsForProvider(state.ai.provider), 500);
+      }
+    };
+    $("aiGlobalModelSelect").onchange = (e) => {
+      state.ai.model = e.target.value;
+      syncAiBadgesEverywhere();
+    };
+    $("btnSaveAiBrain").onclick = () => {
+      const selVal = $("aiGlobalModelSelect").value;
+      if (selVal) state.ai.model = selVal;
+      // Default to Red-Team + Polish when using a big API model, Fast (1-Pass) when using local Ollama
+      if ($("redteamModeSelect")) {
+        $("redteamModeSelect").value = state.ai.provider === "ollama" ? "fast" : "redteam";
+      }
+      syncAiBadgesEverywhere();
+      closeAiBrainModal();
+    };
     setLabMode(false);
     updatePacingControls();
     $("btnTheorems").onclick = openTheorems;
@@ -2238,14 +2450,29 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
     state.theoremsData = theoremsRes;
     state.providersData = providersRes;
 
-    // Populate styles & detected Ollama models
+    // Populate styles & detected Ollama models into unified AI Brain
     $("styleSelect").innerHTML = (providersRes.styles || [])
       .map((st) => `<option value="${st.id}">${st.name}</option>`)
       .join("");
-    const oModels = providersRes.ollamaModels || [];
-    $("ollamaModelSelect").innerHTML = oModels.length
-      ? oModels.map((m) => `<option value="${m}">${m}</option>`).join("")
-      : `<option value="qwen2.5-coder:7b">No Ollama models detected</option>`;
+    const oModels = (providersRes.ollamaModels || []).map((m) => ({ id: m, label: m }));
+    state.ai.modelsByProvider.ollama = oModels;
+    if (providersRes.envKeys?.gemini) {
+      state.ai.provider = "gemini";
+      loadModelsForProvider("gemini");
+    } else if (providersRes.envKeys?.anthropic) {
+      state.ai.provider = "anthropic";
+      loadModelsForProvider("anthropic");
+    } else if (providersRes.envKeys?.openai) {
+      state.ai.provider = "openai";
+      loadModelsForProvider("openai");
+    } else if (oModels.length) {
+      state.ai.provider = "ollama";
+      state.ai.model = oModels[0].id;
+    }
+    syncAiBadgesEverywhere();
+    if ($("redteamModeSelect")) {
+      $("redteamModeSelect").value = state.ai.provider === "ollama" ? "fast" : "redteam";
+    }
     updateProviderInputs();
 
     $("theoremBtnLabel").textContent = `${theoremsRes.theorems.length} Theorems · ${theoremsRes.sorryCount} sorrys`;

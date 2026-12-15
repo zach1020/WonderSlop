@@ -23,6 +23,10 @@
     </nav>
 
     <div class="topbar-actions">
+      <button class="btn btn-ai-pill" id="btnOpenAiBrain" title="Choose your AI provider (Gemini, Claude, OpenAI, or Ollama) & load models from your API key — used from the very top for propositions and writing">
+        <span class="ai-dot"></span>
+        <span id="aiBrainBadgeText">AI: Ollama</span>
+      </button>
       <div class="mode-pill lab-only" id="modeBadge" title="Toggle Derridean Supplements in the left panel">
         <span class="dot"></span>
         <span id="modeBadgeText">Derrida Play Mode</span>
@@ -90,14 +94,9 @@
           class="draft-guidance-input"
           placeholder="Optional nudge: e.g. 'Make the sister the real thief' or 'Keep the ending bittersweet'..."
         />
-        <div class="studio-field" style="max-width:190px">
-          <select id="draftProviderSelect">
-            <option value="ollama">Analyzer: Local Ollama</option>
-            <option value="instant">Analyzer: Instant (Fast)</option>
-            <option value="gemini">Analyzer: Gemini API</option>
-            <option value="openai">Analyzer: OpenAI API</option>
-          </select>
-        </div>
+        <button class="btn btn-sm btn-ghost ai-sync-chip" id="btnDraftChangeAi" type="button">
+          <span class="ai-chip-label">AI: Ollama</span> · Change
+        </button>
       </div>
 
       <div class="draft-submit-row">
@@ -145,13 +144,10 @@
               </select>
             </div>
             <div class="studio-field">
-              <label for="architectProvider">Brain</label>
-              <select id="architectProvider">
-                <option value="ollama">Local Ollama</option>
-                <option value="instant">Instant</option>
-                <option value="gemini">Gemini API</option>
-                <option value="openai">OpenAI API</option>
-              </select>
+              <label>Model</label>
+              <button class="btn btn-sm btn-ghost ai-sync-chip" id="btnArchChangeAi" type="button" style="justify-content:center">
+                <span class="ai-chip-label">Ollama</span>
+              </button>
             </div>
           </div>
           <button class="btn btn-accent btn-sm" id="btnConjureWorld" style="width:100%;justify-content:center;margin-top:8px">
@@ -246,6 +242,7 @@
           </div>
           <div class="prose-actions">
             <button class="btn btn-sm btn-ghost lab-only" id="btnMarginTags" title="Show or hide subtle Lean proof anchors in the reader">⊢ Tags: Off</button>
+            <button class="btn btn-sm btn-ghost" id="btnRedteamStory" title="Have your AI editor audit the full story for logic, spoilers, and AI slop">🔍 Red-Team</button>
             <button class="btn btn-sm btn-ghost" id="btnPaperTheme" title="Toggle Cream Paper / Obsidian Ink">☀ Paper</button>
             <button class="btn btn-sm btn-ghost lab-only" id="btnPromptPack" title="Download Scene-by-Scene Lean Prompt Pack">☰ Prompts</button>
             <button class="btn btn-sm btn-ghost" id="btnDownloadBook" title="Download Story as Markdown">↓ .md</button>
@@ -279,18 +276,24 @@
             </select>
           </div>
           <div class="studio-field">
-            <label for="providerSelect">Writer Engine</label>
+            <label for="providerSelect">Writer</label>
             <select id="providerSelect">
+              <option value="active_ai">My AI Model</option>
               <option value="showcase">Showcase Anthology</option>
-              <option value="ollama">Local Ollama</option>
-              <option value="gemini">Gemini API</option>
-              <option value="openai">OpenAI API</option>
             </select>
           </div>
         </div>
 
-        <!-- OPTIONAL BREAK / MODEL SETTINGS -->
+        <!-- OPTIONAL BREAK / QUALITY / MODEL SETTINGS -->
         <div class="pacing-bar">
+          <div class="studio-field">
+            <label for="redteamModeSelect">Quality &amp; Red-Team</label>
+            <select id="redteamModeSelect">
+              <option value="fast">Fast (1-Pass)</option>
+              <option value="redteam" selected>Red-Team + Polish (Critic → Fix)</option>
+              <option value="montecarlo">Monte-Carlo Best-of-2 + Red-Team</option>
+            </select>
+          </div>
           <div class="studio-field hidden" id="maxSectionsWrap">
             <label for="maxSectionsSelect">Max Parts</label>
             <select id="maxSectionsSelect">
@@ -321,18 +324,9 @@
         <div id="manualBreakRibbon" class="break-ribbon hidden"></div>
 
         <div class="studio-subbar">
-          <div class="studio-field hidden" id="ollamaModelWrap">
-            <label for="ollamaModelSelect">Ollama Model</label>
-            <select id="ollamaModelSelect"></select>
-          </div>
-          <div class="studio-field hidden" id="apiKeyWrap">
-            <label for="apiKeyInput">API Key (session only)</label>
-            <input type="password" id="apiKeyInput" placeholder="Paste key (or set env var)" />
-          </div>
-          <div class="studio-field hidden" id="apiModelWrap">
-            <label for="apiModelInput">Model Name</label>
-            <input type="text" id="apiModelInput" placeholder="gemini-2.5-flash / gpt-4.1" />
-          </div>
+          <button class="btn btn-sm btn-ghost ai-sync-chip" id="btnStudioChangeAi" type="button" title="Pick Gemini, Claude, OpenAI, or Ollama model">
+            <span class="ai-chip-label">AI: Ollama</span> · Switch Model
+          </button>
           <div class="studio-cta weave-btn-group">
             <button class="btn btn-primary" id="btnWeaveStory">✦ Weave Story</button>
             <button class="btn btn-accent" id="btnWeaveNext" title="Write just the next single segment so you can read as you go">▶ Next Segment</button>
@@ -353,6 +347,9 @@
         </div>
 
         <div id="storyStatus" class="story-status muted"></div>
+
+        <!-- RED-TEAM EDITORIAL AUDIT CARD -->
+        <div id="redteamReportCard" class="redteam-card hidden"></div>
 
         <!-- TYPESET BOOK VIEWPORT -->
         <article id="bookReader" class="book-reader paper-mode">
@@ -447,6 +444,58 @@
       </section>
     </aside>
   </main>
+
+  <!-- UNIFIED AI BRAIN & LIVE MODEL PICKER MODAL -->
+  <div id="aiBrainModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="aiBrainBackdrop"></div>
+    <div class="modal-content ai-brain-modal">
+      <div class="section-head">
+        <div>
+          <h2>Choose Your AI Model</h2>
+          <p class="section-sub">Used from the very top — proposition formation, draft analysis, design interview, and story weaving.</p>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="btnCloseAiBrain">✕ Close</button>
+      </div>
+
+      <div class="ai-provider-grid" id="aiProviderGrid">
+        <button class="choice-card" data-ai-prov="gemini">
+          <div class="choice-head"><span class="choice-icon">✨</span><span>Google Gemini</span></div>
+          <div class="choice-desc">Great for inventive twists &amp; long literary arcs (Gemini 2.5 Pro / Flash).</div>
+        </button>
+        <button class="choice-card" data-ai-prov="anthropic">
+          <div class="choice-head"><span class="choice-icon">🖋</span><span>Anthropic Claude</span></div>
+          <div class="choice-desc">Superb literary prose, subtext, and nuanced character propositions.</div>
+        </button>
+        <button class="choice-card" data-ai-prov="openai">
+          <div class="choice-head"><span class="choice-icon">⚡</span><span>OpenAI</span></div>
+          <div class="choice-desc">Sharp structure and clean dialogue (GPT-4.1 / GPT-5 / o-series).</div>
+        </button>
+        <button class="choice-card" data-ai-prov="ollama">
+          <div class="choice-head"><span class="choice-icon">💻</span><span>Local Ollama</span></div>
+          <div class="choice-desc">Free, offline models running locally on your Mac.</div>
+        </button>
+      </div>
+
+      <div id="aiKeySection" class="ai-config-box hidden">
+        <label for="aiGlobalKeyInput" id="aiKeyLabel">API Key (kept in browser memory only — never saved to disk)</label>
+        <div class="ai-key-row">
+          <input type="password" id="aiGlobalKeyInput" class="draft-guidance-input" placeholder="Paste your API key..." autocomplete="off" />
+          <button class="btn btn-accent" id="btnLoadModels" type="button">↻ Load Models</button>
+        </div>
+      </div>
+
+      <div class="ai-config-box">
+        <label for="aiGlobalModelSelect">Available Models</label>
+        <select id="aiGlobalModelSelect" class="ai-model-select"></select>
+        <div id="aiModelStatus" class="story-status muted"></div>
+      </div>
+
+      <div class="designer-footer">
+        <span class="muted" style="font-size:11.5px">Tip: Paste your key and the dropdown loads every model your key can use automatically.</span>
+        <button class="btn btn-primary" id="btnSaveAiBrain" style="width:auto">✓ Use This Model Everywhere</button>
+      </div>
+    </div>
+  </div>
 
   <!-- INTERACTIVE STORY DESIGN ARTIFACT (CLAUDE-DESIGNER STYLE INTERVIEW) -->
   <div id="designerModal" class="modal hidden" role="dialog" aria-modal="true">

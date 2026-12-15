@@ -18,6 +18,7 @@ STATIC_DIR = WEB_DIR / "static"
 if str(WEB_DIR) not in sys.path:
     sys.path.insert(0, str(WEB_DIR))
 
+from ai_providers import fetch_provider_models
 from book_export import build_epub_bytes, build_pdf_bytes
 from lean_bridge import LeanEngineError, list_theorems, list_worlds, solve_world, step_world
 from narrator import narrate_plot
@@ -27,7 +28,9 @@ from story_weaver import (
     export_story_markdown,
     list_providers,
     list_showcase_stories,
+    redteam_whole_story,
     weave_single_segment,
+    weave_single_segment_redteamed,
     weave_story,
 )
 from world_architect import conjure_world, emit_and_verify_lean_world, extract_world_from_draft
@@ -134,6 +137,13 @@ class WonderHandler(BaseHTTPRequestHandler):
                     use_ollama=bool(body.get("useOllama", False)),
                 )
                 self._send_json({"ok": True, "narration": res})
+            elif path == "/api/ai/models":
+                res = fetch_provider_models(
+                    provider=str(body.get("provider", "ollama")),
+                    api_key=body.get("apiKey"),
+                )
+                status = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
+                self._send_json(res, status=status)
             elif path == "/api/story/blueprint":
                 bp = compile_story_blueprint(
                     world_meta=body.get("worldMeta", {}),
@@ -191,15 +201,25 @@ class WonderHandler(BaseHTTPRequestHandler):
                         break_style=str(body.get("breakStyle", "ornament")),
                         manual_breaks=body.get("manualBreaks"),
                     )
-                res = weave_single_segment(
+                res = weave_single_segment_redteamed(
                     blueprint=bp,
                     scene_index=int(body.get("sceneIndex", 0)),
                     provider=str(body.get("provider", "ollama")),
                     model=body.get("model"),
                     api_key=body.get("apiKey"),
                     continuity_tail=str(body.get("continuityTail", "")),
+                    redteam_mode=str(body.get("redteamMode", "fast")),
                 )
                 self._send_json({"ok": True, "blueprint": bp, **res})
+            elif path == "/api/story/redteam":
+                rep = redteam_whole_story(
+                    story=body.get("story", {}),
+                    blueprint=body.get("blueprint"),
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({"ok": True, "report": rep})
             elif path == "/api/story/export":
                 md = export_story_markdown(
                     body.get("story", {}),

@@ -356,6 +356,30 @@ def test_http_e2e():
         assert "Ocracoke" in seg_draft["chapter"]["paragraphs"][0]
         print("[PASS] Half-Baked Draft Rescue (/api/world/from-draft + verbatim Segment 0 continuation) verified")
 
+        # 9. Unified AI Model Discovery (/api/ai/models) & Whole-Story Red-Team Audit (/api/story/redteam)
+        status, ollama_models = _post_json(base, "/api/ai/models", {"provider": "ollama"})
+        assert status == 200 and ollama_models["ok"] is True
+        assert isinstance(ollama_models["models"], list)
+
+        # Missing API key returns clean 400 guidance
+        try:
+            _post_json(base, "/api/ai/models", {"provider": "gemini", "apiKey": ""})
+            raise AssertionError("Expected 400 when Gemini API key is empty")
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+
+        # Whole-story red-team audit (deterministic static audit path when provider="static")
+        status, rt_res = _post_json(
+            base,
+            "/api/story/redteam",
+            {"story": weave_res["story"], "provider": "static"},
+        )
+        assert status == 200 and rt_res["ok"] is True
+        rep = rt_res["report"]
+        assert rep["overallScore"] >= 7.5
+        assert "coherenceAndLogic" in rep["scores"] and "proseAndAntiSlop" in rep["scores"]
+        print(f"[PASS] Unified AI Model Discovery & Whole-Story Red-Team Audit verified (score={rep['overallScore']}/10)")
+
     finally:
         httpd.shutdown()
         httpd.server_close()

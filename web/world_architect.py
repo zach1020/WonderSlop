@@ -18,6 +18,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from ai_providers import call_anthropic_text
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CUSTOM_WORLDS_DIR = ROOT_DIR / "worlds_custom"
 GENERATED_LEAN_DIR = ROOT_DIR / "Wonder" / "Worlds" / "Generated"
@@ -193,6 +195,17 @@ def _call_openai_json(prompt: str, api_key: str, model: str = "gpt-4.1-mini") ->
     with urllib.request.urlopen(req, timeout=90) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return _extract_json_block(data["choices"][0]["message"]["content"])
+
+
+def _call_anthropic_json(prompt: str, api_key: str, model: str = "claude-sonnet-4-20250514") -> Dict[str, Any]:
+    txt = call_anthropic_text(
+        prompt,
+        api_key=api_key,
+        model=model,
+        max_tokens=2600,
+        system="Output strictly valid JSON matching the requested schema. No markdown fences or extra prose.",
+    )
+    return _extract_json_block(txt)
 
 
 def _procedural_fallback_world(user_prompt: str, twist_mode: str) -> Dict[str, Any]:
@@ -825,9 +838,15 @@ def conjure_world(
     elif provider == "openai":
         key = api_key or os.environ.get("OPENAI_API_KEY")
         if not key:
-            raise ValueError("OpenAI API key required (enter in Architect panel or OPENAI_API_KEY env).")
+            raise ValueError("OpenAI API key required (open 🧠 AI Brain in top bar or set OPENAI_API_KEY).")
         used_model = model or "gpt-4.1-mini"
         raw_world = _call_openai_json(prompt_text, key, used_model)
+    elif provider == "anthropic":
+        key = api_key or os.environ.get("ANTHROPIC_API_KEY")
+        if not key:
+            raise ValueError("Anthropic API key required (open 🧠 AI Brain in top bar or set ANTHROPIC_API_KEY).")
+        used_model = model or "claude-sonnet-4-20250514"
+        raw_world = _call_anthropic_json(prompt_text, key, used_model)
     else:
         used_provider = "instant"
         used_model = "wonder-architect-v1"
@@ -1120,6 +1139,12 @@ def extract_world_from_draft(
             raise ValueError("OpenAI API key required.")
         used_model = model or "gpt-4.1-mini"
         raw_world = _call_openai_json(prompt_text, key, used_model)
+    elif provider == "anthropic":
+        key = api_key or os.environ.get("ANTHROPIC_API_KEY")
+        if not key:
+            raise ValueError("Anthropic API key required.")
+        used_model = model or "claude-sonnet-4-20250514"
+        raw_world = _call_anthropic_json(prompt_text, key, used_model)
     else:
         used_provider = "instant"
         used_model = "wonder-draft-analyzer-v1"
