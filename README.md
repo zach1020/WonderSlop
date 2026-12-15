@@ -1,13 +1,95 @@
 # WonderSlop (The Wonder Engine)
 
-> **Formal Narrative Calculus in Lean 4 + Interactive Story Lab**  
-> *"Reduce the plot of stories to a series of inviolable, yet surprising and emergent, logical propositions in Lean — characters interacting across a multi-matrix of Environment, Inner-Thought, and Extra-Thought through proof-based evolutions in time."*
+> **Formal Narrative Calculus in Lean 4 + Literary Story Studio**  
+> *"Reduce the plot of stories to a series of inviolable, yet surprising and emergent, logical propositions in Lean — then wrap them in 5–20 pages of literary fiction with zero plot holes."*
+
+---
+
+## ⚡ Easiest Way to Run This (Hand It to Your AI!)
+
+Not a coder? No problem. Open **Claude Code, Antigravity, Cursor, Codex, or Gemini CLI** and paste this single message:
+
+> **"Clone `https://github.com/zach1020/WonderSlop`, follow the `Instructions for AI Agents` section in its README.md to install Lean 4 if needed, build it, run the tests, start the local server, and open it in my browser."**
+
+Once it opens in your browser:
+1. Click the **AI Model** button in the top-right corner, pick **Google Gemini**, **Anthropic Claude**, **OpenAI** *(paste your API key — it automatically lists every model your key can use!)*, or **Local Ollama** (free & offline).
+2. Click **✨ New Story** *(interactive designer with "Figure it out for me" buttons)* or **✍️ Continue My Draft** *(paste a half-baked story to extract its hidden logic and generate airtight endings/continuations)*.
+3. Weave segment by segment with the live progress bar & **Red-Team / Monte-Carlo** quality pass, then export directly to **PDF (`6×9"` paperback)**, **EPUB 3 (Apple Books / Kindle)**, or **Markdown**!
+
+---
+
+## 🤖 Instructions for AI Agents & LLMs Installing WonderSlop
+
+*If a user asked you to install, run, or extend WonderSlop, follow these exact steps in order.*
+
+### Step 1 — Clone & Check Prerequisites
+WonderSlop has **zero Python/npm dependencies** (Python 3.9+ stdlib only) and **zero external Lean package dependencies**. It only needs `lean`/`lake` (via `elan`) and `python3`.
+
+```bash
+git clone https://github.com/zach1020/WonderSlop.git
+cd WonderSlop
+which python3 lake elan || true
+```
+
+- **If `lake` / `elan` is NOT installed** (macOS / Linux):
+  ```bash
+  curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+  export PATH="$HOME/.elan/bin:$PATH"
+  ```
+  *(On Windows, use WSL2 or install `elan` via `winget install LeanProver.elan`.)*
+- `lean-toolchain` pins `leanprover/lean4:v4.36.0`; `lake build` will automatically fetch it if `elan` is installed.
+
+### Step 2 — Build the Lean 4 Kernel & Verify Everything Passes
+```bash
+lake build
+python3 tests/test_wonder_e2e.py
+```
+- Expected: `Build completed successfully (36 jobs)` with **0 errors, 0 `sorry`s**, and `ALL WONDER ENGINE E2E TESTS PASSED!`.
+- **Never skip `lake build`** — the Python web backend shells out to the compiled native binary at `.lake/build/bin/wonder-engine`.
+
+### Step 3 — Start the Server Without Disturbing Other Local Apps
+Default port is **`8788`**. Check if `8788` is free first; if another app is using it, pass any free port (e.g. `8799`).
+
+```bash
+# Default (http://127.0.0.1:8788)
+bash scripts/start_lab.sh 8788
+
+# Or directly via Python:
+python3 web/server.py --host 127.0.0.1 --port 8788
+```
+
+Verify the server is healthy (use `--noproxy '*'` if the machine has a local HTTP proxy):
+```bash
+curl --noproxy '*' -sf http://127.0.0.1:8788/api/health
+# Expected: {"ok": true, "service": "wonder-engine-lab"}
+```
+Then open `http://127.0.0.1:8788` in the user's browser (`open http://127.0.0.1:8788` on macOS, `xdg-open` on Linux) and tell the user the URL.
+
+### Step 4 — Help the User Pick Their Best AI Model (Important!)
+- **Best story quality (Recommended):** Tell the user to click the **AI Model** pill in the top bar and paste a **Google Gemini**, **Anthropic Claude**, or **OpenAI** API key. The app calls `POST /api/ai/models` to populate a dropdown of every model their key can access — and uses that model **from the very top** (proposition formation, draft extraction, design interview, Monte-Carlo red-teaming, and prose weaving).
+  - Keys entered in the UI stay strictly in browser memory (never written to disk).
+  - Alternatively, if the user already has `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` exported in their shell environment before running `web/server.py`, WonderSlop auto-detects and uses it!
+- **Free / Offline Local Option (Ollama):** If the user wants 100% local offline generation without an API key, check `ollama list`. Small coding models (like 7B coder models) work for testing, but for much better literary prose recommend pulling a stronger general/writing model if their machine has RAM (e.g., `ollama pull gemma3:12b` or `ollama pull qwen3:8b`). WonderSlop talks to `http://127.0.0.1:11434` automatically with proxy bypass built in.
+
+### Agent Guardrails (If Modifying This Repo)
+- **Zero `sorry`s:** Never introduce `sorry` into `Wonder/**/*.lean`. Re-run `lake build && python3 tests/test_wonder_e2e.py` after any Lean or Python edit.
+- **Keep Zero Pip Dependencies:** `web/` uses only Python 3 standard library (`http.server`, `urllib`, `zipfile`, `json`, `subprocess`, etc.) so any user can run it with zero `pip install` friction.
+- **Never Commit Secrets or Runtime Artifacts:** `.gitignore` excludes `.lake/`, `worlds_custom/`, and `Wonder/Worlds/Generated/`.
+- **Architecture Map for Quick Edits:**
+  - `Wonder/Core/{Types,Semantics,Theorems,WorldSpec,Json}.lean` — Formal 3-plane narrative calculus (`Env × Inner × Extra`), linear item conservation, inviolable vows, formal Aporia, and `PlotProof` soundness.
+  - `Wonder/Engine/Search.lean` & `Main.lean` — Beam-search proof explorer + CLI (`--worlds`, `--theorems`, `--solve`, `--step`, `--world-file`).
+  - `Wonder/Worlds/{PurloinedLetter,Antigone,NoirChamber}.lean` — 3 machine-checked canonical literary worlds.
+  - `web/ai_providers.py` — Live `/api/ai/models` discovery (Gemini, Anthropic Claude, OpenAI, Ollama).
+  - `web/world_architect.py` — Prompt → Lean `.wspec` compiler, Half-Baked Draft Rescue (`/api/world/from-draft`), and live `.lean` theorem kernel verifier (`/api/world/verify-lean`).
+  - `web/story_weaver.py` — Medium-agnostic `StoryBlueprint` IR, segment-by-segment weaving (`/api/story/weave-segment`), Adversarial Red-Teamer + Monte-Carlo Best-of-2, and whole-story audit (`/api/story/redteam`).
+  - `web/book_export.py` — Pure-Python `6×9"` PDF 1.4 and EPUB 3 exporters.
+  - `web/static/{index.html,styles.css,app.js}` — Calm Writer Studio (default) + 1-click `🔬 Formal Lab` toggle.
 
 ---
 
 ## What Is WonderSlop?
 
-**WonderSlop** is a machine-checked **Lean 4 (`v4.36.0`)** narrative calculus paired with a zero-dependency local Web Lab (**Story Architect**, **Interactive Design Interview Artifact**, **Live 3-Plane Multi-Matrix**, and **5–20 Book-Page Short Story Studio**).
+**WonderSlop** is a machine-checked **Lean 4 (`v4.36.0`)** narrative calculus paired with a calm literary writing studio — and a 1-click Formal Lab under the hood.
 
 - **Curry-Howard for Fiction:** Premises and character vows are typed axioms ($\Gamma_0$); scenes are linear, resource-sensitive inference rules (`Step : WorldState → Action → WorldState → Prop`); plots are genuine Lean 4 proof terms (`PlotProof`).
 - **Tripartite Multi-Matrix (`Env × Inner × Extra`):**
@@ -34,35 +116,13 @@
 - **Half-Baked Draft Rescue (`✍️ Continue My Draft`):** Paste or upload `.txt`/`.md` of any unfinished story; WonderSlop extracts your characters, objects, secrets, and character rules into tweakable propositions (`POST /api/world/from-draft`), preserves your draft verbatim as Segment 0, and weaves airtight continuations, endings, or twists straight off your last sentence.
 - **Prompt → Lean 4 Propositions & Interactive Design Interview:** Describe any wild premise or step through the 5-step Claude-Designer-style visual interview (with per-step **✨ Figure this step out** and 1-click **🎲 Figure EVERYTHING out for me**), solve emergent twist traces in milliseconds, and optionally emit + **live kernel-check a standalone `.lean` theorem file** (`lake env lean`, 0 `sorry`s).
 
-### 3. Story Studio, Segment Weaving & PDF / EPUB Export (`5–20` Book Pages)
+### 3. Story Studio, Red-Teaming & PDF / EPUB Export (`5–20` Book Pages)
 - **Unified AI Model Picker (Gemini, Claude, OpenAI, or Local Ollama):** Paste an API key once in the top bar and WonderSlop queries the provider live (`/api/ai/models`) to populate a dropdown of every model your key can use — powering **everything from the very top** (proposition formation, draft extraction, design interview, and story weaving), while keeping free local Ollama one click away.
 - **Adversarial Literary Red-Teamer & Monte-Carlo Best-of-2 (`🔍 Red-Team`):** Toggle between *Fast (1-Pass)*, *Red-Team + Polish* (critic audits every passage for Lean logic, premature spoilers, AI clichés/slop, and dramatic interest → auto-revises if `< 8.2/10`), and *Monte-Carlo Best-of-2 + Red-Team* (competing rollouts scored head-to-head), plus a 1-click whole-story audit card with **Auto-Polish Weakest Passage**.
 - **Segment-by-Segment Weaving + Live Progress Bar:** Streams one passage at a time (`/api/story/weave-segment`) with an animated progress bar, **✦ Weave Story**, **▶ Next Segment**, and **⏸ Pause** so you can start reading immediately while the next passage cooks.
 - **Medium-Agnostic `StoryBlueprint` IR:** Compiles Lean proofs into scene contracts + a continuity ledger targeting `5–20` book-page short stories (`short_story` v1, architected for `screenplay`, `visual_short`, and `game_script` renderers next).
 - **Pacing & Section Breaks:** Defaults to **Continuous (0 chapter breaks)** for authentic short-story flow, with **AI-Placed Breaks** (capped at 2–4 parts) and a clickable **Custom Break-Placer Ribbon** (`* * *`, Roman `I · II · III`, or Titled Sections).
-- **Zero-Dependency Exports (`web/book_export.py`):** Download your finished story as a **`6×9"` Trade-Paperback PDF** (`↓ PDF`), an **Apple Books / Kindle EPUB 3** (`↓ EPUB`), or **Markdown** (`↓ .md`). Includes 2 handcrafted showcase stories (*The Inverted Gaze* `~7.4 pp` and *Dust Against Brass* `~5.3 pp`), Local Ollama auto-discovery, and optional BYOK Gemini/OpenAI support.
-
----
-
-## Quickstart
-
-### Prerequisites
-- [Lean 4 (`elan` / `lake`)](https://lean-lang.org/) — toolchain pinned to `leanprover/lean4:v4.36.0`
-- Python 3.9+ (zero pip dependencies — standard library only!)
-- *(Optional)* [Ollama](https://ollama.com/) running locally for offline LLM world-building & story weaving, or a `GEMINI_API_KEY` / `OPENAI_API_KEY`
-
-### Build, Test & Launch
-
-```bash
-# 1. Build the Lean 4 kernel & native CLI binary (0 sorrys)
-lake build
-
-# 2. Run the full end-to-end verification suite
-python3 tests/test_wonder_e2e.py
-
-# 3. Launch the Wonder Engine Lab at http://127.0.0.1:8788
-bash scripts/start_lab.sh
-```
+- **Zero-Dependency Exports (`web/book_export.py`):** Download your finished story as a **`6×9"` Trade-Paperback PDF** (`↓ PDF`), an **Apple Books / Kindle EPUB 3** (`↓ EPUB`), or **Markdown** (`↓ .md`). Includes 2 handcrafted showcase stories (*The Inverted Gaze* `~7.4 pp` and *Dust Against Brass* `~5.3 pp`).
 
 ---
 
