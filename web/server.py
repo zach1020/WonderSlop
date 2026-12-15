@@ -30,7 +30,7 @@ from story_weaver import (
     weave_single_segment,
     weave_story,
 )
-from world_architect import conjure_world, emit_and_verify_lean_world
+from world_architect import conjure_world, emit_and_verify_lean_world, extract_world_from_draft
 
 
 class WonderHandler(BaseHTTPRequestHandler):
@@ -237,6 +237,39 @@ class WonderHandler(BaseHTTPRequestHandler):
                 world_meta = conjure_world(
                     user_prompt=user_prompt,
                     twist_mode=str(body.get("twistMode", "surprise")),
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                solved = solve_world(
+                    world_id=world_meta["id"],
+                    depth=int(body.get("depth", 5)),
+                    beam=18,
+                    top_k=5,
+                    allow_supplements=True,
+                )
+                self._send_json(
+                    {
+                        "ok": True,
+                        "world": {
+                            **world_meta,
+                            "initialState": solved["initialState"],
+                        },
+                        "solved": solved,
+                    }
+                )
+            elif path == "/api/world/from-draft":
+                draft_text = str(body.get("draftText", "")).strip()
+                if len(draft_text) < 30:
+                    self._send_json(
+                        {"ok": False, "error": "Please paste at least a couple sentences of your story draft."},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+                world_meta = extract_world_from_draft(
+                    draft_text=draft_text,
+                    goal_mode=str(body.get("goalMode", "ending")),
+                    guidance=str(body.get("guidance", "")),
                     provider=str(body.get("provider", "ollama")),
                     model=body.get("model"),
                     api_key=body.get("apiKey"),

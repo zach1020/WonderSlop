@@ -363,24 +363,48 @@ def compile_story_blueprint(
 
     scenes: List[Dict[str, Any]] = []
 
-    # Scene 0: Prologue (Premise Γ₀)
+    # Scene 0: Either the author's existing unfinished draft (Continuation Mode!) OR a generated Prologue (Γ₀)
     snap0 = _describe_state_snapshot(initial_state)
-    scenes.append(
-        {
-            "index": 0,
-            "beatStep": 0,
-            "chapterLabel": "Prologue",
-            "title": "The Initial Architecture",
-            "plane": "premise",
-            "leanRule": "Γ₀ (Initial Axiomatic Matrix)",
-            "targetWords": prologue_words,
-            "mandatoryEvent": "Establish the rooms, the cast, the conserved objects, the unspoken Symbolic Law, and the initial blindness without resolving anything yet.",
-            "stateDeltas": [],
-            "snapshot": snap0,
-            "dramaticTags": ["PREMISE Γ₀"],
-            "hardConstraints": snap0["activeVows"],
-        }
-    )
+    source_draft = str(world_meta.get("sourceDraft") or "").strip()
+    draft_goal = str(world_meta.get("draftGoalMode") or "ending")
+    if source_draft:
+        draft_paras = [p.strip() for p in re.split(r"\n\s*\n+", source_draft) if p.strip()] or [source_draft]
+        draft_words = len(source_draft.split())
+        scenes.append(
+            {
+                "index": 0,
+                "beatStep": 0,
+                "chapterLabel": "Your Draft",
+                "title": "Your Story So Far",
+                "plane": "premise",
+                "leanRule": "Γ₀ (Extracted From Your Draft)",
+                "targetWords": draft_words,
+                "isAuthorDraft": True,
+                "authorParagraphs": draft_paras,
+                "mandatoryEvent": "Author's existing draft — preserved verbatim as the opening of the story.",
+                "stateDeltas": [],
+                "snapshot": snap0,
+                "dramaticTags": ["YOUR DRAFT"],
+                "hardConstraints": snap0["activeVows"],
+            }
+        )
+    else:
+        scenes.append(
+            {
+                "index": 0,
+                "beatStep": 0,
+                "chapterLabel": "Prologue",
+                "title": "The Initial Architecture",
+                "plane": "premise",
+                "leanRule": "Γ₀ (Initial Axiomatic Matrix)",
+                "targetWords": prologue_words,
+                "mandatoryEvent": "Establish the rooms, the cast, the conserved objects, the unspoken Symbolic Law, and the initial blindness without resolving anything yet.",
+                "stateDeltas": [],
+                "snapshot": snap0,
+                "dramaticTags": ["PREMISE Γ₀"],
+                "hardConstraints": snap0["activeVows"],
+            }
+        )
 
     prev = initial_state
     for i, b in enumerate(beats, start=1):
@@ -447,6 +471,8 @@ def compile_story_blueprint(
         "medium": medium,
         "worldId": world_id,
         "worldName": world_meta.get("name", world_id),
+        "isDraftContinuation": bool(source_draft),
+        "draftGoalMode": draft_goal if source_draft else "",
         "plotId": plot.get("id", "plot"),
         "plotTitle": plot.get("title", "Verified Proof Trace"),
         "archetype": plot.get("archetype", "Formal Narrative"),
@@ -497,13 +523,22 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
             + ("Open a fresh section cleanly after a subtle breath." if is_new_section else "Flow smoothly from the preceding paragraph without a section break.")
         )
 
+    continuation_note = ""
+    if blueprint.get("isDraftContinuation"):
+        mode_lbl = blueprint.get("draftGoalMode", "ending")
+        continuation_note = (
+            f"\nIMPORTANT — THIS IS A SEAMLESS {mode_lbl.upper()} OF THE AUTHOR'S OWN DRAFT:\n"
+            f"Match the exact tense, POV (first/third person), sentence cadence, and voice of the CONTINUITY excerpt below. "
+            f"Never repeat events already written in the author's draft — pick up right from the very next breath!\n"
+        )
+
     return f"""You are a literary short-story author writing a cohesive {blueprint['targetPages']}-page short story grounded STRICTLY in a machine-checked Lean 4 narrative proof.
 
 STORY WORLD: {blueprint['worldName']}
 STORY TITLE: {blueprint['plotTitle']} ({blueprint['archetype']})
 LITERARY VOICE: {style['name']}
 VOICE GUIDANCE: {style['voice_guidance']}
-STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s))
+STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s)){continuation_note}
 
 CAST:
 {cast_lines}
@@ -817,6 +852,29 @@ def weave_single_segment(
     scenes = blueprint.get("scenes", [])
     if scene_index < 0 or scene_index >= len(scenes):
         raise ValueError(f"scene_index {scene_index} out of bounds (0..{len(scenes)-1})")
+
+    # If Segment 0 IS the author's own draft, return it verbatim instantly so continuation starts cleanly at Segment 1!
+    sc0 = scenes[scene_index]
+    if sc0.get("isAuthorDraft") and sc0.get("authorParagraphs"):
+        paras = list(sc0["authorParagraphs"])
+        audit = _audit_scene(sc0, paras)
+        return {
+            "chapter": {
+                "index": scene_index,
+                "beatStep": 0,
+                "chapterLabel": "Your Draft",
+                "title": "Your Story So Far",
+                "plane": "premise",
+                "leanRule": sc0["leanRule"],
+                "dramaticTags": ["YOUR DRAFT"],
+                "isAuthorDraft": True,
+                "paragraphs": paras,
+                "audit": audit,
+            },
+            "provider": "author-draft",
+            "model": "verbatim",
+            "elapsedSec": 0.0,
+        }
 
     if provider == "showcase":
         showcase = load_showcase_story(blueprint["worldId"], blueprint["plotId"])

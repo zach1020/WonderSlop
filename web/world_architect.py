@@ -843,6 +843,305 @@ def conjure_world(
     return normalized
 
 
+def _draft_extraction_prompt(draft_text: str, goal_mode: str, guidance: str) -> str:
+    goal_desc = {
+        "ending": "Set up the world right at the current turning point of the draft so the next 4–5 Lean transitions deliver a devastating, inevitable, unforgettable ENDING.",
+        "continuation": "Set up the world right where the draft leaves off so the next 4–5 Lean transitions escalate the stakes, deepen secrets, and open a gripping next movement.",
+        "twist": "Uncover a hidden reinterpretation of what already happened in the draft (an unseen betrayal, inverted identity, or secret motive) so the next 4–5 Lean transitions detonate a jaw-dropping twist.",
+    }.get(goal_mode, "Continue the draft faithfully into a surprising, logically airtight climax.")
+
+    extra_note = f"\nAUTHOR'S EXTRA GUIDANCE:\n{guidance}\n" if guidance.strip() else ""
+
+    return f"""You are a literary story analyst and formal narrative architect for WonderSlop.
+Read the author's UNFINISHED STORY DRAFT below and reduce its current narrative state—right at the moment the draft stops—into a mathematically tight 3-plane narrative world JSON (`Env × Inner × Extra`) so our Lean 4 engine can derive airtight continuations and endings.
+
+AUTHOR'S UNFINISHED DRAFT:
+\"\"\"{draft_text[:9000]}\"\"\"
+{extra_note}
+GOAL FOR WHAT HAPPENS NEXT:
+{goal_desc}
+
+RETURN ONLY VALID JSON (no commentary before or after) matching this EXACT schema:
+{{
+  "name": "Evocative 2-5 word title fitting the author's draft",
+  "subtitle": "Short continuation/ending tagline",
+  "philosophicalFrame": "1-2 sentences summarizing the core tension at the exact moment the draft pauses",
+  "recommendedStyle": "gothic_analytical" | "lyrical_tragedy" | "rain_noir" | "calvino_modernist",
+  "agents": [
+    {{"id": "short_snake_id", "name": "Character Name from the draft", "archetype": "2-3 word role"}}
+  ],
+  "locations": [
+    {{"id": "loc_id", "name": "Location from (or adjacent to) the draft"}}
+  ],
+  "agentLocs": [
+    {{"agent": "agent_id", "loc": "loc_id"}}
+  ],
+  "items": [
+    {{"id": "item_id", "name": "Key physical object / Chekhov's gun in the draft", "holderKind": "heldBy" | "atLoc", "holderId": "agent_or_loc_id", "chekhovWeight": 9, "hidden": false}}
+  ],
+  "facts": [
+    {{"id": "fact_id", "label": "Key truth or hidden twist implied by the draft", "value": true, "locHint": "loc_id"}}
+  ],
+  "beliefs": [
+    {{"agent": "agent_id", "factId": "fact_id", "value": false}}
+  ],
+  "metaBeliefs": [
+    {{"holder": "agent_a", "subject": "agent_b", "factId": "fact_id", "value": false}}
+  ],
+  "vows": [
+    {{"id": "v_1", "agent": "agent_id", "kind": "neverBetray" | "neverDeceive" | "keepSecret" | "obeyLaw" | "protectItem" | "mustAvenge", "target": "valid_id", "label": "Plain-English unbreakable character rule extracted from the draft"}}
+  ],
+  "goals": [
+    {{"agent": "agent_id", "kind": "holdItem" | "agentKnows" | "lawDefied" | "lawEnforced" | "betrayalOf", "arg1": "id", "arg2": "optional_fact_id", "arg3": "true", "label": "What this character wants next"}}
+  ],
+  "relations": [
+    {{"src": "agent_a", "dst": "agent_b", "trust": 2, "desire": 1, "suspicion": 3, "debt": 1}}
+  ],
+  "laws": [
+    {{"id": "law_1", "name": "Unspoken rule, social taboo, or institution governing the draft", "enforcer": "agent_id", "forbiddenFact": "fact_id"}}
+  ],
+  "oppositions": [
+    {{"id": "opp_1", "poleA": "Thematic Pole A", "poleB": "Thematic Pole B", "tension": 6}}
+  ],
+  "suggestedPropositions": [
+    {{"category": "Extracted Character Rule" | "Hidden Secret" | "Chekhov Object" | "Unspoken Taboo" | "Possible Twist", "leanHint": "Formal proposition summary", "explanation": "Plain-English explanation tied directly to the author's draft"}}
+  ]
+}}
+
+STRICT RULES:
+1. Preserve the EXACT character names, places, and key objects from the author's draft (if fewer than 4 characters appear, introduce 1-2 natural implied characters like an unseen witness or rival to round out 4 agents).
+2. Place at least 2 characters in the SAME location where the draft currently pauses so the continuation moves immediately.
+3. Extract 3 conserved physical objects from the draft (or natural latent Chekhov items).
+4. Include at least 2 true hidden facts that key characters currently believe are FALSE (so revelations & twists can detonate!) and 1 FALSE fact that an irreversible climax action can make TRUE.
+"""
+
+
+def _heuristic_extract_from_draft(draft_text: str, goal_mode: str, guidance: str) -> Dict[str, Any]:
+    """Smart, zero-latency NLP-style heuristic extractor for unfinished drafts when Ollama/API is unavailable."""
+    # Extract candidate proper names (capitalized words not at sentence start)
+    stop_caps = {
+        "The", "A", "An", "In", "On", "At", "To", "From", "By", "With", "For", "Of", "And", "But", "Or",
+        "He", "She", "They", "We", "You", "It", "This", "That", "There", "Here", "When", "Where", "While",
+        "After", "Before", "Inside", "Outside", "Still", "Yet", "Then", "Now", "Once", "Even", "Every",
+        "Nothing", "Something", "Someone", "No", "Yes", "Not", "Never", "Always", "All", "My", "His", "Her",
+        "Their", "Our", "If", "As", "So", "What", "Who", "Why", "How", "Chapter", "Part", "Prologue",
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    }
+    place_preps = {"from", "in", "to", "at", "off", "near", "into", "across", "through"}
+    tokens = re.findall(r"[A-Za-z']+", draft_text)
+    freq: Dict[str, int] = {}
+    first_pos: Dict[str, int] = {}
+    for idx_t, tok in enumerate(tokens):
+        base = tok.split("'")[0]
+        if len(base) < 3 or not base[0].isupper() or not base[1:].islower():
+            continue
+        if base in stop_caps:
+            continue
+        prev = tokens[idx_t - 1].lower() if idx_t > 0 else ""
+        # Skip likely place names immediately following spatial prepositions unless seen elsewhere as a person
+        if prev in place_preps and base not in freq:
+            continue
+        freq[base] = freq.get(base, 0) + 1
+        if base not in first_pos:
+            first_pos[base] = idx_t
+
+    top_names = [k for k, _ in sorted(freq.items(), key=lambda kv: (-kv[1], first_pos[kv[0]]))[:4]]
+    defaults = ["Mara", "Julian", "Evelyn", "The Stranger"]
+    while len(top_names) < 4:
+        cand = defaults[len(top_names)]
+        if cand not in top_names:
+            top_names.append(cand)
+
+    agents = [
+        {"id": _slugify(top_names[0], "a1"), "name": top_names[0], "archetype": "Protagonist"},
+        {"id": _slugify(top_names[1], "a2"), "name": top_names[1], "archetype": "Confidant / Foil"},
+        {"id": _slugify(top_names[2], "a3"), "name": top_names[2], "archetype": "Keeper of the Secret"},
+        {"id": _slugify(top_names[3], "a4"), "name": top_names[3], "archetype": "Unseen Catalyst"},
+    ]
+    a0, a1, a2, a3 = [a["id"] for a in agents]
+
+    # Detect evocative physical nouns / objects mentioned in the draft
+    low = draft_text.lower()
+    obj_bank = [
+        ("letter", "Unopened Letter"), ("key", "Tarnished Key"), ("ring", "Signet Ring"),
+        ("notebook", "Stained Notebook"), ("ledger", "Hidden Ledger"), ("photograph", "Faded Photograph"),
+        ("knife", "Ivory Knife"), ("gun", "Loaded Revolver"), ("vial", "Glass Vial"),
+        ("locket", "Silver Locket"), ("map", "Folded Map"), ("tape", "Cassette Tape"),
+        ("phone", "Locked Phone"), ("watch", "Stopped Watch"), ("mirror", "Cracked Mirror"),
+        ("diary", "Locked Diary"), ("coat", "Rain-Soaked Coat"), ("file", "Sealed Dossier"),
+        ("card", "Marked Card"), ("bottle", "Amber Bottle"), ("box", "Brass Box"),
+        ("coin", "Old Coin"), ("egg", "Strange Egg"), ("glass", "Shattered Glass"),
+    ]
+    found_objs = [(k, lbl) for k, lbl in obj_bank if k in low][:3]
+    fallback_objs = [("sealed_note", "The Unread Note"), ("false_token", "The Decoy Token"), ("hidden_key", "The Kept Key")]
+    while len(found_objs) < 3:
+        found_objs.append(fallback_objs[len(found_objs)])
+
+    loc_bank = [
+        ("kitchen", "The Kitchen"), ("attic", "The Attic"), ("library", "The Library"),
+        ("hall", "The Main Hall"), ("station", "The Train Station"), ("bar", "The Dim Bar"),
+        ("office", "The Locked Office"), ("garden", "The Rain Garden"), ("room", "The Quiet Room"),
+        ("cabin", "The Cabin"), ("ship", "The Observation Deck"), ("street", "The Wet Street"),
+        ("house", "The Old House"), ("archive", "The Archive"), ("cafe", "The Corner Cafe"),
+    ]
+    found_locs = [(k, lbl) for k, lbl in loc_bank if k in low][:3]
+    fallback_locs = [("main_room", "The Present Room"), ("back_chamber", "The Inner Chamber"), ("threshold", "The Outer Threshold")]
+    while len(found_locs) < 3:
+        found_locs.append(fallback_locs[len(found_locs)])
+
+    l0, l1, l2 = found_locs[0][0], found_locs[1][0], found_locs[2][0]
+
+    # Derive a poetic title from the opening words
+    first_line = next((ln.strip() for ln in draft_text.splitlines() if ln.strip()), "Untitled Draft")
+    title_words = [w for w in re.findall(r"[A-Za-z']+", first_line) if len(w) > 2][:4]
+    title = " ".join(w.capitalize() for w in title_words) if title_words else f"{top_names[0]}'s Turning Point"
+    if len(title) > 36:
+        title = title[:36].rsplit(" ", 1)[0]
+
+    goal_phrase = {
+        "ending": "Airtight Ending Continuation",
+        "continuation": "Next Movement Expansion",
+        "twist": "Hidden-Twist Continuation",
+    }.get(goal_mode, "Draft Continuation")
+
+    return {
+        "name": title,
+        "subtitle": f"{goal_phrase} · Built from your draft ({len(draft_text.split())} words)",
+        "philosophicalFrame": (
+            f"Extracted right where your draft pauses with {top_names[0]} and {top_names[1]}. "
+            + (f"Author guidance: {guidance[:140]}" if guidance.strip() else "Built around the unspoken secret and physical objects already planted in your pages.")
+        ),
+        "recommendedStyle": "calvino_modernist",
+        "agents": agents,
+        "locations": [{"id": lid, "name": lname} for lid, lname in found_locs],
+        "agentLocs": [
+            {"agent": a0, "loc": l0},
+            {"agent": a1, "loc": l0},
+            {"agent": a2, "loc": l1},
+            {"agent": a3, "loc": l2},
+        ],
+        "items": [
+            {"id": found_objs[0][0], "name": found_objs[0][1], "holderKind": "heldBy", "holderId": a0, "chekhovWeight": 10, "hidden": False},
+            {"id": found_objs[1][0], "name": found_objs[1][1], "holderKind": "heldBy", "holderId": a1, "chekhovWeight": 7, "hidden": True},
+            {"id": found_objs[2][0], "name": found_objs[2][1], "holderKind": "atLoc", "holderId": l1, "chekhovWeight": 9, "hidden": False},
+        ],
+        "facts": [
+            {"id": "hidden_motive", "label": f"{top_names[1]} has been concealing the real reason they are here", "value": True, "locHint": l1},
+            {"id": "past_betrayal", "label": f"The event that set the draft in motion was engineered by {top_names[2]}", "value": True, "locHint": l2},
+            {"id": "final_reckoning", "label": f"The truth surrounding {found_objs[0][1]} has broken into the open", "value": False, "locHint": l0},
+        ],
+        "beliefs": [
+            {"agent": a0, "factId": "hidden_motive", "value": False},
+            {"agent": a0, "factId": "past_betrayal", "value": False},
+            {"agent": a1, "factId": "hidden_motive", "value": True},
+            {"agent": a1, "factId": "past_betrayal", "value": False},
+            {"agent": a2, "factId": "hidden_motive", "value": True},
+            {"agent": a2, "factId": "past_betrayal", "value": True},
+            {"agent": a3, "factId": "past_betrayal", "value": True},
+        ],
+        "metaBeliefs": [
+            {"holder": a1, "subject": a0, "factId": "hidden_motive", "value": False},
+            {"holder": a2, "subject": a1, "factId": "past_betrayal", "value": False},
+            {"holder": a0, "subject": a1, "factId": "hidden_motive", "value": False},
+        ],
+        "vows": [
+            {"id": "v_1", "agent": a0, "kind": "neverBetray", "target": a1, "label": f"{top_names[0]} refuses to betray {top_names[1]}"},
+            {"id": "v_2", "agent": a1, "kind": "keepSecret", "target": "hidden_motive", "label": f"{top_names[1]} is determined not to confess their hidden motive"},
+            {"id": "v_3", "agent": a2, "kind": "obeyLaw", "target": "unspoken_pact", "label": f"{top_names[2]} enforces the unspoken pact of silence"},
+            {"id": "v_4", "agent": a0, "kind": "mustAvenge", "target": "past_betrayal", "label": f"Once {top_names[0]} learns who engineered the past, they cannot stay passive"},
+        ],
+        "goals": [
+            {"agent": a0, "kind": "agentKnows", "arg1": a0, "arg2": "past_betrayal", "arg3": "true", "label": f"{top_names[0]} uncovers what really happened"},
+            {"agent": a1, "kind": "holdItem", "arg1": found_objs[0][0], "arg2": "", "arg3": "", "label": f"{top_names[1]} secures {found_objs[0][1]}"},
+            {"agent": a2, "kind": "lawEnforced", "arg1": "unspoken_pact", "arg2": "", "arg3": "", "label": f"{top_names[2]} keeps the silence intact"},
+        ],
+        "relations": [
+            {"src": a0, "dst": a1, "trust": 3, "desire": 1, "suspicion": 1, "debt": 1},
+            {"src": a1, "dst": a0, "trust": 1, "desire": 1, "suspicion": 3, "debt": 2},
+            {"src": a2, "dst": a0, "trust": -1, "desire": 0, "suspicion": 4, "debt": 1},
+            {"src": a3, "dst": a0, "trust": 2, "desire": 0, "suspicion": 0, "debt": 1},
+        ],
+        "laws": [
+            {"id": "unspoken_pact", "name": "The Unspoken Pact of Silence", "enforcer": a2, "forbiddenFact": "past_betrayal"},
+        ],
+        "oppositions": [
+            {"id": "loyalty_truth", "poleA": "Loyalty to the Familiar", "poleB": "The Uncomfortable Truth", "tension": 6},
+            {"id": "silence_reckoning", "poleA": "Kept Silence", "poleB": "Open Reckoning", "tension": 5},
+        ],
+        "suggestedPropositions": [
+            {"category": "Extracted Character Rule", "leanHint": f"{top_names[0]} will never betray {top_names[1]}", "explanation": "Toggle this off if you want your protagonist capable of a cold betrayal."},
+            {"category": "Hidden Secret", "leanHint": f"{top_names[1]} hides their real motive while {top_names[0]} trusts them", "explanation": "Creates dramatic irony ready to detonate in a reveal."},
+            {"category": "Chekhov Object", "leanHint": f"{found_objs[0][1]} (conserved object)", "explanation": f"Detected in your draft — Lean guarantees {found_objs[0][1]} pays off cleanly."},
+            {"category": "Unspoken Taboo", "leanHint": "The Unspoken Pact of Silence", "explanation": f"Enforced by {top_names[2]}; breaking it forces the climax."},
+        ],
+    }
+
+
+def extract_world_from_draft(
+    draft_text: str,
+    goal_mode: str = "ending",
+    guidance: str = "",
+    provider: str = "ollama",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Reduces an author's unfinished short story draft into formal Lean 4 propositions + `.wspec` world,
+    preserving the author's exact draft text so StoryWeaver can seamlessly continue or finish it!"""
+    clean_draft = draft_text.strip()
+    if len(clean_draft) < 30:
+        raise ValueError("Please paste at least a couple of sentences of your draft so WonderSlop has something to work with.")
+
+    prompt_text = _draft_extraction_prompt(clean_draft, goal_mode, guidance)
+    note = ""
+    raw_world: Optional[Dict[str, Any]] = None
+    used_provider = provider
+    used_model = model or ""
+
+    if provider == "ollama":
+        try:
+            chosen = model or "qwen2.5-coder:7b"
+            used_model = chosen
+            raw_world = _call_ollama_json(prompt_text, chosen)
+        except Exception as exc:
+            note = f"Ollama extraction fallback ({exc}); extracted via Instant Literary Analyzer."
+            used_provider = "instant"
+            used_model = "wonder-draft-analyzer-v1"
+            raw_world = _heuristic_extract_from_draft(clean_draft, goal_mode, guidance)
+    elif provider == "gemini":
+        key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not key:
+            raise ValueError("Gemini API key required.")
+        used_model = model or "gemini-2.5-flash"
+        raw_world = _call_gemini_json(prompt_text, key, used_model)
+    elif provider == "openai":
+        key = api_key or os.environ.get("OPENAI_API_KEY")
+        if not key:
+            raise ValueError("OpenAI API key required.")
+        used_model = model or "gpt-4.1-mini"
+        raw_world = _call_openai_json(prompt_text, key, used_model)
+    else:
+        used_provider = "instant"
+        used_model = "wonder-draft-analyzer-v1"
+        raw_world = _heuristic_extract_from_draft(clean_draft, goal_mode, guidance)
+
+    normalized = normalize_and_repair_world(raw_world or {}, guidance or clean_draft[:200])
+    normalized["isDraftContinuation"] = True
+    normalized["draftGoalMode"] = goal_mode
+    normalized["draftGuidance"] = guidance
+    normalized["sourceDraft"] = clean_draft
+    normalized["sourceDraftParagraphs"] = [
+        p.strip() for p in re.split(r"\n\s*\n+", clean_draft) if p.strip()
+    ] or [clean_draft]
+    normalized["architectProvider"] = used_provider
+    normalized["architectModel"] = used_model
+    if note:
+        normalized["architectNote"] = note
+    _, wspec_path = save_custom_world(normalized)
+    normalized["wspecPath"] = str(wspec_path)
+    return normalized
+
+
 def _lean_str(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 

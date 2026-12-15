@@ -18,8 +18,11 @@
     providersData: null,
     currentBlueprint: null,
     currentStory: null,
-    paperMode: false,
-    showMarginTags: true,
+    paperMode: true,            // Default warm cream book paper for English-major Writer Studio!
+    showMarginTags: false,      // Hidden by default in Writer Studio; turned on with Formal Lab!
+    labMode: false,             // Calm Writer Studio by default; 1 click to reveal Formal Lab!
+    activeView: "studio",       // "studio" | "draft"
+    draftGoalMode: "ending",    // "ending" | "continuation" | "twist"
     sectionMode: "continuous",  // continuous | auto | manual
     maxSections: 3,
     breakStyle: "ornament",     // ornament | roman | titled
@@ -839,11 +842,12 @@
 
       html += `
         <section class="story-passage ${synced ? "synced" : ""} ${startsSection ? "starts-section" : ""} ${idx === 0 ? "is-opening" : ""}" data-beat="${ch.beatStep}" data-chidx="${idx}">
+          ${ch.isAuthorDraft ? `<div class="author-draft-badge">✎ Your Draft (Preserved Verbatim)</div>` : ""}
           ${
             state.showMarginTags
               ? `<div class="passage-margin">
                   <span class="chapter-rule-pill" title="Click passage to sync 3-plane multi-matrix to beat t=${ch.beatStep}">⊢ t=${ch.beatStep} · ${ch.leanRule}</span>
-                  ${canRegen ? `<button class="btn-link regen-btn" data-chidx="${idx}">↻ Re-weave passage</button>` : `<span class="mono" style="font-size:10px">${ch.audit?.wordCount || 0}w</span>`}
+                  ${canRegen && !ch.isAuthorDraft ? `<button class="btn-link regen-btn" data-chidx="${idx}">↻ Re-weave passage</button>` : `<span class="mono" style="font-size:10px">${ch.audit?.wordCount || 0}w</span>`}
                 </div>`
               : ""
           }
@@ -897,6 +901,45 @@
     state.currentStory = null;
     state.currentBlueprint = null;
     $("weaveProgressWrap")?.classList.add("hidden");
+    const isDraft = Boolean(state.activeWorldMeta?.isDraftContinuation && state.activeWorldMeta?.sourceDraft);
+
+    if (isDraft) {
+      if (state.providersData?.ollamaAvailable && $("providerSelect").value === "showcase") {
+        $("providerSelect").value = "ollama";
+        updateProviderInputs();
+      }
+      // Pre-load the author's own draft verbatim as Segment 0 right in the Book Reader!
+      const bp = await ensureBlueprint();
+      if (bp) {
+        const prov = $("providerSelect").value === "showcase" ? "ollama" : $("providerSelect").value;
+        const model = prov === "ollama" ? $("ollamaModelSelect")?.value : $("apiModelInput")?.value?.trim();
+        state.currentStory = initPartialStory(bp, prov, model || prov);
+        const paras = state.activeWorldMeta.sourceDraftParagraphs || [state.activeWorldMeta.sourceDraft];
+        const wc = paras.join(" ").split(/\s+/).filter(Boolean).length;
+        state.currentStory.chapters = [
+          {
+            index: 0,
+            beatStep: 0,
+            chapterLabel: "Your Draft",
+            title: "Your Story So Far",
+            plane: "premise",
+            leanRule: "Γ₀ (Extracted From Your Draft)",
+            dramaticTags: ["YOUR DRAFT"],
+            isAuthorDraft: true,
+            paragraphs: paras,
+            audit: { wordCount: wc, estimatedPages: Number((wc / 275).toFixed(2)), jargonFree: true, leaks: [] },
+          },
+        ];
+        recalcStoryCounts(state.currentStory);
+        $("readerSectionHeading").textContent = "Your Draft + Continuation";
+        $("storyStatus").textContent = `Your draft (${wc} words) is loaded! Click "▶ Next Segment" or "✦ Weave Story" to generate the ${state.activeWorldMeta.draftGoalMode || "ending"} from your last sentence.`;
+        renderManualBreakRibbon();
+        renderBookReader();
+        return;
+      }
+    }
+
+    $("readerSectionHeading").textContent = "Your Story";
     if (hasShowcaseForActive()) {
       $("providerSelect").value = "showcase";
       updateProviderInputs();
@@ -906,7 +949,7 @@
         $("providerSelect").value = "ollama";
         updateProviderInputs();
       }
-      $("storyStatus").textContent = "Ready to weave a 5–20 page short story from this verified Lean proof.";
+      $("storyStatus").textContent = "Ready to weave! Click \"▶ Next Segment\" or \"✦ Weave Story\" below.";
       renderBookReader();
     }
   }
@@ -1046,7 +1089,12 @@
       }
 
       const total = bp.scenes.length;
-      const startIdx = startFresh ? 0 : state.currentStory.chapters.length;
+      const keepDraft0 = Boolean(state.activeWorldMeta?.isDraftContinuation && state.currentStory?.chapters?.[0]?.isAuthorDraft);
+      const startIdx = startFresh ? (keepDraft0 ? 1 : 0) : state.currentStory.chapters.length;
+      if (startFresh && keepDraft0) {
+        state.currentStory.chapters = [state.currentStory.chapters[0]];
+        recalcStoryCounts(state.currentStory);
+      }
       for (let i = startIdx; i < total; i++) {
         if (state.weaveCancelRequested) {
           renderWeaveProgress(state.currentStory.chapters.length, total, -1, `Paused at ${state.currentStory.chapters.length}/${total} segments (${state.currentStory.wordCount.toLocaleString()} words kept).`);
@@ -1958,6 +2006,106 @@
     $("theoremModal").classList.remove("hidden");
   }
 
+  /* ---------- WRITER STUDIO VS. FORMAL LAB & DRAFT RESCUE VIEW ---------- */
+
+  const SAMPLE_UNFINISHED_DRAFT = `The ferry from Ocracoke was already two miles out when Mara realized the envelope inside her coat pocket was heavier than paper had any right to be. She kept her left hand buried in the wool, thumb tracing the brass edge of a key she did not remember putting there, while across the wet deck her brother Julian leaned over the railing pretending to watch the gulls.
+
+"You didn't open it at the dock," Julian said without turning around. Wind tore the end of his sentence toward the whitecaps.
+
+"Mother asked me to wait until we reached the house," Mara answered. It was only half a lie. She had tried to break the wax seal in the station bathroom an hour ago, and her fingers had gone dead cold the moment she saw the handwriting on the inner fold—not her mother's neat slant, but the cramped block letters of their uncle Arthur, who had supposedly drowned off Hatteras eleven winters back.
+
+Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leather briefcase across her knees, watching both of them in the dark reflection of the salt-streaked window.`;
+
+  function setLabMode(enabled) {
+    state.labMode = enabled;
+    document.body.classList.toggle("lab-mode", enabled);
+    document.body.classList.toggle("writer-mode", !enabled);
+    $("btnToggleLab").textContent = enabled ? "🔬 Formal Lab: On" : "🔬 Formal Lab: Off";
+    // Auto-show margin tags & open outline when toggling Formal Lab on; hide when returning to calm Writer Studio
+    state.showMarginTags = enabled;
+    $("btnMarginTags").textContent = state.showMarginTags ? "⊢ Tags: On" : "⊢ Tags: Off";
+    if ($("outlineDetails")) {
+      $("outlineDetails").open = enabled;
+    }
+    renderBookReader();
+  }
+
+  function setActiveView(view) {
+    state.activeView = view;
+    $("studioWorkspace").classList.toggle("hidden", view !== "studio");
+    $("draftView").classList.toggle("hidden", view !== "draft");
+    $("navStudio").classList.toggle("active", view === "studio");
+    $("navDraft").classList.toggle("active", view === "draft");
+    $("navNewStory").classList.remove("active");
+  }
+
+  function updateDraftWordCount() {
+    const txt = ($("draftTextarea")?.value || "").trim();
+    const wc = txt ? txt.split(/\s+/).length : 0;
+    $("draftWordCounter").textContent = `${wc.toLocaleString()} words`;
+  }
+
+  async function extractMyDraft() {
+    const draftText = ($("draftTextarea")?.value || "").trim();
+    if (draftText.length < 30) {
+      $("draftStatus").textContent = "Paste at least a couple sentences (or click 'Load a Sample Unfinished Draft' above!).";
+      return;
+    }
+    const provider = $("draftProviderSelect").value;
+    const guidance = ($("draftGuidanceInput")?.value || "").trim();
+    const model =
+      provider === "ollama"
+        ? $("ollamaModelSelect")?.value
+        : $("apiModelInput")?.value?.trim() || undefined;
+    const apiKey = $("apiKeyInput")?.value?.trim() || undefined;
+
+    $("btnExtractDraft").disabled = true;
+    $("draftStatus").textContent =
+      provider === "instant"
+        ? "Extracting your characters, secrets, and story rules..."
+        : `Reading your draft and extracting story logic via ${provider}... (10–25s)`;
+
+    try {
+      const res = await apiPost("/api/world/from-draft", {
+        draftText,
+        goalMode: state.draftGoalMode,
+        guidance,
+        provider,
+        model,
+        apiKey,
+        depth: state.depth,
+      });
+      const newWorld = res.world;
+      const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
+      if (idx >= 0) state.worlds[idx] = newWorld;
+      else state.worlds.unshift(newWorld);
+
+      state.activeWorldId = newWorld.id;
+      state.activeWorldMeta = newWorld;
+      state.vowOverrides = {};
+      state.lawOverrides = {};
+      state.beliefOverrides = {};
+      state.customMode = false;
+      state.solveData = res.solved;
+      state.activePlotId = res.solved.plots?.[0]?.id || null;
+      state.activeBeatIdx = res.solved.plots?.[0]?.beats?.length || 0;
+
+      if ($("styleSelect") && newWorld.recommendedStyle) {
+        $("styleSelect").value = newWorld.recommendedStyle;
+      }
+
+      $("draftStatus").textContent = `✓ Extracted «${newWorld.name}» with ${res.solved.plots.length} airtight paths!`;
+      setActiveView("studio");
+      renderAll();
+      loadLegalFromActiveBeat();
+      await autoLoadShowcaseOrReset();
+    } catch (err) {
+      $("draftStatus").textContent = `Could not extract draft: ${err.message}`;
+    } finally {
+      $("btnExtractDraft").disabled = false;
+    }
+  }
+
   async function init() {
     $("toggleSupplements").onchange = (e) => {
       state.allowSupplements = e.target.checked;
@@ -2024,11 +2172,41 @@
     $("btnDownloadBook").onclick = downloadBookMarkdown;
     $("btnDownloadPdf").onclick = () => downloadBinaryExport("/api/story/export-pdf", "pdf");
     $("btnDownloadEpub").onclick = () => downloadBinaryExport("/api/story/export-epub", "epub");
+    $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
     $("btnPaperTheme").onclick = () => {
       state.paperMode = !state.paperMode;
       $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
       renderBookReader();
     };
+    $("btnToggleLab").onclick = () => setLabMode(!state.labMode);
+    $("navStudio").onclick = () => setActiveView("studio");
+    $("navDraft").onclick = () => setActiveView("draft");
+    $("btnGoDraftQuick").onclick = () => setActiveView("draft");
+    $("navNewStory").onclick = () => {
+      setActiveView("studio");
+      openDesigner(0);
+    };
+    $("draftTextarea").oninput = updateDraftWordCount;
+    $("btnLoadSampleDraft").onclick = () => {
+      $("draftTextarea").value = SAMPLE_UNFINISHED_DRAFT;
+      updateDraftWordCount();
+    };
+    $("draftFileInput").onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("draftTextarea").value = await f.text();
+      updateDraftWordCount();
+    };
+    document.querySelectorAll("[data-draft-goal]").forEach((btn) => {
+      btn.onclick = () => {
+        state.draftGoalMode = btn.dataset.draftGoal;
+        document.querySelectorAll("[data-draft-goal]").forEach((b) =>
+          b.classList.toggle("selected", b.dataset.draftGoal === state.draftGoalMode)
+        );
+      };
+    });
+    $("btnExtractDraft").onclick = extractMyDraft;
+    setLabMode(false);
     updatePacingControls();
     $("btnTheorems").onclick = openTheorems;
     $("btnCloseModal").onclick = () => $("theoremModal").classList.add("hidden");
@@ -2037,7 +2215,6 @@
     $("btnVerifyCustomLean").onclick = verifyCustomPlotInLean;
     $("btnCloseLeanModal").onclick = () => $("leanProofModal").classList.add("hidden");
     $("leanModalBackdrop").onclick = () => $("leanProofModal").classList.add("hidden");
-    $("btnOpenDesigner").onclick = () => openDesigner(0);
     $("btnAskMe").onclick = () => openDesigner(0);
     $("btnFigureItOut").onclick = runFullAutoDesigner;
     $("btnCloseDesigner").onclick = closeDesigner;

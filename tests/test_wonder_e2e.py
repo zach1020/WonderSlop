@@ -306,6 +306,56 @@ def test_http_e2e():
         assert vres["proved"] is True, f"Lean kernel failed: {vres.get('compilerOutput')}"
         print(f"[PASS] World Architect + Live Lean 4 Kernel Proof verified ({vres['theoremName']} in {vres['elapsedMs']} ms)")
 
+        # 8. Half-Baked Draft Rescue: Paste unfinished story -> Extract propositions -> Lean ending paths + verbatim Segment 0!
+        sample_draft = (
+            "The ferry from Ocracoke was already two miles out when Mara realized the envelope inside her coat "
+            "pocket held a heavy brass key she did not remember putting there. Across the wet deck, her brother "
+            "Julian watched the gulls without turning around.\n\n"
+            "Inside the cabin, archivist Evelyn sat with a locked leather ledger across her knees, watching both "
+            "siblings in the salt-streaked reflection while uncle Arthur's handwriting burned in Mara's pocket."
+        )
+        status, draft_res = _post_json(
+            base,
+            "/api/world/from-draft",
+            {
+                "draftText": sample_draft,
+                "goalMode": "ending",
+                "guidance": "Give Mara a sharp, bittersweet ending.",
+                "provider": "instant",
+                "depth": 4,
+            },
+        )
+        assert status == 200 and draft_res["ok"] is True
+        dworld = draft_res["world"]
+        assert dworld["isDraftContinuation"] is True
+        agent_names = [a["name"] for a in dworld["agents"]]
+        assert "Mara" in agent_names and "Julian" in agent_names
+        assert len(draft_res["solved"]["plots"]) >= 2
+
+        # Blueprint + Segment 0 preserves author's draft verbatim!
+        status, dbp = _post_json(
+            base,
+            "/api/story/blueprint",
+            {
+                "worldMeta": dworld,
+                "initialState": draft_res["solved"]["initialState"],
+                "plot": draft_res["solved"]["plots"][0],
+                "targetPages": 8,
+                "sectionMode": "continuous",
+            },
+        )
+        assert status == 200 and dbp["blueprint"]["isDraftContinuation"] is True
+        assert dbp["blueprint"]["scenes"][0]["isAuthorDraft"] is True
+
+        status, seg_draft = _post_json(
+            base,
+            "/api/story/weave-segment",
+            {"blueprint": dbp["blueprint"], "sceneIndex": 0, "provider": "ollama"},
+        )
+        assert status == 200 and seg_draft["chapter"]["isAuthorDraft"] is True
+        assert "Ocracoke" in seg_draft["chapter"]["paragraphs"][0]
+        print("[PASS] Half-Baked Draft Rescue (/api/world/from-draft + verbatim Segment 0 continuation) verified")
+
     finally:
         httpd.shutdown()
         httpd.server_close()
