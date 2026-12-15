@@ -1,0 +1,273 @@
+"""End-to-end verification for the Wonder Engine (Lean 4 Kernel + Web Lab API)."""
+
+from __future__ import annotations
+
+import json
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "web"))
+
+from server import WonderHandler  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _get_json(base: str, path: str):
+    with _opener().open(f"{base}{path}", timeout=15) as r:
+        assert r.status == 200, f"Expected 200 on {path}, got {r.status}"
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _post_json(base: str, path: str, payload: dict):
+    req = urllib.request.Request(
+        f"{base}{path}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with _opener().open(req, timeout=20) as r:
+        return r.status, json.loads(r.read().decode("utf-8"))
+
+
+def test_zero_sorrys():
+    lean_files = list((ROOT / "Wonder").rglob("*.lean")) + [ROOT / "Wonder.lean", ROOT / "Main.lean"]
+    assert len(lean_files) >= 8
+    for lf in lean_files:
+        txt = lf.read_text(encoding="utf-8")
+        # Strip block comments /- ... -/, line comments -- ..., and string literals "..."
+        cleaned = re.sub(r"/-.*?-/", "", txt, flags=re.DOTALL)
+        cleaned = re.sub(r"--[^\n]*", "", cleaned)
+        cleaned = re.sub(r'"(?:\\.|[^"\\])*"', '""', cleaned)
+        assert not re.search(r"\bsorry\b", cleaned), f"Found sorry in code of {lf}"
+    print("[PASS] Zero sorrys across all Lean 4 source files")
+
+
+def test_http_e2e():
+    port = _free_port()
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), WonderHandler)
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{port}"
+    time.sleep(0.15)
+
+    try:
+        # 1. Static files
+        for p in ("/", "/styles.css", "/app.js"):
+            with _opener().open(f"{base}{p}", timeout=5) as r:
+                assert r.status == 200
+                body = r.read().decode("utf-8")
+                assert len(body) > 200
+        print("[PASS] Static Web Lab assets served cleanly")
+
+        # 2. Health, worlds, theorems
+        health = _get_json(base, "/api/health")
+        assert health["ok"] is True
+
+        worlds_res = _get_json(base, "/api/worlds")
+        assert worlds_res["ok"] is True
+        world_ids = [w["id"] for w in worlds_res["worlds"]]
+        builtin_ids = ["purloined-letter", "antigone", "glass-alibi"]
+        for bid in builtin_ids:
+            assert bid in world_ids
+
+        th_res = _get_json(base, "/api/theorems")
+        assert th_res["sorryCount"] == 0
+        assert len(th_res["theorems"]) == 9
+        print("[PASS] /api/worlds and /api/theorems verified (3 built-in worlds + custom worlds, 9 proved theorems)")
+
+        # 3. Solve all 3 built-in worlds + verify every returned plot is Lean-verified
+        for wid in builtin_ids:
+            status, solved = _post_json(
+                base,
+                "/api/solve",
+                {"worldId": wid, "depth": 5, "beam": 18, "topK": 4, "allowSupplements": True},
+            )
+            assert status == 200 and solved["ok"] is True
+            assert solved["canonicalStillLegal"] is True
+            assert len(solved["plots"]) >= 3
+            for p in solved["plots"]:
+                assert p["verified"] is True, f"Unverified plot in {wid}: {p['id']}"
+                assert len(p["beats"]) >= 1
+        print("[PASS] /api/solve verified across all 3 worlds (all traces Lean-checked)")
+
+        # 4. Strict Levi-Strauss mode (no supplements)
+        _, strict = _post_json(
+            base,
+            "/api/solve",
+            {"worldId": "antigone", "depth": 5, "topK": 4, "allowSupplements": False},
+        )
+        for p in strict["plots"]:
+            assert not p["finalState"]["extra"]["supplements"], "Supplement leaked in Strict Levi-Strauss Mode!"
+        print("[PASS] Strict Levi-Strauss Mode blocks all Derridean Supplements")
+
+        # 5. Counterfactual mutation: Disable Ismene's vow -> Ismene can now defy State Edict!
+        # First verify Ismene is blocked by default
+        try:
+            _post_json(
+                base,
+                "/api/step",
+                {"worldId": "antigone", "actions": ["defyLaw|ismene|state_edict"]},
+            )
+            raise AssertionError("Ismene should be blocked by her inviolable vow by default!")
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+
+        # Now toggle v_ismene_state=false and verify Lean accepts Ismene defying the edict!
+        status, mutated_step = _post_json(
+            base,
+            "/api/step",
+            {
+                "worldId": "antigone",
+                "actions": ["defyLaw|ismene|state_edict"],
+                "mutations": ["vow|v_ismene_state|false"],
+            },
+        )
+        assert status == 200 and mutated_step["ok"] is True
+        assert mutated_step["trace"]["verified"] is True
+        assert mutated_step["currentState"]["extra"]["laws"][0]["defied"] is True
+        print("[PASS] Counterfactual vow mutation & Lean plot-hole rejection verified")
+
+        # 6. Grounded Literary Narrator + Story Studio Blueprint / Showcase / Export
+        _, solved_pl = _post_json(base, "/api/solve", {"worldId": "purloined-letter", "depth": 5, "topK": 2})
+        canonical_plot = solved_pl["plots"][0]
+        status, nar = _post_json(
+            base,
+            "/api/narrate",
+            {"worldName": "The Purloined Letter", "plot": canonical_plot, "useOllama": False},
+        )
+        assert status == 200 and nar["ok"] is True
+        assert len(nar["narration"]["paragraphs"]) == len(canonical_plot["beats"])
+
+        prov = _get_json(base, "/api/story/providers")
+        assert prov["ok"] is True and len(prov["showcaseStories"]) >= 2
+
+        world_meta = worlds_res["worlds"][0]
+        status, bp_res = _post_json(
+            base,
+            "/api/story/blueprint",
+            {
+                "worldMeta": world_meta,
+                "initialState": solved_pl["initialState"],
+                "plot": canonical_plot,
+                "targetPages": 10,
+                "styleId": "gothic_analytical",
+                "medium": "short_story",
+            },
+        )
+        assert status == 200 and bp_res["ok"] is True
+        assert len(bp_res["blueprint"]["scenes"]) == len(canonical_plot["beats"]) + 2
+        assert "Wonder Engine Literary Prompt Pack" in bp_res["promptPackMarkdown"]
+
+        status, weave_res = _post_json(
+            base,
+            "/api/story/weave",
+            {
+                "worldMeta": world_meta,
+                "initialState": solved_pl["initialState"],
+                "plot": canonical_plot,
+                "provider": "showcase",
+            },
+        )
+        assert status == 200 and weave_res["ok"] is True
+        assert weave_res["story"]["wordCount"] >= 1500
+        assert len(weave_res["story"]["chapters"]) == 7
+
+        status, exp_res = _post_json(
+            base,
+            "/api/story/export",
+            {"story": weave_res["story"], "sectionMode": "continuous"},
+        )
+        assert status == 200 and exp_res["ok"] is True
+        assert "The Inverted Gaze" in exp_res["markdown"]
+        assert "## Chapter" not in exp_res["markdown"], "Continuous short story should have zero Chapter headers!"
+
+        # Verify AI-placed breaks respect maxSections cap & manual breaks place exact breaks
+        status, bp_auto = _post_json(
+            base,
+            "/api/story/blueprint",
+            {
+                "worldMeta": world_meta,
+                "initialState": solved_pl["initialState"],
+                "plot": canonical_plot,
+                "sectionMode": "auto",
+                "maxSections": 3,
+                "breakStyle": "ornament",
+            },
+        )
+        assert status == 200 and bp_auto["blueprint"]["sectionCount"] <= 3
+        assert len(bp_auto["blueprint"]["sectionBreaks"]) == 2
+
+        status, bp_manual = _post_json(
+            base,
+            "/api/story/blueprint",
+            {
+                "worldMeta": world_meta,
+                "initialState": solved_pl["initialState"],
+                "plot": canonical_plot,
+                "sectionMode": "manual",
+                "manualBreaks": [3],
+                "breakStyle": "roman",
+            },
+        )
+        assert status == 200 and bp_manual["blueprint"]["sectionBreaks"] == [3]
+        assert bp_manual["blueprint"]["sectionCount"] == 2
+        print("[PASS] Story Studio (continuous mode, AI-capped breaks, manual breaks, book export) verified")
+
+        # 7. World Architect: Prompt ("wild sci-fi short story about lizards with a crazy twist") -> Lean 4 World + Kernel Theorem Proof!
+        status, conj = _post_json(
+            base,
+            "/api/world/conjure",
+            {
+                "prompt": "A wild sci-fi short story about telepathic orbital lizards with a crazy twist at the end",
+                "twistMode": "inversion",
+                "provider": "instant",
+                "depth": 5,
+            },
+        )
+        assert status == 200 and conj["ok"] is True
+        cworld = conj["world"]
+        assert cworld["custom"] is True
+        assert len(cworld["suggestedPropositions"]) >= 3
+        cplots = conj["solved"]["plots"]
+        assert len(cplots) >= 3
+        top_plot = cplots[0]
+        assert top_plot["verified"] is True
+
+        # Now emit & actually machine-check the generated .lean theorem file via `lake env lean`!
+        wires = [b["action"]["wire"] for b in top_plot["beats"]]
+        status, vres = _post_json(
+            base,
+            "/api/world/verify-lean",
+            {"worldId": cworld["id"], "actionWires": wires, "plotTitle": top_plot["title"]},
+        )
+        assert status == 200 and vres["ok"] is True
+        assert vres["proved"] is True, f"Lean kernel failed: {vres.get('compilerOutput')}"
+        print(f"[PASS] World Architect + Live Lean 4 Kernel Proof verified ({vres['theoremName']} in {vres['elapsedMs']} ms)")
+
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    test_zero_sorrys()
+    test_http_e2e()
+    print("\nALL WONDER ENGINE E2E TESTS PASSED!")

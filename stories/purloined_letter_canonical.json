@@ -1,0 +1,183 @@
+{
+  "id": "purloined_letter_canonical_showcase",
+  "worldId": "purloined-letter",
+  "plotId": "canonical",
+  "title": "The Inverted Gaze",
+  "subtitle": "A Short Story Tethered to the Lean 4 Proof of The Purloined Letter · Poe / Borges Analytical",
+  "archetype": "Structuralist Caper & Lévi-Strauss Inversion",
+  "style": "Poe / Borges — Gothic Analytical",
+  "provider": "showcase",
+  "model": "wonder-anthology-v1",
+  "badges": [
+    "LEAN VERIFIED",
+    "LÉVI-STRAUSS INVERSION",
+    "TRAGIC APORIA",
+    "FLOATING SIGNIFIER"
+  ],
+  "verified": true,
+  "wordCount": 2038,
+  "bookPages": 7.4,
+  "chapters": [
+    {
+      "index": 0,
+      "beatStep": 0,
+      "chapterLabel": "Prologue",
+      "title": "Three Pairs of Eyes in the Boudoir",
+      "plane": "premise",
+      "leanRule": "Γ₀ (Initial Axiomatic Matrix)",
+      "dramaticTags": [
+        "PREMISE Γ₀"
+      ],
+      "paragraphs": [
+        "In Paris, where every salon is an instrument for measuring vanity, the most dangerous rooms are never the locked ones. They are the rooms flooded with afternoon light, arranged with gilded chairs and tall mirrors, where three people sit close enough to hear the silk of a sleeve brush a mahogany tabletop—and yet inhabit three entirely different worlds.",
+        "That Tuesday in October, the royal boudoir smelled of orange-flower water and sealing wax. On the small escritoire beside the tall casement lay a single folded sheet of heavy rag paper, addressed in a bold, unmistakable hand and stamped with a crimson ducal seal. To the eye of the King, who stood near the fireplace warming the backs of his knuckles and speaking idly of ministerial budgets, the paper was nothing at all—mere household correspondence, as invisible as dust motes drifting across the carpet. He trusted his Queen with the unhurried serenity of a man who believes the world terminates at the edge of his own sightline.",
+        "The Queen knew better. Her fingers rested lightly on the edge of the desk, just inches from the folded sheet, as if warmth from the wax might burn her palm if she drew it away too quickly. She had opened the letter only minutes before the King's footsteps sounded in the antechamber; there had been no time to lock it into the drawer, and to thrust it inside her bodice now would draw the one glance she was sworn never to provoke. The law of the court was an invisible glass wall around her throat: before the King, no scandal could be named, no secret confessed, and above all, the letter could never be surrendered. To reach for it with haste was to confess it; to leave it exposed was to pray that ordinary light might serve as a veil.",
+        "Then the double doors parted, and Minister D— stepped across the threshold.",
+        "He entered with the soft, unhurried grace of a man who had spent twenty years studying the geometry of other people's hesitations. His coat was dark broadcloth; tucked inside his breast pocket, resting quietly against his ribs like a second heartbeat, lay a personal memorandum folded to almost the exact dimensions of a ducal missive. Across the Seine, in a dim third-floor salon shuttered against the glare of the Faubourg Saint-Germain, C. Auguste Dupin sat behind two curls of meerschaum smoke with a blank sheet of vellum and a brass seal beside his elbow—already faintly aware that a rumor of courtly distress was trembling through Paris, though he had no notion yet where the storm would lodge. In the boudoir, however, only three gazes existed: the King who saw nothing, the Queen who saw that the King saw nothing, and the Minister, whose lynx eyes passed from the trembling stillness of the Queen's wrist to the crimson seal resting face-up on the table, and understood everything in a single intake of breath."
+      ],
+      "audit": {
+        "wordCount": 489,
+        "targetWords": 450,
+        "estimatedPages": 1.78,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 1,
+      "beatStep": 1,
+      "chapterLabel": "Chapter I",
+      "title": "The Theft Performed in Broad Daylight",
+      "plane": "env",
+      "leanRule": "swap|minister|queen|royal_letter|minister_decoy",
+      "dramaticTags": [
+        "SIGNIFIER SWAP"
+      ],
+      "paragraphs": [
+        "Minister D— bowed with the easy negligence of an intimate counselor and launched immediately into a dry recitation of provincial tax arrears. His voice was velvet stretched over wire. The King nodded at intervals, gazing into the hearth, pleased to find statecraft so soothingly conducted in his wife's apartments. Neither the King's posture nor the pitch of his replies altered by a semitone.",
+        "Meanwhile, the Minister drifted toward the escritoire. He drew his own decoy paper from his breast pocket, glanced at its creases as though verifying a column of figures, and set it down upon the mahogany—not across the room, not behind a vase, but directly beside the Queen's letter, so near that their edges almost kissed. For ten seconds the two sheets lay side by side like twin mirrors, one carrying ruin and the other carrying nothing more than an empty ledger note.",
+        "The Queen did not breathe. Her eyes met the Minister's across the polished wood, and in that silent, electric corridor between them, the entire architecture of her paralysis lay exposed. She saw him see her. She knew that if she uttered a single syllable—if her hand twitched three inches to the left—the King would turn from the grate, ask what paper caused such alarm, and the unspoken law of royal decorum would shatter over her head. She could not speak. She could not break the silence. Her own vow was the lock on the Minister's side of the door.",
+        "With a murmuring remark about the autumn grain harvest, D— gathered his papers from the desk. His long white fingers bypassed his own memorandum and closed cleanly around the Queen's letter. He slipped the real sheet into his breast pocket, leaving his decoy behind on the mahogany in the exact square of sunlight where the true seal had rested a moment before. Then he bowed low, murmured a compliment to the Queen's composure, and stepped backward toward the door. The King thanked him warmly for his diligence and returned to his contemplation of the fire, entirely certain that nothing had entered or left the room."
+      ],
+      "audit": {
+        "wordCount": 349,
+        "targetWords": 350,
+        "estimatedPages": 1.27,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 2,
+      "beatStep": 2,
+      "chapterLabel": "Chapter II",
+      "title": "The Architecture of Plain Sight",
+      "plane": "env",
+      "leanRule": "move|minister|study",
+      "dramaticTags": [],
+      "paragraphs": [
+        "By nightfall the Minister was back inside the hushed sanctuary of his own study—a long, high-ceilinged room lined with folios of calculus and lyric verse, smelling faintly of leather glue and cold tobacco ash. A single shaded lamp burned on the mantelpiece. Outside, carriages rattled over wet cobblestones, carrying the Prefect's agents on their doomed, methodical circuits through the city.",
+        "D— knew the Prefect's mind the way a watchmaker knows a cheap escapement. Within forty-eight hours, men in plain coats would bribe his servants, measure the thickness of his chair legs with steel calipers, probe his sofa cushions with long needles, and peer beneath every lifted square of parquet flooring with magnifying lenses. They would search every secret cavity capable of concealing a folded sheet—because their imagination could conceive of secrecy only as depth, darkness, and subtraction.",
+        "Smiling faintly, the Minister took the Queen's letter from his coat. He did not lock it in a safe. He did not slide it behind a loose brick. Instead, he folded the paper inside out along fresh creases, smudged its edges lightly with soot from the grate, tore the center margin halfway as if in bored impatience, and scribbled a diminutive feminine address across the newly exposed back in thin black ink. Then he reached up and dropped the soiled, crumpled missive into a cheap trumpery card-rack of pasteboard that dangled from a tarnished brass knob directly beneath the center of the mantelpiece.",
+        "He stepped back three paces and studied his handiwork. There it hung, swaying infinitesimally in the draft from the hearth, naked to every lamp and every visitor. It was no longer a hidden treasure; it was an insult to anyone foolish enough to search under the floorboards. And as he poured himself a glass of claret, D— felt the intoxicating certainty that only a brilliant thief knows: he believed the Queen was helpless, the police were blind, and even that peculiar bookish recluse across the river—Auguste Dupin—could never guess that the prize was hanging in the open air like a visiting card."
+      ],
+      "audit": {
+        "wordCount": 342,
+        "targetWords": 350,
+        "estimatedPages": 1.24,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 3,
+      "beatStep": 3,
+      "chapterLabel": "Chapter III",
+      "title": "Green Spectacles on the Threshold",
+      "plane": "env",
+      "leanRule": "move|dupin|study",
+      "dramaticTags": [],
+      "paragraphs": [
+        "When the Queen's desperate, oblique commission reached Dupin's shuttered salon, he accepted it with quiet gravity and an unbroken pledge: he would recover the letter without exposing her name, and he would never turn the instrument against the hand that hired him. Unlike the Prefect, Dupin spent no evenings tapping tabletops. He sat motionless in his armchair until midnight, thinking not about furniture, but about the shape of a mind that is both poet and mathematician.",
+        "The next morning, wearing a pair of dark green spectacles to disguise the direction of his pupils, Dupin crossed the bridge and presented himself at the Minister's study. Inside his own coat pocket lay a carefully aged facsimile—creased, soiled, and sealed with a clever counterfeit of the Minister's cipher, bearing inside its folds a single mocking couplet from Crébillon's Atrée, waiting like a loaded spring.",
+        "Minister D— received him with languid, theatrical warmth, lounging half-reclined upon a chaise longue as though overcome by Parisian ennui. They spoke of weak eyesight, of modern verse, of the tedium of politics. Between them hung an unspoken chess clock. D— watched Dupin with polite amusement, confident that his guest's eyes were still wandering somewhere in the dark abstractions of theory; Dupin, behind the cool emerald glass of his lenses, appeared entirely absorbed in the cadence of his host's epigrams while his gaze swept the room in quiet, deliberate arcs."
+      ],
+      "audit": {
+        "wordCount": 231,
+        "targetWords": 250,
+        "estimatedPages": 0.84,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 4,
+      "beatStep": 4,
+      "chapterLabel": "Chapter IV",
+      "title": "The Obvious Thing Beneath the Lamp",
+      "plane": "inner",
+      "leanRule": "observe|dupin|letter_in_plain_sight",
+      "dramaticTags": [],
+      "paragraphs": [
+        "Dupin let his eyes travel over the writing table, the heaps of diplomatic pamphlets, the untouched bookshelves—and then, without turning his head by a fraction of an inch, he raised his gaze to the tarnished brass knob at the center of the mantelpiece.",
+        "There hung the pasteboard card-rack, holding five or six calling cards and one solitary letter. At first glance it looked pitiful: chafed at the folds, dirtied along its spine, torn nearly in two across the middle as though someone had begun to discard it and lost interest halfway through the gesture. Its black seal and tiny feminine script were the exact opposite of the bold crimson ducal stamp described by the Prefect.",
+        "And that, Dupin realized in a flash of cold, luminous clarity, was the proof itself. The excess of neglect was too symmetrical to be accidental. The Minister—a man of fastidious vanity who kept his pens aligned like surgical instruments—would never leave genuine rubbish dangling in the exact focal center of his hearth unless the filth were a costume. The creases along the margin had the unmistakable memory of a stiff rag sheet folded backward against its own grain. In that silent instant behind the green glass, Dupin's uncertainty dissolved completely. The letter was not buried in any vault. It was breathing in plain sight, two yards from his hand."
+      ],
+      "audit": {
+        "wordCount": 224,
+        "targetWords": 250,
+        "estimatedPages": 0.81,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 5,
+      "beatStep": 5,
+      "chapterLabel": "Chapter V",
+      "title": "The Chiasmus at the Window",
+      "plane": "env",
+      "leanRule": "swap|dupin|minister|royal_letter|dupin_facsimile",
+      "dramaticTags": [
+        "SIGNIFIER SWAP"
+      ],
+      "paragraphs": [
+        "Having left his tortoiseshell snuffbox on the table as an excuse to return the following morning, Dupin came back to the study when the Rue Morgue light lay thin and silver across the carpet. Once more D— reclined in witty indolence, convinced he held the sole lever over the throne; once more the card-rack swayed gently over the cold grate.",
+        "Then, just as they reached the pleasantries of their second cup of coffee, a sharp musket report cracked through the street below, followed by the shouting of a panicked crowd. The Minister started from his sofa and hurried to the tall casement window, throwing the sash open to peer down at a lunatic waving an unloaded gun among the carriages—an interruption Dupin had quietly purchased for ten francs an hour earlier.",
+        "The Minister's back was turned for six seconds. Six seconds were an eternity.",
+        "Dupin crossed the rug without a sound, lifted the soiled, reversed letter cleanly from the pasteboard rack, and slid his prepared facsimile into the exact slot it had vacated. The exchange was mathematically airtight: no second letter had been conjured into existence, and no gap remained on the brass knob to alarm the eye. When D— closed the casement and turned back into the room, shaking his head at the vulgarity of the Parisian street, the soiled sheet still dangled beneath the mantelpiece exactly as before—except that the power inside it had migrated into Dupin's coat pocket, and the Minister had quietly stepped into the blind posture once occupied by the King."
+      ],
+      "audit": {
+        "wordCount": 256,
+        "targetWords": 280,
+        "estimatedPages": 0.93,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 6,
+      "beatStep": 5,
+      "chapterLabel": "Coda",
+      "title": "Whoever Holds the Letter Is Held by It",
+      "plane": "coda",
+      "leanRule": "PlotProof Γ₀ ⊢ Γ₅ (Lévi-Strauss Inversion Verified)",
+      "dramaticTags": [
+        "LEAN VERIFIED",
+        "LÉVI-STRAUSS INVERSION",
+        "FLOATING SIGNIFIER"
+      ],
+      "paragraphs": [
+        "Dupin took his leave with a courteous bow, carrying the true letter down the wide stone staircase into the crisp October air. Behind him, in the quiet splendor of the study, Minister D— poured another glass of claret and glanced fondly toward the mantelpiece. He did not know that his sovereignty had already inverted into farce—that the next time he risked his political life on the threat of that folded sheet, he would break the wax only to read a classic couplet of vengeance staring back at him in Dupin's own unmistakable hand.",
+        "Across the river, the Queen would receive her silence intact, the King would remain serenely blind beside his hearth, and the single conserved sheet of rag paper would come to rest at the end of its circuit—having moved no stone, spilled no blood, and yet turned every character in the room completely inside out."
+      ],
+      "audit": {
+        "wordCount": 147,
+        "targetWords": 180,
+        "estimatedPages": 0.53,
+        "jargonFree": true,
+        "leaks": []
+      }
+    }
+  ]
+}

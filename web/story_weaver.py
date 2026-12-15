@@ -1,0 +1,857 @@
+"""Wonder Engine StoryWeaver — Medium-Agnostic Blueprint Compiler & Multi-Scene Literary Weaver.
+
+Architecture:
+  Lean 4 Verified PlotCandidate (Env × Inner × Extra)
+        │
+        ▼
+  Stage 1: StoryBlueprint (medium-agnostic SceneContract IR: short_story | screenplay | visual_short | game_script)
+        │
+        ▼
+  Stage 2: Multi-Scene Weaver (Prologue + Scene 1..N + Coda) with Continuity Ledger & Constraint Auditor
+        │
+        ▼
+  Stage 3: Typeset Book Reader / Markdown / Printable HTML / Prompt Pack Export
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+STORIES_DIR = ROOT_DIR / "stories"
+OLLAMA_URL = "http://127.0.0.1:11434"
+WORDS_PER_BOOK_PAGE = 275
+
+STYLE_PRESETS: Dict[str, Dict[str, str]] = {
+    "gothic_analytical": {
+        "id": "gothic_analytical",
+        "name": "Poe / Borges — Gothic Analytical",
+        "description": "Candlelit geometry, mirrors, razor-sharp interior deduction, and uncanny precision.",
+        "voice_guidance": (
+            "Write in luminous, tactile literary prose reminiscent of Edgar Allan Poe crossed with Jorge Luis Borges. "
+            "Balance concrete physical details (wax seals, dust motes, velvet, ink, floorboards) with austere psychological "
+            "precision. Let dramatic irony hum underneath polite dialogue. Never mention 'Lean', 'beats', 'matrices', or game terms."
+        ),
+    },
+    "lyrical_tragedy": {
+        "id": "lyrical_tragedy",
+        "name": "Sophocles / Anne Carson — Lyrical Tragedy",
+        "description": "Spare stone, salt wind, taut stichomythia dialogue, and unavoidable mythic dread.",
+        "voice_guidance": (
+            "Write in stark, crystalline, poetically charged literary prose echoing Anne Carson's translations of Sophocles. "
+            "Use limestone, dust, brass, silence, and breath as physical anchors. Dialogue should cut like flint; "
+            "inner thought should feel ancient and inescapable. Never break the fourth wall or mention formal logic."
+        ),
+    },
+    "rain_noir": {
+        "id": "rain_noir",
+        "name": "Chandler / Ballard — Glass & Rain Neo-Noir",
+        "description": "Rain on glass roofs, cold corridors, clipped dialogue, and haunted epistemic paranoia.",
+        "voice_guidance": (
+            "Write in atmospheric neo-noir literary prose blending Raymond Chandler's sharp dialogue with J.G. Ballard's "
+            "architectural chill. Render wet glass, archival paper, muted reflections, and unspoken debt with precision. "
+            "Every glance carries second-order suspicion. Never mention rules, scores, or formal systems."
+        ),
+    },
+    "calvino_modernist": {
+        "id": "calvino_modernist",
+        "name": "Calvino / Literary Modernist",
+        "description": "Crystalline clarity, philosophical wit, subtle irony, and graceful structural symmetry.",
+        "voice_guidance": (
+            "Write in lucid, graceful modernist literary prose in the spirit of Italo Calvino and Stefan Zweig. "
+            "Make physical objects gleam with symbolic charge; render the characters' illusions with compassion and sharp irony. "
+            "Never mention algorithms, matrices, or formal proofs."
+        ),
+    },
+}
+
+DEFAULT_STYLE_BY_WORLD = {
+    "purloined-letter": "gothic_analytical",
+    "antigone": "lyrical_tragedy",
+    "glass-alibi": "rain_noir",
+}
+
+
+def _local_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def detect_ollama_models() -> List[str]:
+    try:
+        req = urllib.request.Request(f"{OLLAMA_URL}/api/tags", method="GET")
+        with _local_opener().open(req, timeout=2.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return [m.get("name", "") for m in data.get("models", []) if m.get("name")]
+    except Exception:
+        return []
+
+
+def list_providers() -> Dict[str, Any]:
+    ollama_models = detect_ollama_models()
+    return {
+        "ollamaAvailable": len(ollama_models) > 0,
+        "ollamaModels": ollama_models,
+        "envKeys": {
+            "gemini": bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")),
+            "openai": bool(os.environ.get("OPENAI_API_KEY")),
+            "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        },
+        "styles": list(STYLE_PRESETS.values()),
+        "wordsPerBookPage": WORDS_PER_BOOK_PAGE,
+    }
+
+
+def _agent_map(state: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    return {a["id"]: a for a in state.get("agents", [])}
+
+
+def _loc_map(state: Dict[str, Any]) -> Dict[str, str]:
+    return {l["id"]: l["name"] for l in state.get("env", {}).get("locations", [])}
+
+
+def _fact_map(state: Dict[str, Any]) -> Dict[str, str]:
+    return {f["id"]: f["label"] for f in state.get("factDefs", [])}
+
+
+def _describe_state_snapshot(state: Dict[str, Any]) -> Dict[str, Any]:
+    agents = _agent_map(state)
+    locs = _loc_map(state)
+    facts = _fact_map(state)
+
+    staging = []
+    for p in state.get("env", {}).get("agentLocs", []):
+        ag = agents.get(p["agent"], {"name": p["agent"], "archetype": ""})
+        staging.append(f"{ag['name']} is in {locs.get(p['loc'], p['loc'])}")
+
+    items = []
+    for it in state.get("env", {}).get("items", []):
+        h = it["holder"]
+        if h["kind"] == "heldBy":
+            who = agents.get(h["id"], {"name": h["id"]})["name"]
+            items.append(f"{it['name']} is held by {who}")
+        elif h["kind"] == "atLoc":
+            where = locs.get(h["id"], h["id"])
+            items.append(f"{it['name']} rests unclaimed in {where}")
+        else:
+            who = agents.get(h["id"], {"name": h["id"]})["name"]
+            items.append(f"{it['name']} has been spent/consumed by {who}")
+
+    ironic_beliefs = []
+    for b in state.get("inner", {}).get("beliefs", []):
+        if b.get("ironic"):
+            ag = agents.get(b["agent"], {"name": b["agent"]})["name"]
+            fl = facts.get(b["factId"], b["factId"])
+            val_txt = "believes TRUE" if b["value"] else "remains blind to"
+            ironic_beliefs.append(f"{ag} {val_txt}: «{fl}»")
+
+    meta_blindspots = []
+    for m in state.get("inner", {}).get("metaBeliefs", []):
+        if m.get("ironic"):
+            h = agents.get(m["holder"], {"name": m["holder"]})["name"]
+            subj = agents.get(m["subject"], {"name": m["subject"]})["name"]
+            fl = facts.get(m["factId"], m["factId"])
+            meta_blindspots.append(
+                f"{h} falsely assumes {subj} thinks «{fl}» is {'true' if m['value'] else 'false'}"
+            )
+
+    active_vows = [
+        f"{agents.get(v['agent'], {'name': v['agent']})['name']}: {v['label']}"
+        for v in state.get("inner", {}).get("vows", [])
+        if v.get("active")
+    ]
+
+    active_laws = [
+        f"{l['name']} (active={l['active']}, defied={l['defied']}, enforced={l['enforced']})"
+        for l in state.get("extra", {}).get("laws", [])
+    ]
+
+    oppositions = [
+        f"{o['poleA']} vs. {o['poleB']} (tension={o['tension']}, inverted={o['inverted']})"
+        for o in state.get("extra", {}).get("oppositions", [])
+    ]
+
+    return {
+        "staging": staging,
+        "items": items,
+        "ironicBeliefs": ironic_beliefs,
+        "metaBlindspots": meta_blindspots,
+        "activeVows": active_vows,
+        "activeLaws": active_laws,
+        "oppositions": oppositions,
+        "metrics": state.get("metrics", {}),
+    }
+
+
+def _compute_delta(prev_state: Dict[str, Any], next_state: Dict[str, Any]) -> List[str]:
+    deltas: List[str] = []
+    agents = _agent_map(next_state)
+    locs = _loc_map(next_state)
+    facts = _fact_map(next_state)
+
+    prev_locs = {p["agent"]: p["loc"] for p in prev_state.get("env", {}).get("agentLocs", [])}
+    for p in next_state.get("env", {}).get("agentLocs", []):
+        if prev_locs.get(p["agent"]) != p["loc"]:
+            ag = agents.get(p["agent"], {"name": p["agent"]})["name"]
+            deltas.append(
+                f"Movement: {ag} travels from {locs.get(prev_locs.get(p['agent'], ''), '?')} to {locs.get(p['loc'], p['loc'])}."
+            )
+
+    prev_items = {it["id"]: it["holder"] for it in prev_state.get("env", {}).get("items", [])}
+    for it in next_state.get("env", {}).get("items", []):
+        if prev_items.get(it["id"]) != it["holder"]:
+            h = it["holder"]
+            if h["kind"] == "heldBy":
+                who = agents.get(h["id"], {"name": h["id"]})["name"]
+                deltas.append(f"Linear Object Transfer: {it['name']} is now held exclusively by {who}.")
+            elif h["kind"] == "consumed":
+                who = agents.get(h["id"], {"name": h["id"]})["name"]
+                deltas.append(f"Chekhov Discharge: {it['name']} is permanently spent by {who}.")
+
+    prev_bels = {(b["agent"], b["factId"]): b["value"] for b in prev_state.get("inner", {}).get("beliefs", [])}
+    for b in next_state.get("inner", {}).get("beliefs", []):
+        key = (b["agent"], b["factId"])
+        if prev_bels.get(key) != b["value"]:
+            ag = agents.get(b["agent"], {"name": b["agent"]})["name"]
+            fl = facts.get(b["factId"], b["factId"])
+            irony_note = " (FALSE BELIEF — dramatic irony!)" if b.get("ironic") else " (aligned with reality)"
+            deltas.append(f"Epistemic Shift: {ag} now believes «{fl}» is {b['value']}{irony_note}.")
+
+    prev_laws = {l["id"]: (l["active"], l["defied"], l["enforced"]) for l in prev_state.get("extra", {}).get("laws", [])}
+    for l in next_state.get("extra", {}).get("laws", []):
+        cur = (l["active"], l["defied"], l["enforced"])
+        if prev_laws.get(l["id"]) != cur:
+            deltas.append(
+                f"Symbolic Order Shift: [{l['name']}] -> active={l['active']}, defied={l['defied']}, enforced={l['enforced']}."
+            )
+
+    prev_rels = {(r["src"], r["dst"]): (r["trust"], r["suspicion"]) for r in prev_state.get("extra", {}).get("relations", [])}
+    for r in next_state.get("extra", {}).get("relations", []):
+        old = prev_rels.get((r["src"], r["dst"]))
+        cur = (r["trust"], r["suspicion"])
+        if old != cur:
+            s_name = agents.get(r["src"], {"name": r["src"]})["name"]
+            d_name = agents.get(r["dst"], {"name": r["dst"]})["name"]
+            deltas.append(
+                f"Relational Shift: {s_name} → {d_name} trust {old[0] if old else 0}→{r['trust']}, suspicion {old[1] if old else 0}→{r['suspicion']}."
+            )
+
+    if not prev_state.get("metrics", {}).get("inAporia") and next_state.get("metrics", {}).get("inAporia"):
+        deltas.append(
+            f"TRAGIC APORIA LOCKED IN for {', '.join(next_state['metrics'].get('aporiaAgents', []))}."
+        )
+
+    return deltas
+
+
+def compute_section_breaks(
+    scenes: List[Dict[str, Any]],
+    section_mode: str = "continuous",
+    max_sections: int = 3,
+    manual_breaks: Optional[List[int]] = None,
+) -> List[int]:
+    """Returns sorted 1-based scene indices where a new visible section/break begins.
+
+    - `continuous`: [] (one unbroken short story, zero chapter breaks!)
+    - `manual`: uses user-chosen indices (clamped to 1..len(scenes)-1)
+    - `auto`: AI/structural pacing picks up to `max_sections - 1` highest-impact pivot points
+      (Aporia, Peripeteia, Anagnorisis, Supplement, location shifts, or midpoint cadence).
+    """
+    n = len(scenes)
+    if n <= 1 or section_mode == "continuous":
+        return []
+    if section_mode == "manual":
+        valid = sorted({int(i) for i in (manual_breaks or []) if 1 <= int(i) < n})
+        return valid
+
+    # Smart structural break placement (`auto`), strictly capped at max_sections - 1 breaks
+    max_breaks = max(0, min(n - 1, int(max_sections) - 1))
+    if max_breaks == 0:
+        return []
+
+    scored: List[Tuple[float, int]] = []
+    for idx in range(1, n):
+        sc = scenes[idx]
+        tags = set(sc.get("dramaticTags", []))
+        plane = sc.get("plane", "")
+        score = 0.0
+        if "APORIA TRIGGERED" in tags or "DERRIDEAN SUPPLEMENT" in tags:
+            score += 9.0
+        if "PERIPETEIA" in tags or "ANAGNORISIS" in tags or "SIGNIFIER SWAP" in tags:
+            score += 6.0
+        if "SYMBOLIC RUPTURE" in tags or "CHEKHOV PAYOFF" in tags:
+            score += 4.5
+        if plane == "coda":
+            score += 5.0
+        elif idx == 1:
+            # Avoid putting a break right after a short prologue unless strongly warranted
+            score += 1.5
+        if any("Movement:" in d for d in sc.get("stateDeltas", [])):
+            score += 3.0
+        # Mild preference for balanced spacing across the story arc
+        frac = idx / n
+        if 0.28 <= frac <= 0.78:
+            score += 1.5
+        scored.append((score, idx))
+
+    # Pick top `max_breaks` while discouraging adjacent 1-beat micro-sections when alternatives exist
+    scored.sort(key=lambda pair: (-pair[0], pair[1]))
+    chosen: List[int] = []
+    for _, idx in scored:
+        if len(chosen) >= max_breaks:
+            break
+        if any(abs(idx - c) <= 1 for c in chosen) and len(scored) > max_breaks + 1:
+            continue
+        chosen.append(idx)
+    if len(chosen) < max_breaks:
+        for _, idx in scored:
+            if len(chosen) >= max_breaks:
+                break
+            if idx not in chosen:
+                chosen.append(idx)
+    return sorted(chosen)
+
+
+def _roman(num: int) -> str:
+    vals = [(10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+    out = []
+    n = max(1, num)
+    for v, sym in vals:
+        while n >= v:
+            out.append(sym)
+            n -= v
+    return "".join(out)
+
+
+def compile_story_blueprint(
+    world_meta: Dict[str, Any],
+    initial_state: Dict[str, Any],
+    plot: Dict[str, Any],
+    target_pages: int = 8,
+    style_id: Optional[str] = None,
+    medium: str = "short_story",
+    section_mode: str = "continuous",
+    max_sections: int = 3,
+    break_style: str = "ornament",
+    manual_breaks: Optional[List[int]] = None,
+) -> Dict[str, Any]:
+    """Compiles a Lean-verified PlotCandidate into a medium-agnostic StoryBlueprint (IR).
+
+    Works for `short_story` (v1: 5–20 book pages) with configurable section breaks
+    (`continuous` = 0 breaks, `auto` = AI-placed structural breaks capped by `max_sections`,
+    or `manual` = user-placed breaks), and preserves staging/subtext/motif slots for future
+    `screenplay`, `visual_short`, and `game_script` renderers.
+    """
+    target_pages = max(5, min(20, int(target_pages)))
+    total_words = target_pages * WORDS_PER_BOOK_PAGE
+    world_id = world_meta.get("id", "")
+    chosen_style_id = style_id or DEFAULT_STYLE_BY_WORLD.get(world_id, "gothic_analytical")
+    style = STYLE_PRESETS.get(chosen_style_id, STYLE_PRESETS["gothic_analytical"])
+
+    beats = plot.get("beats", [])
+    total_chapters = len(beats) + 2  # Prologue (t=0) + N beat scenes + Coda (t=N)
+    # Allocate ~15% Prologue, ~12% Coda, ~73% across core proof beats
+    prologue_words = max(220, int(total_words * 0.15))
+    coda_words = max(180, int(total_words * 0.12))
+    beat_words = max(250, int((total_words - prologue_words - coda_words) / max(1, len(beats))))
+
+    scenes: List[Dict[str, Any]] = []
+
+    # Scene 0: Prologue (Premise Γ₀)
+    snap0 = _describe_state_snapshot(initial_state)
+    scenes.append(
+        {
+            "index": 0,
+            "beatStep": 0,
+            "chapterLabel": "Prologue",
+            "title": "The Initial Architecture",
+            "plane": "premise",
+            "leanRule": "Γ₀ (Initial Axiomatic Matrix)",
+            "targetWords": prologue_words,
+            "mandatoryEvent": "Establish the rooms, the cast, the conserved objects, the unspoken Symbolic Law, and the initial blindness without resolving anything yet.",
+            "stateDeltas": [],
+            "snapshot": snap0,
+            "dramaticTags": ["PREMISE Γ₀"],
+            "hardConstraints": snap0["activeVows"],
+        }
+    )
+
+    prev = initial_state
+    for i, b in enumerate(beats, start=1):
+        after = b["stateAfter"]
+        snap = _describe_state_snapshot(after)
+        deltas = _compute_delta(prev, after)
+        scenes.append(
+            {
+                "index": i,
+                "beatStep": b["step"],
+                "chapterLabel": f"Chapter {i}",
+                "title": b["description"],
+                "plane": b["plane"],
+                "leanRule": b["action"]["wire"],
+                "targetWords": beat_words,
+                "mandatoryEvent": b["description"],
+                "stateDeltas": deltas,
+                "snapshot": snap,
+                "dramaticTags": b.get("tags", []),
+                "hardConstraints": snap["activeVows"],
+            }
+        )
+        prev = after
+
+    # Final Scene: Coda (Terminal State Γ_N)
+    final_state = plot.get("finalState", prev)
+    snapN = _describe_state_snapshot(final_state)
+    scenes.append(
+        {
+            "index": len(beats) + 1,
+            "beatStep": final_state.get("step", len(beats)),
+            "chapterLabel": "Coda",
+            "title": f"Q.E.D. — {plot.get('archetype', 'Resolution')}",
+            "plane": "coda",
+            "leanRule": f"PlotProof Γ₀ ⊢ Γ_{final_state.get('step', len(beats))}",
+            "targetWords": coda_words,
+            "mandatoryEvent": (
+                f"Crystallize the aftermath of {plot.get('title', 'the plot')} ({plot.get('archetype', '')}). "
+                f"Honor the final positions of all conserved objects, remaining blindspots, and whether Aporia or Inversion closed the frame."
+            ),
+            "stateDeltas": [],
+            "snapshot": snapN,
+            "dramaticTags": plot.get("badges", []),
+            "hardConstraints": snapN["activeVows"],
+        }
+    )
+
+    break_indices = compute_section_breaks(
+        scenes,
+        section_mode=section_mode,
+        max_sections=max_sections,
+        manual_breaks=manual_breaks,
+    )
+    sec_num = 1
+    for i, sc in enumerate(scenes):
+        is_break = i in break_indices
+        if is_break:
+            sec_num += 1
+        sc["sectionBreakBefore"] = is_break
+        sc["sectionIndex"] = sec_num
+        sc["sectionRoman"] = _roman(sec_num)
+
+    return {
+        "medium": medium,
+        "worldId": world_id,
+        "worldName": world_meta.get("name", world_id),
+        "plotId": plot.get("id", "plot"),
+        "plotTitle": plot.get("title", "Verified Proof Trace"),
+        "archetype": plot.get("archetype", "Formal Narrative"),
+        "badges": plot.get("badges", []),
+        "verified": bool(plot.get("verified", True)),
+        "style": style,
+        "targetPages": target_pages,
+        "targetWords": total_words,
+        "wordsPerPage": WORDS_PER_BOOK_PAGE,
+        "sectionMode": section_mode,
+        "maxSections": max(1, min(len(scenes), int(max_sections))),
+        "breakStyle": break_style,
+        "sectionBreaks": break_indices,
+        "sectionCount": len(break_indices) + 1,
+        "cast": initial_state.get("agents", []),
+        "scenes": scenes,
+    }
+
+
+def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_tail: str) -> str:
+    style = blueprint["style"]
+    snap = scene["snapshot"]
+    cast_lines = "\n".join(
+        f"- {a['name']} ({a['archetype']})" for a in blueprint.get("cast", [])
+    )
+    delta_lines = "\n".join(f"- {d}" for d in scene.get("stateDeltas", [])) or "- Establish the baseline world cleanly."
+    staging_lines = "\n".join(f"- {s}" for s in snap.get("staging", []))
+    item_lines = "\n".join(f"- {it}" for it in snap.get("items", []))
+    irony_lines = "\n".join(f"- {x}" for x in snap.get("ironicBeliefs", [])) or "- None"
+    meta_lines = "\n".join(f"- {x}" for x in snap.get("metaBlindspots", [])) or "- None"
+    vow_lines = "\n".join(f"- {v}" for v in snap.get("activeVows", [])) or "- None"
+    law_lines = "\n".join(f"- {l}" for l in snap.get("activeLaws", [])) or "- None"
+
+    is_new_section = scene["index"] == 0 or bool(scene.get("sectionBreakBefore"))
+    if blueprint.get("sectionMode") == "continuous" and scene["index"] > 0:
+        pacing_rule = (
+            "1. Continue the prose SEAMLESSLY from the previous paragraph as one unbroken short story — "
+            "do NOT output any chapter header, scene title, or abrupt time-jump marker; begin directly with narrative prose."
+        )
+    elif is_new_section and blueprint.get("breakStyle") == "titled":
+        pacing_rule = (
+            "1. This begins a new titled movement. Put a concise 2–5 word literary section heading on the very first line starting with '# ', "
+            "followed by the narrative prose."
+        )
+    else:
+        pacing_rule = (
+            "1. Write ONLY pure literary prose paragraphs (NO chapter headings, NO '# ' titles, NO bullet lists). "
+            + ("Open a fresh section cleanly after a subtle breath." if is_new_section else "Flow smoothly from the preceding paragraph without a section break.")
+        )
+
+    return f"""You are a literary short-story author writing a cohesive {blueprint['targetPages']}-page short story grounded STRICTLY in a machine-checked Lean 4 narrative proof.
+
+STORY WORLD: {blueprint['worldName']}
+STORY TITLE: {blueprint['plotTitle']} ({blueprint['archetype']})
+LITERARY VOICE: {style['name']}
+VOICE GUIDANCE: {style['voice_guidance']}
+STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s))
+
+CAST:
+{cast_lines}
+
+CURRENT PASSAGE: Beat t={scene['beatStep']} ({scene['chapterLabel']} — {scene['title']})
+TARGET LENGTH: ~{scene['targetWords']} words (rich sensory prose, vivid interiority, realistic dialogue — NO summary bullets!)
+
+MANDATORY EVENT TO DRAMATIZE (Lean Rule: {scene['leanRule']}):
+{scene['mandatoryEvent']}
+
+EXACT STATE CHANGES THAT MUST HAPPEN IN THIS PASSAGE:
+{delta_lines}
+
+EXACT WORLD STATE AT END OF THIS PASSAGE (DO NOT CONTRADICT):
+Locations:
+{staging_lines}
+Conserved Physical Objects (never duplicate or invent missing copies):
+{item_lines}
+Dramatic Irony (characters' active blindspots):
+{irony_lines}
+2nd-Order Theory of Mind (what A falsely assumes B thinks):
+{meta_lines}
+Inviolable Character Vows (NEVER break these):
+{vow_lines}
+Symbolic Order / Laws:
+{law_lines}
+
+CONTINUITY FROM PREVIOUS PASSAGE (match prose rhythm, sensory motifs, and emotional residue):
+{continuity_tail or "(Opening of the story — draw the reader in immediately.)"}
+
+OUTPUT RULES:
+{pacing_rule}
+2. Do NOT mention Lean, logic, proof steps, matrices, scores, or structuralist jargon in the prose.
+3. Honor every physical location, conserved item, belief blindspot, and inviolable vow with 100% fidelity.
+"""
+
+
+def build_prompt_pack_markdown(blueprint: Dict[str, Any]) -> str:
+    """Exports a complete, copy-pasteable Literary Prompt Pack for any frontier model or human co-author."""
+    lines = [
+        f"# Wonder Engine Literary Prompt Pack — {blueprint['plotTitle']}",
+        "",
+        f"- **World:** {blueprint['worldName']}",
+        f"- **Archetype:** {blueprint['archetype']}",
+        f"- **Style:** {blueprint['style']['name']}",
+        f"- **Target Length:** {blueprint['targetPages']} book pages (~{blueprint['targetWords']} words)",
+        f"- **Verification:** Lean 4 Kernel Verified (`{', '.join(blueprint['badges'])}`)",
+        "",
+        "---",
+        "",
+    ]
+    for sc in blueprint["scenes"]:
+        lines.append(f"## {sc['chapterLabel']} (Beat t={sc['beatStep']} · `{sc['leanRule']}`)")
+        lines.append("")
+        lines.append("```text")
+        lines.append(_scene_prompt(blueprint, sc, "(Paste final 2 paragraphs from previous chapter here.)"))
+        lines.append("```")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _call_ollama(prompt: str, model: str, max_tokens: int = 1200) -> str:
+    payload = json.dumps(
+        {
+            "model": model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"temperature": 0.78, "top_p": 0.92, "num_predict": max_tokens},
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"{OLLAMA_URL}/api/generate",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with _local_opener().open(req, timeout=180) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data.get("response", "").strip()
+
+
+def _call_openai_compat(prompt: str, api_key: str, model: str, base_url: str = "https://api.openai.com/v1") -> str:
+    payload = json.dumps(
+        {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "You are an acclaimed literary fiction author."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.8,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/chat/completions",
+        data=payload,
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["choices"][0]["message"]["content"].strip()
+
+
+def _call_gemini(prompt: str, api_key: str, model: str = "gemini-2.5-flash") -> str:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = json.dumps(
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.82},
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts).strip()
+
+
+def _parse_generated_scene(raw_text: str, fallback_title: str) -> Tuple[str, List[str]]:
+    lines = [ln.rstrip() for ln in raw_text.strip().splitlines()]
+    title = fallback_title
+    body_lines: List[str] = []
+    found_title = False
+    for ln in lines:
+        s = ln.strip()
+        if not found_title and s.startswith("#"):
+            title = s.lstrip("#").strip() or fallback_title
+            found_title = True
+            continue
+        body_lines.append(ln)
+    body = "\n".join(body_lines).strip()
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+    if not paragraphs:
+        paragraphs = [raw_text.strip()]
+    return title, paragraphs
+
+
+def _audit_scene(scene: Dict[str, Any], paragraphs: List[str]) -> Dict[str, Any]:
+    text = " ".join(paragraphs)
+    words = len(text.split())
+    lower = text.lower()
+    leaks = [w for w in ("lean 4", "worldstate", "plotproof", "execactions") if w in lower]
+    return {
+        "wordCount": words,
+        "targetWords": scene["targetWords"],
+        "estimatedPages": round(words / WORDS_PER_BOOK_PAGE, 2),
+        "jargonFree": len(leaks) == 0,
+        "leaks": leaks,
+    }
+
+
+def load_showcase_story(world_id: str, plot_id: str) -> Optional[Dict[str, Any]]:
+    """Loads a handcrafted, Lean-verified showcase short story if one exists for (world_id, plot_id)."""
+    if not STORIES_DIR.exists():
+        return None
+    for path in sorted(STORIES_DIR.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if data.get("worldId") == world_id and data.get("plotId") == plot_id:
+            return data
+    return None
+
+
+def list_showcase_stories() -> List[Dict[str, Any]]:
+    if not STORIES_DIR.exists():
+        return []
+    out: List[Dict[str, Any]] = []
+    for path in sorted(STORIES_DIR.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            out.append(
+                {
+                    "id": data.get("id", path.stem),
+                    "worldId": data.get("worldId"),
+                    "plotId": data.get("plotId"),
+                    "title": data.get("title"),
+                    "subtitle": data.get("subtitle"),
+                    "style": data.get("style"),
+                    "wordCount": data.get("wordCount"),
+                    "bookPages": data.get("bookPages"),
+                    "chapterCount": len(data.get("chapters", [])),
+                }
+            )
+        except Exception:
+            continue
+    return out
+
+
+def weave_story(
+    blueprint: Dict[str, Any],
+    provider: str = "showcase",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+    only_scene_index: Optional[int] = None,
+    existing_chapters: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Weaves a full 5–20 page literary short story (or regenerates a single scene) from a StoryBlueprint."""
+    # Check showcase library first if provider == "showcase"
+    if provider == "showcase" and only_scene_index is None:
+        showcase = load_showcase_story(blueprint["worldId"], blueprint["plotId"])
+        if showcase:
+            # Attach blueprint section-break layout dynamically so the reader honors continuous / auto / manual breaks!
+            decorated = dict(showcase)
+            decorated["sectionMode"] = blueprint.get("sectionMode", "continuous")
+            decorated["breakStyle"] = blueprint.get("breakStyle", "ornament")
+            decorated["sectionBreaks"] = blueprint.get("sectionBreaks", [])
+            decorated["sectionCount"] = blueprint.get("sectionCount", 1)
+            return decorated
+
+    if provider == "ollama":
+        models = detect_ollama_models()
+        chosen_model = model or (models[0] if models else "qwen2.5-coder:7b")
+    elif provider == "gemini":
+        chosen_model = model or "gemini-2.5-flash"
+        api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise ValueError("Gemini API key required (provide in Story Studio or GEMINI_API_KEY env).")
+    elif provider == "openai":
+        chosen_model = model or "gpt-4.1-mini"
+        api_key = api_key or os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            raise ValueError("OpenAI API key required (provide in Story Studio or OPENAI_API_KEY env).")
+    else:
+        raise ValueError(
+            f"No pre-crafted showcase story for ({blueprint['worldId']}, {blueprint['plotId']}). "
+            f"Switch provider to Local Ollama, Gemini, OpenAI, or export the Prompt Pack."
+        )
+
+    chapters: List[Dict[str, Any]] = list(existing_chapters or [])
+    if len(chapters) != len(blueprint["scenes"]):
+        chapters = [None] * len(blueprint["scenes"])  # type: ignore[list-item]
+
+    t0 = time.time()
+    continuity_tail = ""
+    for idx, sc in enumerate(blueprint["scenes"]):
+        if only_scene_index is not None and idx != only_scene_index:
+            if chapters[idx] and chapters[idx].get("paragraphs"):
+                continuity_tail = "\n\n".join(chapters[idx]["paragraphs"][-2:])
+            continue
+
+        prompt = _scene_prompt(blueprint, sc, continuity_tail)
+        max_tok = max(650, int(sc["targetWords"] * 1.7))
+
+        if provider == "ollama":
+            raw = _call_ollama(prompt, chosen_model, max_tokens=max_tok)
+        elif provider == "gemini":
+            raw = _call_gemini(prompt, api_key or "", chosen_model)
+        else:
+            raw = _call_openai_compat(prompt, api_key or "", chosen_model)
+
+        lit_title, paragraphs = _parse_generated_scene(raw, sc["title"])
+        audit = _audit_scene(sc, paragraphs)
+        chapters[idx] = {
+            "index": idx,
+            "beatStep": sc["beatStep"],
+            "chapterLabel": sc["chapterLabel"],
+            "title": lit_title,
+            "plane": sc["plane"],
+            "leanRule": sc["leanRule"],
+            "dramaticTags": sc["dramaticTags"],
+            "paragraphs": paragraphs,
+            "audit": audit,
+        }
+        continuity_tail = "\n\n".join(paragraphs[-2:])
+
+    final_chapters = [c for c in chapters if c is not None]
+    total_words = sum(c["audit"]["wordCount"] for c in final_chapters)
+    book_pages = round(total_words / WORDS_PER_BOOK_PAGE, 1)
+
+    return {
+        "id": f"{blueprint['worldId']}_{blueprint['plotId']}_{int(time.time())}",
+        "worldId": blueprint["worldId"],
+        "worldName": blueprint["worldName"],
+        "plotId": blueprint["plotId"],
+        "title": blueprint["plotTitle"],
+        "subtitle": f"{blueprint['archetype']} · {blueprint['style']['name']}",
+        "archetype": blueprint["archetype"],
+        "style": blueprint["style"]["name"],
+        "provider": provider,
+        "model": chosen_model,
+        "badges": blueprint["badges"],
+        "verified": blueprint["verified"],
+        "wordCount": total_words,
+        "bookPages": book_pages,
+        "sectionMode": blueprint.get("sectionMode", "continuous"),
+        "breakStyle": blueprint.get("breakStyle", "ornament"),
+        "sectionBreaks": blueprint.get("sectionBreaks", []),
+        "sectionCount": blueprint.get("sectionCount", 1),
+        "elapsedSec": round(time.time() - t0, 1),
+        "chapters": final_chapters,
+    }
+
+
+def export_story_markdown(
+    story: Dict[str, Any],
+    section_mode: Optional[str] = None,
+    break_style: Optional[str] = None,
+    section_breaks: Optional[List[int]] = None,
+    include_proof_notes: bool = False,
+) -> str:
+    mode = section_mode or story.get("sectionMode", "continuous")
+    bstyle = break_style or story.get("breakStyle", "ornament")
+    breaks = set(section_breaks if section_breaks is not None else story.get("sectionBreaks", []))
+    if mode == "continuous":
+        breaks = set()
+
+    lines = [
+        f"# {story.get('title', 'Untitled Wonder Engine Story')}",
+        f"*{story.get('subtitle', '')}*",
+        "",
+        f"> **Lean 4 Proof Verification:** `{' · '.join(story.get('badges', []))}`  ",
+        f"> **Length:** {story.get('wordCount', 0):,} words (~{story.get('bookPages', 0)} book pages at {WORDS_PER_BOOK_PAGE} words/page)",
+        "",
+        "---",
+        "",
+    ]
+    sec_num = 1
+    chapters = story.get("chapters", [])
+    for idx, ch in enumerate(chapters):
+        is_break = idx > 0 and (idx in breaks)
+        if idx == 0 and mode != "continuous" and bstyle == "roman" and len(breaks) > 0:
+            lines.append("### I")
+            lines.append("")
+        elif idx == 0 and mode != "continuous" and bstyle == "titled":
+            lines.append(f"## {ch.get('title', '')}")
+            lines.append("")
+        elif is_break:
+            sec_num += 1
+            if bstyle == "roman":
+                lines.append(f"### {_roman(sec_num)}")
+                lines.append("")
+            elif bstyle == "titled":
+                lines.append(f"## {ch.get('title', '')}")
+                lines.append("")
+            else:
+                lines.append("* * *")
+                lines.append("")
+
+        if include_proof_notes:
+            lines.append(f"<!-- Lean Proof Anchor: t={ch.get('beatStep')} | {ch.get('leanRule')} -->")
+        for p in ch.get("paragraphs", []):
+            lines.append(p)
+            lines.append("")
+    return "\n".join(lines)

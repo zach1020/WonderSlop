@@ -1,0 +1,1783 @@
+(() => {
+  const state = {
+    worlds: [],
+    activeWorldId: "purloined-letter",
+    activeWorldMeta: null,
+    allowSupplements: true,
+    depth: 5,
+    vowOverrides: {},    // vowId -> bool
+    lawOverrides: {},    // lawId -> bool
+    beliefOverrides: {}, // "agent|factId" -> bool
+    solveData: null,
+    activePlotId: null,
+    activeBeatIdx: 0,    // 0 = initialState, 1..N = beats[idx-1].stateAfter
+    customMode: false,
+    customWires: [],
+    stepData: null,
+    theoremsData: null,
+    providersData: null,
+    currentBlueprint: null,
+    currentStory: null,
+    paperMode: false,
+    showMarginTags: true,
+    sectionMode: "continuous",  // continuous | auto | manual
+    maxSections: 3,
+    breakStyle: "ornament",     // ornament | roman | titled
+    manualBreaks: [],           // sorted 1-based passage indices
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  async function apiGet(url) {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function apiPost(url, body) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function buildMutations() {
+    const muts = [];
+    for (const [vid, active] of Object.entries(state.vowOverrides)) {
+      muts.push(`vow|${vid}|${active}`);
+    }
+    for (const [lid, active] of Object.entries(state.lawOverrides)) {
+      muts.push(`law|${lid}|${active}`);
+    }
+    for (const [key, val] of Object.entries(state.beliefOverrides)) {
+      const [ag, fid] = key.split("|");
+      muts.push(`belief|${ag}|${fid}|${val}`);
+    }
+    return muts;
+  }
+
+  function getActivePlot() {
+    if (state.customMode && state.stepData) {
+      return state.stepData.trace;
+    }
+    if (!state.solveData || !state.solveData.plots) return null;
+    return state.solveData.plots.find((p) => p.id === state.activePlotId) || state.solveData.plots[0] || null;
+  }
+
+  function getTimelineStates(plot) {
+    const init = state.customMode && state.stepData
+      ? state.stepData.initialState
+      : state.solveData?.initialState;
+    if (!init) return [];
+    const arr = [init];
+    if (plot && plot.beats) {
+      for (const b of plot.beats) arr.push(b.stateAfter);
+    }
+    return arr;
+  }
+
+  function getCurrentSnapshot() {
+    const plot = getActivePlot();
+    const states = getTimelineStates(plot);
+    const idx = Math.max(0, Math.min(state.activeBeatIdx, states.length - 1));
+    return states[idx] || state.activeWorldMeta?.initialState;
+  }
+
+  function badgeClass(tag) {
+    if (tag.includes("LEAN")) return "pill-green";
+    if (tag.includes("SUPPLEMENT")) return "pill-purple";
+    if (tag.includes("APORIA") || tag.includes("PERIPETEIA") || tag.includes("RUPTURE")) return "pill-rose";
+    if (tag.includes("INVERSION") || tag.includes("CHEKHOV") || tag.includes("SIGNIFIER")) return "pill-amber";
+    return "pill-cyan";
+  }
+
+  function updateModePill() {
+    const pill = $("modeBadge");
+    const txt = $("modeBadgeText");
+    if (state.allowSupplements) {
+      pill.classList.remove("strict");
+      txt.textContent = "Derrida Play Mode";
+    } else {
+      pill.classList.add("strict");
+      txt.textContent = "Strict Lévi-Strauss Mode";
+    }
+  }
+
+  /* ---------- RENDER WORLD SELECTOR & MUTATOR ---------- */
+
+  function renderWorldList() {
+    const wrap = $("worldList");
+    wrap.innerHTML = "";
+    if ($("worldCountPill")) {
+      $("worldCountPill").textContent = `${state.worlds.length} Worlds`;
+    }
+    for (const w of state.worlds) {
+      const btn = document.createElement("button");
+      btn.className = `world-btn ${w.id === state.activeWorldId ? "active" : ""}`;
+      btn.innerHTML = `
+        <div class="world-btn-title">${w.custom ? "✦ " : ""}${w.name}</div>
+        <div class="world-btn-sub">${w.subtitle}</div>
+      `;
+      btn.onclick = () => selectWorld(w.id);
+      wrap.appendChild(btn);
+    }
+    $("worldPhilosophy").textContent = state.activeWorldMeta?.philosophicalFrame || "";
+    renderSuggestedPropositions();
+  }
+
+  function renderSuggestedPropositions() {
+    const box = $("suggestedPropsBox");
+    if (!box) return;
+    const props = state.activeWorldMeta?.suggestedPropositions || [];
+    if (!props.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.classList.remove("hidden");
+    box.innerHTML = `
+      <div class="group-label">Suggested Lean 4 Propositions <span class="hint">(synthesized from your prompt — toggle vows/beliefs on the left to reshape!)</span></div>
+      <div class="prop-card-grid">
+        ${props
+          .map(
+            (p) => `
+          <div class="prop-card">
+            <span class="pill pill-purple">${p.category || "Proposition"}</span>
+            <div class="prop-hint">⊢ ${p.leanHint || ""}</div>
+            <div class="muted">${p.explanation || ""}</div>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    `;
+  }
+
+  function renderMutators() {
+    const s0 = state.activeWorldMeta?.initialState;
+    if (!s0) return;
+
+    // Vows
+    const vowWrap = $("vowMutatorList");
+    vowWrap.innerHTML = "";
+    for (const v of s0.inner.vows) {
+      const active = v.id in state.vowOverrides ? state.vowOverrides[v.id] : v.active;
+      const lbl = document.createElement("label");
+      lbl.className = `vow-item ${active ? "" : "disabled"}`;
+      lbl.innerHTML = `
+        <input type="checkbox" ${active ? "checked" : ""} />
+        <span><strong>${v.agent}:</strong> ${v.label}</span>
+      `;
+      lbl.querySelector("input").onchange = (e) => {
+        state.vowOverrides[v.id] = e.target.checked;
+        renderMutators();
+      };
+      vowWrap.appendChild(lbl);
+    }
+
+    // Laws
+    const lawWrap = $("lawMutatorList");
+    lawWrap.innerHTML = "";
+    for (const l of s0.extra.laws) {
+      const active = l.id in state.lawOverrides ? state.lawOverrides[l.id] : l.active;
+      const lbl = document.createElement("label");
+      lbl.className = `vow-item ${active ? "" : "disabled"}`;
+      lbl.innerHTML = `
+        <input type="checkbox" ${active ? "checked" : ""} />
+        <span><strong>${l.name}</strong> <span class="muted">(enforcer: ${l.enforcer})</span></span>
+      `;
+      lbl.querySelector("input").onchange = (e) => {
+        state.lawOverrides[l.id] = e.target.checked;
+        renderMutators();
+      };
+      lawWrap.appendChild(lbl);
+    }
+
+    // Initial Beliefs
+    const belWrap = $("beliefMutatorList");
+    belWrap.innerHTML = "";
+    for (const b of s0.inner.beliefs) {
+      const key = `${b.agent}|${b.factId}`;
+      const val = key in state.beliefOverrides ? state.beliefOverrides[key] : b.value;
+      const mutated = key in state.beliefOverrides && state.beliefOverrides[key] !== b.value;
+      const btn = document.createElement("button");
+      btn.className = `belief-chip ${val ? "val-true" : "val-false"} ${mutated ? "mutated" : ""}`;
+      btn.textContent = `${b.agent}:${b.factId.split("_")[0]}=${val ? "T" : "F"}`;
+      btn.title = `${b.agent} believes ${b.factId} = ${val} (click to flip)`;
+      btn.onclick = () => {
+        state.beliefOverrides[key] = !val;
+        renderMutators();
+      };
+      belWrap.appendChild(btn);
+    }
+  }
+
+  /* ---------- RENDER PLOT TABS & TIMELINE ---------- */
+
+  function renderPlotTabs() {
+    const wrap = $("plotTabs");
+    wrap.innerHTML = "";
+    const plots = state.solveData?.plots || [];
+
+    const warn = $("canonicalWarning");
+    warn.innerHTML = "";
+    if (state.solveData && !state.solveData.canonicalStillLegal) {
+      warn.innerHTML = `<span class="pill pill-rose">Canonical Plot Broken by Your Mutation!</span>`;
+    } else if (state.customMode) {
+      warn.innerHTML = `<span class="pill pill-purple">Interactive Branch Active</span>`;
+    }
+
+    for (const p of plots) {
+      const btn = document.createElement("button");
+      const isActive = !state.customMode && p.id === state.activePlotId;
+      btn.className = `plot-tab ${isActive ? "active" : ""}`;
+      btn.innerHTML = `
+        <div class="plot-tab-head">
+          <span class="mono">${p.id === "canonical" ? "★ CANONICAL" : p.id.toUpperCase()}</span>
+          <span class="mono">⚡ ${p.totalScore}</span>
+        </div>
+        <div class="plot-tab-title">${p.title}</div>
+        <div class="plot-tab-arch">${p.archetype} · ${p.beats.length} beats</div>
+      `;
+      btn.onclick = () => {
+        state.customMode = false;
+        state.activePlotId = p.id;
+        state.activeBeatIdx = p.beats.length;
+        renderAll();
+        loadLegalFromActiveBeat();
+        autoLoadShowcaseOrReset();
+      };
+      wrap.appendChild(btn);
+    }
+
+    if (state.customMode && state.stepData) {
+      const p = state.stepData.trace;
+      const btn = document.createElement("button");
+      btn.className = "plot-tab active";
+      btn.innerHTML = `
+        <div class="plot-tab-head">
+          <span class="mono">✎ CUSTOM BRANCH</span>
+          <span class="mono">⚡ ${p.totalScore}</span>
+        </div>
+        <div class="plot-tab-title">${p.title}</div>
+        <div class="plot-tab-arch">${p.archetype} · ${p.beats.length} beats</div>
+      `;
+      wrap.appendChild(btn);
+    }
+  }
+
+  function renderTimeline() {
+    const plot = getActivePlot();
+    const list = $("beatList");
+    list.innerHTML = "";
+
+    if (!plot) {
+      $("activePlotTitle").textContent = "No legal plots found";
+      return;
+    }
+
+    $("activePlotTitle").textContent = plot.title;
+    $("activePlotBadges").innerHTML = (plot.badges || [])
+      .map((b) => `<span class="pill ${badgeClass(b)}">${b}</span>`)
+      .join("");
+    if ($("btnVerifyCustomLean")) {
+      $("btnVerifyCustomLean").classList.toggle("hidden", !state.activeWorldMeta?.custom);
+    }
+
+    const maxIdx = plot.beats.length;
+    state.activeBeatIdx = Math.max(0, Math.min(state.activeBeatIdx, maxIdx));
+    $("stepCounter").textContent = `t = ${state.activeBeatIdx} / ${maxIdx}`;
+    $("forkStepLabel").textContent = `t=${state.activeBeatIdx}`;
+
+    // Beat 0: Initial Matrix
+    const zero = document.createElement("div");
+    zero.className = `beat-item ${state.activeBeatIdx === 0 ? "active" : ""}`;
+    zero.innerHTML = `
+      <div class="beat-step">t = 0</div>
+      <div>
+        <div class="beat-desc">Initial Axiomatic Matrix (Premise Γ₀)</div>
+        <div class="beat-wire">Env × Inner × Extra initialized</div>
+      </div>
+      <div class="beat-energy">Γ₀</div>
+    `;
+    zero.onclick = () => {
+      state.activeBeatIdx = 0;
+      renderTimeline();
+      renderInspector();
+      renderBookReader();
+      loadLegalFromActiveBeat();
+    };
+    list.appendChild(zero);
+
+    plot.beats.forEach((b, idx) => {
+      const stepNum = idx + 1;
+      const div = document.createElement("div");
+      div.className = `beat-item plane-${b.plane} ${state.activeBeatIdx === stepNum ? "active" : ""}`;
+      const tagsHtml = (b.tags || [])
+        .map((t) => `<span class="pill ${badgeClass(t)}">${t}</span>`)
+        .join("");
+      div.innerHTML = `
+        <div class="beat-step">t = ${stepNum}</div>
+        <div>
+          <div class="beat-desc">${b.description}</div>
+          <div class="beat-wire">${b.plane.toUpperCase()} · ${b.action.wire}</div>
+          ${tagsHtml ? `<div class="badge-row">${tagsHtml}</div>` : ""}
+        </div>
+        <div class="beat-energy">+${b.energy}</div>
+      `;
+      div.onclick = () => {
+        state.activeBeatIdx = stepNum;
+        renderTimeline();
+        renderInspector();
+        renderBookReader();
+        loadLegalFromActiveBeat();
+      };
+      list.appendChild(div);
+    });
+  }
+
+  async function loadLegalFromActiveBeat() {
+    const plot = getActivePlot();
+    if (!plot) return;
+    const prefixWires = plot.beats.slice(0, state.activeBeatIdx).map((b) => b.action.wire);
+    try {
+      const res = await apiPost("/api/step", {
+        worldId: state.activeWorldId,
+        actions: prefixWires,
+        allowSupplements: state.allowSupplements,
+        mutations: buildMutations(),
+      });
+      renderSandboxLists(prefixWires, res.legalNext || [], res.blockedNext || []);
+    } catch (err) {
+      $("legalNextList").innerHTML = `<div class="muted">${err.message}</div>`;
+    }
+  }
+
+  function renderSandboxLists(prefixWires, legalNext, blockedNext) {
+    const legalWrap = $("legalNextList");
+    legalWrap.innerHTML = "";
+    const interestingLegal = legalNext.slice(0, 14);
+    if (!interestingLegal.length) {
+      legalWrap.innerHTML = `<div class="muted">No legal transitions remain (terminal deadlock).</div>`;
+    }
+    for (const act of interestingLegal) {
+      const btn = document.createElement("button");
+      btn.className = "pick-btn";
+      btn.innerHTML = `
+        <span class="pill ${act.plane === "supplement" ? "pill-purple" : act.plane === "extra" ? "pill-amber" : act.plane === "inner" ? "pill-cyan" : "pill-green"}">${act.plane.toUpperCase()}</span>
+        ${act.description}
+      `;
+      btn.onclick = () => forkWithAction(prefixWires, act.wire);
+      legalWrap.appendChild(btn);
+    }
+
+    const blockedWrap = $("blockedList");
+    blockedWrap.innerHTML = "";
+    if (!blockedNext.length) {
+      blockedWrap.innerHTML = `<div class="muted">No vow/law violations attempted at this state.</div>`;
+    }
+    for (const bm of blockedNext) {
+      const div = document.createElement("div");
+      div.className = "blocked-item";
+      div.innerHTML = `
+        <div><strong>✕ ${bm.description}</strong></div>
+        <div class="blocked-reason">${bm.reason}</div>
+      `;
+      blockedWrap.appendChild(div);
+    }
+  }
+
+  async function forkWithAction(prefixWires, nextWire) {
+    const newWires = [...prefixWires, nextWire];
+    try {
+      const res = await apiPost("/api/step", {
+        worldId: state.activeWorldId,
+        actions: newWires,
+        allowSupplements: state.allowSupplements,
+        mutations: buildMutations(),
+      });
+      state.customMode = true;
+      state.customWires = newWires;
+      state.stepData = res;
+      state.activeBeatIdx = newWires.length;
+      renderAll();
+      renderSandboxLists(newWires, res.legalNext || [], res.blockedNext || []);
+      autoLoadShowcaseOrReset();
+    } catch (err) {
+      alert("Lean Kernel Rejected Step: " + err.message);
+    }
+  }
+
+  /* ---------- RENDER RIGHT INSPECTOR (3 PLANES + SPARKLINE) ---------- */
+
+  function renderInspector() {
+    const s = getCurrentSnapshot();
+    const plot = getActivePlot();
+    if (!s) return;
+
+    $("inspectorStepBadge").textContent = `t = ${s.step}`;
+    const m = s.metrics;
+
+    $("kpiGrid").innerHTML = `
+      <div class="kpi-box">
+        <div class="kpi-val" style="color:var(--inner)">${m.dramaticIrony}</div>
+        <div class="kpi-lbl">Irony</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-val" style="color:var(--extra)">${m.structuralTension}</div>
+        <div class="kpi-lbl">Tension</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-val" style="color:var(--env)">${m.consumedChekhovPayoff}/${m.consumedChekhovPayoff + m.activeChekhovCharge}</div>
+        <div class="kpi-lbl">Chekhov</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-val" style="color:var(--accent)">${m.satisfiedGoals}/${m.totalGoals}</div>
+        <div class="kpi-lbl">Goals</div>
+      </div>
+    `;
+
+    const banner = $("aporiaBanner");
+    if (m.inAporia) {
+      banner.classList.remove("hidden");
+      banner.innerHTML = `⚠ FORMAL APORIA DETECTED — Deadlocked agents: <span class="mono">${m.aporiaAgents.join(", ")}</span>`;
+    } else {
+      banner.classList.add("hidden");
+    }
+
+    renderSparkline(plot);
+    renderEnvPlane(s);
+    renderInnerPlane(s);
+    renderExtraPlane(s);
+  }
+
+  function renderSparkline(plot) {
+    const svg = $("tensionSparkline");
+    const states = getTimelineStates(plot);
+    if (!states.length) {
+      svg.innerHTML = "";
+      return;
+    }
+    const W = 360, H = 92, pad = 16;
+    const ironies = states.map((x) => x.metrics.dramaticIrony);
+    const tensions = states.map((x) => x.metrics.structuralTension);
+    const maxY = Math.max(10, ...ironies, ...tensions);
+    const stepX = states.length > 1 ? (W - pad * 2) / (states.length - 1) : 0;
+
+    const pt = (vals) =>
+      vals
+        .map((v, i) => {
+          const x = pad + i * stepX;
+          const y = H - pad - (v / maxY) * (H - pad * 2);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(" ");
+
+    const curX = pad + Math.min(state.activeBeatIdx, states.length - 1) * stepX;
+    svg.innerHTML = `
+      <line x1="${curX}" y1="6" x2="${curX}" y2="${H - 6}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3" />
+      <polyline fill="none" stroke="#f59e0b" stroke-width="2.2" points="${pt(tensions)}" />
+      <polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="${pt(ironies)}" />
+      ${states
+        .map((_, i) => {
+          const x = pad + i * stepX;
+          const yi = H - pad - (ironies[i] / maxY) * (H - pad * 2);
+          const yt = H - pad - (tensions[i] / maxY) * (H - pad * 2);
+          const r = i === state.activeBeatIdx ? 4.2 : 2.4;
+          return `
+            <circle cx="${x}" cy="${yt}" r="${r}" fill="#f59e0b" />
+            <circle cx="${x}" cy="${yi}" r="${r}" fill="#38bdf8" />
+          `;
+        })
+        .join("")}
+    `;
+  }
+
+  function renderEnvPlane(s) {
+    const locs = $("envLocations");
+    locs.innerHTML = "";
+    const agentById = Object.fromEntries(s.agents.map((a) => [a.id, a]));
+
+    for (const loc of s.env.locations) {
+      const agentsHere = s.env.agentLocs
+        .filter((p) => p.loc === loc.id)
+        .map((p) => agentById[p.agent]?.name || p.agent);
+      const itemsAtLoc = s.env.items.filter(
+        (it) =>
+          (it.holder.kind === "atLoc" && it.holder.id === loc.id) ||
+          (it.holder.kind === "heldBy" &&
+            s.env.agentLocs.some((p) => p.agent === it.holder.id && p.loc === loc.id))
+      );
+
+      const box = document.createElement("div");
+      box.className = "loc-box";
+      box.innerHTML = `
+        <div class="loc-title">${loc.name}</div>
+        ${agentsHere.length ? agentsHere.map((n) => `<div class="loc-agent">${n}</div>`).join("") : `<div class="muted" style="font-size:11px">Empty</div>`}
+        ${itemsAtLoc
+          .map((it) => {
+            const owner = it.holder.kind === "heldBy" ? `(${it.holder.id})` : "(unclaimed)";
+            return `<div class="loc-item">◆ ${it.name} ${owner} [w:${it.chekhovWeight}]</div>`;
+          })
+          .join("")}
+      `;
+      locs.appendChild(box);
+    }
+
+    const consumed = s.env.items.filter((it) => it.holder.kind === "consumed");
+    if (consumed.length) {
+      const cNote = document.createElement("div");
+      cNote.className = "loc-item consumed";
+      cNote.style.gridColumn = "1 / -1";
+      cNote.textContent =
+        "Consumed Linear Resources: " +
+        consumed.map((i) => `${i.name} (by ${i.holder.id})`).join(" · ");
+      locs.appendChild(cNote);
+    }
+
+    $("envFacts").innerHTML = s.env.facts
+      .map(
+        (f) =>
+          `<span class="pill ${f.value ? "pill-green" : "pill-dim"}">${f.id} = ${f.value ? "TRUE" : "FALSE"}</span>`
+      )
+      .join("");
+  }
+
+  function renderInnerPlane(s) {
+    const facts = s.factDefs;
+    const belMap = {};
+    for (const b of s.inner.beliefs) {
+      belMap[`${b.agent}|${b.factId}`] = b;
+    }
+
+    let html = `<table class="matrix"><thead><tr><th>Agent</th>`;
+    for (const f of facts) {
+      html += `<th title="${f.label}">${f.id.split("_").slice(0, 2).join("_")}</th>`;
+    }
+    html += `</tr></thead><tbody>`;
+    for (const ag of s.agents) {
+      html += `<tr><th>${ag.name.split(" ").pop()}</th>`;
+      for (const f of facts) {
+        const b = belMap[`${ag.id}|${f.id}`];
+        if (!b) {
+          html += `<td class="muted">·</td>`;
+        } else {
+          const cls = b.ironic ? "cell-ironic" : b.value ? "cell-true" : "cell-false";
+          html += `<td class="${cls}" title="${b.ironic ? "DRAMATIC IRONY: belief ≠ reality" : "Aligned with reality"}">${b.value ? "T" : "F"}${b.ironic ? "!" : ""}</td>`;
+        }
+      }
+      html += `</tr>`;
+    }
+    html += `</tbody></table>`;
+    $("innerBeliefMatrix").innerHTML = html;
+
+    const metaWrap = $("innerMetaList");
+    metaWrap.innerHTML = "";
+    for (const mb of s.inner.metaBeliefs) {
+      const row = document.createElement("div");
+      row.className = `meta-row ${mb.ironic ? "ironic" : ""}`;
+      row.innerHTML = `
+        <span><strong>${mb.holder}</strong> thinks <strong>${mb.subject}</strong> believes <span class="mono">${mb.factId}</span> = <strong>${mb.value ? "T" : "F"}</strong></span>
+        ${mb.ironic ? `<span class="pill pill-rose">BLINDSPOT</span>` : `<span class="pill pill-dim">ACCURATE</span>`}
+      `;
+      metaWrap.appendChild(row);
+    }
+  }
+
+  function renderExtraPlane(s) {
+    const relMap = {};
+    for (const r of s.extra.relations) relMap[`${r.src}|${r.dst}`] = r;
+
+    let html = `<table class="matrix"><thead><tr><th>Src→Dst</th>`;
+    for (const ag of s.agents) html += `<th>${ag.id.slice(0, 5)}</th>`;
+    html += `</tr></thead><tbody>`;
+    for (const src of s.agents) {
+      html += `<tr><th>${src.id.slice(0, 5)}</th>`;
+      for (const dst of s.agents) {
+        if (src.id === dst.id) {
+          html += `<td class="muted">—</td>`;
+        } else {
+          const r = relMap[`${src.id}|${dst.id}`];
+          if (!r) {
+            html += `<td class="muted">0</td>`;
+          } else {
+            const bg =
+              r.trust >= 2
+                ? "rgba(52,211,153,0.18)"
+                : r.trust <= -2
+                ? "rgba(251,113,133,0.22)"
+                : "rgba(245,158,11,0.10)";
+            html += `<td style="background:${bg}" title="Trust:${r.trust} Suspicion:${r.suspicion} Desire:${r.desire} Debt:${r.debt}">T:${r.trust > 0 ? "+" + r.trust : r.trust} S:${r.suspicion}</td>`;
+          }
+        }
+      }
+      html += `</tr>`;
+    }
+    html += `</tbody></table>`;
+    $("extraRelationMatrix").innerHTML = html;
+
+    // Oppositions
+    const oppWrap = $("extraOppositions");
+    oppWrap.innerHTML = "";
+    for (const op of s.extra.oppositions) {
+      const pct = Math.max(8, Math.min(100, (op.tension / 18) * 100));
+      const div = document.createElement("div");
+      div.className = "opp-row";
+      div.innerHTML = `
+        <div class="opp-poles">
+          <span>${op.poleA} ⟷ ${op.poleB}</span>
+          <span>${op.inverted ? `<span class="pill pill-purple">INVERTED</span>` : `<span class="mono">τ=${op.tension}</span>`}</span>
+        </div>
+        <div class="opp-bar"><div class="opp-fill" style="width:${pct}%"></div></div>
+      `;
+      oppWrap.appendChild(div);
+    }
+
+    // Laws & Supplements
+    const lawWrap = $("extraLaws");
+    lawWrap.innerHTML = "";
+    for (const l of s.extra.laws) {
+      const status = !l.active
+        ? `<span class="pill pill-purple">SUSPENDED</span>`
+        : l.enforced
+        ? `<span class="pill pill-rose">ENFORCED</span>`
+        : l.defied
+        ? `<span class="pill pill-amber">DEFIED</span>`
+        : `<span class="pill pill-dim">ACTIVE</span>`;
+      const row = document.createElement("div");
+      row.className = "law-row";
+      row.innerHTML = `<span><strong>${l.name}</strong></span>${status}`;
+      lawWrap.appendChild(row);
+    }
+    for (const sup of s.extra.supplements) {
+      const row = document.createElement("div");
+      row.className = "law-row";
+      row.style.borderColor = "rgba(192,132,252,0.5)";
+      row.innerHTML = `<span>✦ <strong>${sup.label}</strong> <span class="muted">by ${sup.actor}</span></span><span class="pill pill-purple">SUPPLEMENT</span>`;
+      lawWrap.appendChild(row);
+    }
+  }
+
+  /* ---------- STORY STUDIO & PROOF-SYNCED BOOK READER ---------- */
+
+  function hasShowcaseForActive() {
+    const plot = getActivePlot();
+    if (!plot || !state.providersData) return false;
+    return (state.providersData.showcaseStories || []).some(
+      (s) => s.worldId === state.activeWorldId && s.plotId === plot.id
+    );
+  }
+
+  function updateProviderInputs() {
+    const prov = $("providerSelect").value;
+    $("ollamaModelWrap").classList.toggle("hidden", prov !== "ollama");
+    $("apiKeyWrap").classList.toggle("hidden", prov !== "gemini" && prov !== "openai");
+    $("apiModelWrap").classList.toggle("hidden", prov !== "gemini" && prov !== "openai");
+    if (prov === "gemini" && !$("apiModelInput").value) {
+      $("apiModelInput").placeholder = "gemini-2.5-flash";
+    } else if (prov === "openai" && !$("apiModelInput").value) {
+      $("apiModelInput").placeholder = "gpt-4.1-mini";
+    }
+  }
+
+  function toRoman(n) {
+    const map = [[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+    let x = Math.max(1, n), out = "";
+    for (const [v, s] of map) { while (x >= v) { out += s; x -= v; } }
+    return out;
+  }
+
+  function computeEffectiveBreaks(chapters) {
+    const n = chapters.length;
+    if (n <= 1 || state.sectionMode === "continuous") return [];
+    if (state.sectionMode === "manual") {
+      return [...new Set(state.manualBreaks.filter((i) => i >= 1 && i < n))].sort((a, b) => a - b);
+    }
+    // AI / Structural smart breaks (mirrors Python StoryWeaver scoring so changes preview live!)
+    const maxBreaks = Math.max(0, Math.min(n - 1, Number(state.maxSections) - 1));
+    if (maxBreaks === 0) return [];
+    const scored = [];
+    for (let i = 1; i < n; i++) {
+      const ch = chapters[i];
+      const tags = new Set(ch.dramaticTags || []);
+      let sc = 0;
+      if (tags.has("APORIA TRIGGERED") || tags.has("DERRIDEAN SUPPLEMENT")) sc += 9;
+      if (tags.has("PERIPETEIA") || tags.has("ANAGNORISIS") || tags.has("SIGNIFIER SWAP")) sc += 6;
+      if (tags.has("SYMBOLIC RUPTURE") || tags.has("CHEKHOV PAYOFF")) sc += 4.5;
+      if (ch.plane === "coda") sc += 5;
+      else if (i === 1) sc += 1.5;
+      const frac = i / n;
+      if (frac >= 0.28 && frac <= 0.78) sc += 1.5;
+      scored.push([sc, i]);
+    }
+    scored.sort((a, b) => (b[0] - a[0]) || (a[1] - b[1]));
+    const chosen = [];
+    for (const [, idx] of scored) {
+      if (chosen.length >= maxBreaks) break;
+      if (chosen.some((c) => Math.abs(c - idx) <= 1) && scored.length > maxBreaks + 1) continue;
+      chosen.push(idx);
+    }
+    for (const [, idx] of scored) {
+      if (chosen.length >= maxBreaks) break;
+      if (!chosen.includes(idx)) chosen.push(idx);
+    }
+    return chosen.sort((a, b) => a - b);
+  }
+
+  function updatePacingControls() {
+    $("maxSectionsWrap").classList.toggle("hidden", state.sectionMode !== "auto");
+    $("breakStyleWrap").classList.toggle("hidden", state.sectionMode === "continuous");
+    renderManualBreakRibbon();
+  }
+
+  function renderManualBreakRibbon() {
+    const ribbon = $("manualBreakRibbon");
+    if (!ribbon) return;
+    if (state.sectionMode !== "manual") {
+      ribbon.classList.add("hidden");
+      ribbon.innerHTML = "";
+      return;
+    }
+    const plot = getActivePlot();
+    const chapters = state.currentStory?.chapters || (plot ? [{ chapterLabel: "Opening", beatStep: 0 }, ...plot.beats.map((b) => ({ chapterLabel: `t=${b.step}`, beatStep: b.step })), { chapterLabel: "Coda", beatStep: plot.beats.length }] : []);
+    if (chapters.length < 2) {
+      ribbon.classList.add("hidden");
+      return;
+    }
+    ribbon.classList.remove("hidden");
+    let html = `<span class="muted" style="font-size:11px;margin-right:4px">Click ✂ to place/remove breaks:</span>`;
+    chapters.forEach((ch, idx) => {
+      if (idx > 0) {
+        const active = state.manualBreaks.includes(idx);
+        html += `<button class="ribbon-cut ${active ? "active" : ""}" data-cut="${idx}" title="Toggle section break before ${ch.chapterLabel || `beat ${idx}`}">${active ? "✂ BREAK" : "·"}</button>`;
+      }
+      const lbl = idx === 0 ? "Γ₀" : idx === chapters.length - 1 ? "Coda" : `t=${ch.beatStep}`;
+      html += `<span class="ribbon-node">${lbl}</span>`;
+    });
+    ribbon.innerHTML = html;
+    ribbon.querySelectorAll(".ribbon-cut").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.cut);
+        if (state.manualBreaks.includes(idx)) {
+          state.manualBreaks = state.manualBreaks.filter((x) => x !== idx);
+        } else {
+          state.manualBreaks = [...state.manualBreaks, idx].sort((a, b) => a - b);
+        }
+        renderManualBreakRibbon();
+        renderBookReader();
+      };
+    });
+  }
+
+  function renderBookReader() {
+    const reader = $("bookReader");
+    reader.className = `book-reader ${state.paperMode ? "paper-mode" : "ink-mode"}`;
+    const story = state.currentStory;
+    if (!story) {
+      const hasShow = hasShowcaseForActive();
+      reader.innerHTML = hasShow
+        ? `<p class="muted">Click <strong>Weave Multi-Page Short Story</strong> to open the handcrafted Lean-verified showcase story for this plot.</p>`
+        : `<p class="muted">No pre-crafted anthology story exists for this emergent/mutated plot yet. Select <strong>Local Ollama</strong>, <strong>Gemini</strong>, or <strong>OpenAI</strong> above and click <strong>Weave Multi-Page Short Story</strong> — or export the <strong>Prompt Pack</strong>!</p>`;
+      return;
+    }
+
+    const chapters = story.chapters || [];
+    const breaks = computeEffectiveBreaks(chapters);
+    const breakSet = new Set(breaks);
+    const sectionCount = breaks.length + 1;
+    const structurePill =
+      state.sectionMode === "continuous"
+        ? "Continuous (0 breaks)"
+        : `${sectionCount} parts (${breaks.length} ${state.sectionMode === "manual" ? "custom" : "AI"} break${breaks.length === 1 ? "" : "s"})`;
+
+    const totalPages = story.bookPages || (story.wordCount ? (story.wordCount / 275).toFixed(1) : "?");
+    let html = `
+      <header class="book-header">
+        <div class="book-title">${story.title}</div>
+        <div class="book-subtitle">${story.subtitle || ""}</div>
+        <div class="book-stats">
+          <span class="pill pill-green">✓ LEAN 4 PROOF-LOCKED</span>
+          <span class="pill pill-dim">${(story.wordCount || 0).toLocaleString()} words</span>
+          <span class="pill pill-dim">~${totalPages} book pages</span>
+          <span class="pill pill-dim">${structurePill}</span>
+          <span class="pill pill-dim">${story.provider}: ${story.model}</span>
+        </div>
+      </header>
+    `;
+
+    let secNum = 1;
+    chapters.forEach((ch, idx) => {
+      const synced = state.activeBeatIdx === ch.beatStep;
+      const isBreakBefore = idx > 0 && breakSet.has(idx);
+      const startsSection = idx === 0 || isBreakBefore;
+      const canRegen = story.provider !== "showcase";
+
+      if (idx === 0 && state.sectionMode !== "continuous" && breaks.length > 0) {
+        if (state.breakStyle === "roman") {
+          html += `<div class="section-roman-head">I</div>`;
+        } else if (state.breakStyle === "titled") {
+          html += `<h3 class="section-titled-head" style="border-top:none;margin-top:0">${ch.title}</h3>`;
+        }
+      } else if (isBreakBefore) {
+        secNum += 1;
+        if (state.breakStyle === "roman") {
+          html += `<div class="section-roman-head">${toRoman(secNum)}</div>`;
+        } else if (state.breakStyle === "titled") {
+          html += `<h3 class="section-titled-head">${ch.title}</h3>`;
+        } else {
+          html += `<div class="section-dinkus">* * *</div>`;
+        }
+      }
+
+      html += `
+        <section class="story-passage ${synced ? "synced" : ""} ${startsSection ? "starts-section" : ""} ${idx === 0 ? "is-opening" : ""}" data-beat="${ch.beatStep}" data-chidx="${idx}">
+          ${
+            state.showMarginTags
+              ? `<div class="passage-margin">
+                  <span class="chapter-rule-pill" title="Click passage to sync 3-plane multi-matrix to beat t=${ch.beatStep}">⊢ t=${ch.beatStep} · ${ch.leanRule}</span>
+                  ${canRegen ? `<button class="btn-link regen-btn" data-chidx="${idx}">↻ Re-weave passage</button>` : `<span class="mono" style="font-size:10px">${ch.audit?.wordCount || 0}w</span>`}
+                </div>`
+              : ""
+          }
+          <div class="passage-body">
+            ${(ch.paragraphs || []).map((p) => `<p>${p}</p>`).join("")}
+          </div>
+        </section>
+      `;
+    });
+
+    reader.innerHTML = html;
+
+    reader.querySelectorAll(".story-passage").forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.classList.contains("regen-btn")) return;
+        const beat = Number(el.dataset.beat);
+        state.activeBeatIdx = beat;
+        renderTimeline();
+        renderInspector();
+        renderBookReader();
+        loadLegalFromActiveBeat();
+      };
+    });
+
+    reader.querySelectorAll(".regen-btn").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        weaveCurrentStory(Number(btn.dataset.chidx));
+      };
+    });
+  }
+
+  async function autoLoadShowcaseOrReset() {
+    state.currentStory = null;
+    state.currentBlueprint = null;
+    if (hasShowcaseForActive()) {
+      $("providerSelect").value = "showcase";
+      updateProviderInputs();
+      await weaveCurrentStory(null, true);
+    } else {
+      if ($("providerSelect").value === "showcase" && state.providersData?.ollamaAvailable) {
+        $("providerSelect").value = "ollama";
+        updateProviderInputs();
+      }
+      $("storyStatus").textContent = "Ready to weave a 5–20 page short story from this verified Lean proof.";
+      renderBookReader();
+    }
+  }
+
+  async function weaveCurrentStory(onlySceneIndex = null, silent = false) {
+    const plot = getActivePlot();
+    if (!plot) return;
+    const provider = $("providerSelect").value;
+    const targetPages = Number($("pagesSelect").value || 8);
+    const styleId = $("styleSelect").value;
+    const initState = state.customMode && state.stepData
+      ? state.stepData.initialState
+      : state.solveData?.initialState;
+
+    const model =
+      provider === "ollama"
+        ? $("ollamaModelSelect").value
+        : $("apiModelInput").value.trim() || undefined;
+    const apiKey = $("apiKeyInput").value.trim() || undefined;
+
+    if (!silent) {
+      $("storyStatus").textContent =
+        onlySceneIndex !== null
+          ? `Re-weaving Chapter ${onlySceneIndex} via ${provider}...`
+          : provider === "showcase"
+          ? "Opening Lean-verified Anthology Showcase..."
+          : `Weaving ~${targetPages}-page short story (${plot.beats.length + 2} chapters) via ${provider} (${model || "default"})... this may take 30–120s locally.`;
+    }
+    $("btnWeaveStory").disabled = true;
+
+    try {
+      const res = await apiPost("/api/story/weave", {
+        worldMeta: state.activeWorldMeta,
+        initialState: initState,
+        plot,
+        blueprint: onlySceneIndex !== null ? state.currentBlueprint : undefined,
+        targetPages,
+        styleId,
+        sectionMode: state.sectionMode,
+        maxSections: state.maxSections,
+        breakStyle: state.breakStyle,
+        manualBreaks: state.manualBreaks,
+        provider,
+        model,
+        apiKey,
+        onlySceneIndex,
+        existingChapters: onlySceneIndex !== null ? state.currentStory?.chapters : undefined,
+      });
+      state.currentBlueprint = res.blueprint;
+      state.currentStory = res.story;
+      $("storyStatus").textContent = `Loaded «${res.story.title}» — ${res.story.wordCount.toLocaleString()} words (~${res.story.bookPages} book pages).`;
+      renderManualBreakRibbon();
+      renderBookReader();
+    } catch (err) {
+      $("storyStatus").textContent = `Weaver note: ${err.message}`;
+      renderBookReader();
+    } finally {
+      $("btnWeaveStory").disabled = false;
+    }
+  }
+
+  function downloadTextFile(filename, content) {
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function downloadPromptPack() {
+    const plot = getActivePlot();
+    if (!plot) return;
+    const initState = state.customMode && state.stepData
+      ? state.stepData.initialState
+      : state.solveData?.initialState;
+    try {
+      const res = await apiPost("/api/story/blueprint", {
+        worldMeta: state.activeWorldMeta,
+        initialState: initState,
+        plot,
+        targetPages: Number($("pagesSelect").value || 8),
+        styleId: $("styleSelect").value,
+        medium: $("mediumSelect").value,
+        sectionMode: state.sectionMode,
+        maxSections: state.maxSections,
+        breakStyle: state.breakStyle,
+        manualBreaks: state.manualBreaks,
+      });
+      state.currentBlueprint = res.blueprint;
+      downloadTextFile(`${state.activeWorldId}-${plot.id}-prompt-pack.md`, res.promptPackMarkdown);
+      $("storyStatus").textContent = `Exported ${res.blueprint.scenes.length}-passage Literary Prompt Pack (.md · ${state.sectionMode}).`;
+    } catch (err) {
+      $("storyStatus").textContent = `Prompt pack error: ${err.message}`;
+    }
+  }
+
+  async function downloadBookMarkdown() {
+    if (!state.currentStory) {
+      $("storyStatus").textContent = "Weave or open a story first before exporting.";
+      return;
+    }
+    try {
+      const breaks = computeEffectiveBreaks(state.currentStory.chapters || []);
+      const res = await apiPost("/api/story/export", {
+        story: state.currentStory,
+        sectionMode: state.sectionMode,
+        breakStyle: state.breakStyle,
+        sectionBreaks: breaks,
+      });
+      downloadTextFile(`${state.activeWorldId}-${state.currentStory.plotId}-story.md`, res.markdown);
+      $("storyStatus").textContent = `Exported «${state.currentStory.title}» to Markdown (${state.sectionMode}).`;
+    } catch (err) {
+      $("storyStatus").textContent = `Export error: ${err.message}`;
+    }
+  }
+
+  /* ---------- MAIN SOLVE & INIT FLOW ---------- */
+
+  function renderAll() {
+    updateModePill();
+    renderWorldList();
+    renderMutators();
+    renderPlotTabs();
+    renderTimeline();
+    renderInspector();
+  }
+
+  async function runSolve() {
+    $("solveStatus").textContent = "Running Lean 4 proof searcher...";
+    const t0 = performance.now();
+    try {
+      const data = await apiPost("/api/solve", {
+        worldId: state.activeWorldId,
+        depth: state.depth,
+        beam: 20,
+        topK: 5,
+        allowSupplements: state.allowSupplements,
+        mutations: buildMutations(),
+      });
+      const dt = (performance.now() - t0).toFixed(0);
+      state.solveData = data;
+      state.customMode = false;
+      state.activePlotId = data.plots?.[0]?.id || null;
+      state.activeBeatIdx = data.plots?.[0]?.beats?.length || 0;
+      $("solveStatus").textContent = `Proved ${data.plots.length} verified traces in ${dt} ms (Lean 4 kernel)`;
+      renderAll();
+      loadLegalFromActiveBeat();
+      autoLoadShowcaseOrReset();
+    } catch (err) {
+      $("solveStatus").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  function selectWorld(worldId) {
+    state.activeWorldId = worldId;
+    state.activeWorldMeta = state.worlds.find((w) => w.id === worldId) || state.worlds[0];
+    state.vowOverrides = {};
+    state.lawOverrides = {};
+    state.beliefOverrides = {};
+    state.customMode = false;
+    const defaultStyles = {
+      "purloined-letter": "gothic_analytical",
+      "antigone": "lyrical_tragedy",
+      "glass-alibi": "rain_noir",
+    };
+    const recStyle = state.activeWorldMeta?.recommendedStyle || defaultStyles[worldId];
+    if ($("styleSelect") && recStyle) {
+      $("styleSelect").value = recStyle;
+    }
+    runSolve();
+  }
+
+  /* ---------- STORY ARCHITECT (PROMPT -> LEAN WORLD) ---------- */
+
+  async function conjureNewWorld() {
+    const prompt = ($("architectPrompt")?.value || "").trim();
+    if (!prompt) {
+      $("architectStatus").textContent = "Type a story premise first (or click an example chip above).";
+      return;
+    }
+    const twistMode = $("architectTwist").value;
+    const provider = $("architectProvider").value;
+    const model =
+      provider === "ollama"
+        ? $("ollamaModelSelect")?.value
+        : $("apiModelInput")?.value?.trim() || undefined;
+    const apiKey = $("apiKeyInput")?.value?.trim() || undefined;
+
+    $("btnConjureWorld").disabled = true;
+    $("architectStatus").textContent =
+      provider === "instant"
+        ? "Synthesizing Lean 4 world & propositions..."
+        : `Architecting 3-plane Lean world via ${provider}... (may take 10–30s locally)`;
+
+    try {
+      const res = await apiPost("/api/world/conjure", {
+        prompt,
+        twistMode,
+        provider,
+        model,
+        apiKey,
+        depth: state.depth,
+      });
+      const newWorld = res.world;
+      // Upsert into state.worlds
+      const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
+      if (idx >= 0) state.worlds[idx] = newWorld;
+      else state.worlds.unshift(newWorld);
+
+      state.activeWorldId = newWorld.id;
+      state.activeWorldMeta = newWorld;
+      state.vowOverrides = {};
+      state.lawOverrides = {};
+      state.beliefOverrides = {};
+      state.customMode = false;
+      state.solveData = res.solved;
+      state.activePlotId = res.solved.plots?.[0]?.id || null;
+      state.activeBeatIdx = res.solved.plots?.[0]?.beats?.length || 0;
+
+      if ($("styleSelect") && newWorld.recommendedStyle) {
+        $("styleSelect").value = newWorld.recommendedStyle;
+      }
+
+      $("architectStatus").textContent =
+        `✓ Conjured «${newWorld.name}» (${newWorld.architectProvider}: ${newWorld.architectModel}) · Lean proved ${res.solved.plots.length} twist traces!`;
+      renderAll();
+      loadLegalFromActiveBeat();
+      autoLoadShowcaseOrReset();
+    } catch (err) {
+      $("architectStatus").textContent = `Architect error: ${err.message}`;
+    } finally {
+      $("btnConjureWorld").disabled = false;
+    }
+  }
+
+  async function verifyCustomPlotInLean() {
+    const plot = getActivePlot();
+    if (!plot || !state.activeWorldMeta?.custom) return;
+    const wires = plot.beats.map((b) => b.action.wire);
+    $("btnVerifyCustomLean").disabled = true;
+    $("btnVerifyCustomLean").textContent = "Checking Lean 4 kernel...";
+    try {
+      const res = await apiPost("/api/world/verify-lean", {
+        worldId: state.activeWorldId,
+        actionWires: wires,
+        plotTitle: plot.title,
+      });
+      $("leanModalTitle").textContent = res.proved
+        ? `✓ PROVED by Lean 4 Kernel (${res.elapsedMs} ms · 0 sorrys)`
+        : "✕ Lean 4 Kernel Reported Error";
+      $("leanModalMeta").textContent = `${res.theoremName} · ${res.filePath}`;
+      $("leanCodeOutput").textContent =
+        (res.compilerOutput ? `/* Compiler Output:\n${res.compilerOutput}\n*/\n\n` : "") +
+        res.leanCode;
+      $("leanProofModal").classList.remove("hidden");
+    } catch (err) {
+      alert("Lean verification failed: " + err.message);
+    } finally {
+      $("btnVerifyCustomLean").disabled = false;
+      $("btnVerifyCustomLean").textContent = "⊢ Kernel-Check .lean";
+    }
+  }
+
+  /* ---------- INTERACTIVE STORY DESIGN ARTIFACT (CLAUDE-DESIGNER STYLE) ---------- */
+
+  const SURPRISE_PREMISES = [
+    {
+      id: "lizards",
+      icon: "🦎",
+      title: "Orbital Lizard Biosphere",
+      desc: "Cold-blooded telepathic lizards tending amnesiac human specimens aboard a glass ark with a wild evolutionary twist.",
+      prompt: "A wild sci-fi short story about telepathic orbital lizards with a crazy twist at the end",
+      defaultStyle: "calvino_modernist",
+      defaultTwist: "inversion",
+    },
+    {
+      id: "monastery",
+      icon: "🕯",
+      title: "Memory-Erasing Relic Heist",
+      desc: "A candlelit cliffside monastery where whoever steals the silver reliquary forgets why they came.",
+      prompt: "A gothic monastery heist where the stolen relic erases the thief's memory and hides who commissioned the crime",
+      defaultStyle: "gothic_analytical",
+      defaultTwist: "epistemic",
+    },
+    {
+      id: "submarine",
+      icon: "🌊",
+      title: "Temporal Abyssal Submarine",
+      desc: "A deep-trench research crew realizes the encrypted sonar knocks belong to their own future selves.",
+      prompt: "A sci-fi submarine crew discovers their sonar echoes are warnings sent backward by their own future selves",
+      defaultStyle: "rain_noir",
+      defaultTwist: "aporia",
+    },
+    {
+      id: "desert",
+      icon: "🏛",
+      title: "Salt-Court Oath Tragedy",
+      desc: "An arid city-state where an unwritten hospitality vow collides head-on with a royal quarantine edict.",
+      prompt: "A mythic tragedy in a salt desert city where an ancient vow of hospitality collides with a lethal royal quarantine law",
+      defaultStyle: "lyrical_tragedy",
+      defaultTwist: "aporia",
+    },
+    {
+      id: "mirror",
+      icon: "🪞",
+      title: "The Counterfeit Auction",
+      desc: "Four art-world conspirators realize the sole authentic painting in the room is the forgery nobody claims.",
+      prompt: "A razor-sharp Parisian art-heist mystery where four conspirators realize the authentic masterpiece is disguised as an obvious forgery",
+      defaultStyle: "gothic_analytical",
+      defaultTwist: "supplement",
+    },
+  ];
+
+  const designer = {
+    step: 0, // 0: Premise, 1: Twist, 2: Voice, 3: Pacing, 4: Lean Prop Review
+    prompt: "",
+    premiseId: null,
+    twistMode: "surprise",
+    styleId: "calvino_modernist",
+    pages: 8,
+    sectionMode: "continuous",
+    maxSections: 3,
+    breakStyle: "ornament",
+    provider: "instant",
+    draftResult: null,     // { world, solved }
+    draftVowOverrides: {},
+  };
+
+  const DESIGNER_STEP_LABELS = ["1 · Premise", "2 · Twist", "3 · Voice", "4 · Pacing", "5 · Lean Props"];
+
+  function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function openDesigner(startStep = 0) {
+    designer.step = startStep;
+    const existingPrompt = ($("architectPrompt")?.value || "").trim();
+    if (existingPrompt) {
+      designer.prompt = existingPrompt;
+      designer.premiseId = "custom";
+    }
+    designer.provider = $("architectProvider")?.value || "ollama";
+    designer.draftResult = null;
+    designer.draftVowOverrides = {};
+    $("designerModal").classList.remove("hidden");
+    renderDesigner();
+  }
+
+  function closeDesigner() {
+    $("designerModal").classList.add("hidden");
+  }
+
+  function renderDesignerProgress() {
+    $("designerProgress").innerHTML = DESIGNER_STEP_LABELS.map((lbl, i) => {
+      const cls = i === designer.step ? "active" : i < designer.step ? "done" : "";
+      return `<span class="step-pip ${cls}">${i < designer.step ? "✓ " : ""}${lbl}</span>`;
+    }).join("");
+  }
+
+  function renderDesigner() {
+    renderDesignerProgress();
+    const stage = $("designerStage");
+    $("btnDesignerBack").disabled = designer.step === 0;
+    $("btnDesignerAutoStep").classList.toggle("hidden", designer.step === 4);
+    $("btnDesignerNext").textContent =
+      designer.step === 3
+        ? "✦ Draft Lean Propositions →"
+        : designer.step === 4
+        ? "⊢ Lock Axioms & Open in Lab"
+        : "Next →";
+
+    if (designer.step === 0) {
+      stage.innerHTML = `
+        <div class="designer-question">What kind of story world are we building?</div>
+        <div class="designer-sub">Pick a wild seed card, type your own premise below, or tell Wonder Engine to figure it out for you.</div>
+        <div class="choice-grid">
+          ${SURPRISE_PREMISES.map(
+            (p) => `
+            <button class="choice-card ${designer.premiseId === p.id ? "selected" : ""}" data-premise="${p.id}">
+              <div class="choice-head"><span class="choice-icon">${p.icon}</span><span>${p.title}</span></div>
+              <div class="choice-desc">${p.desc}</div>
+            </button>
+          `
+          ).join("")}
+          <button class="choice-card auto-card" data-premise="auto">
+            <div class="choice-head"><span class="choice-icon">✨</span><span>Figure it out for me</span></div>
+            <div class="choice-desc">Surprise me with an unexpected world &amp; premise right now.</div>
+          </button>
+        </div>
+        <div class="designer-custom-input">
+          <label for="designerCustomPrompt">Or describe your story in your own words:</label>
+          <textarea id="designerCustomPrompt" class="architect-input" rows="2" placeholder="e.g., A wild sci-fi short story about lizards with a crazy twist at the end...">${designer.prompt || ""}</textarea>
+        </div>
+      `;
+      stage.querySelectorAll(".choice-card").forEach((btn) => {
+        btn.onclick = () => {
+          const pid = btn.dataset.premise;
+          if (pid === "auto") {
+            designerAutoStep();
+            return;
+          }
+          const picked = SURPRISE_PREMISES.find((x) => x.id === pid);
+          if (picked) {
+            designer.premiseId = picked.id;
+            designer.prompt = picked.prompt;
+            designer.styleId = picked.defaultStyle;
+            designer.twistMode = picked.defaultTwist;
+            designer.step = 1;
+            renderDesigner();
+          }
+        };
+      });
+      $("designerCustomPrompt").oninput = (e) => {
+        designer.prompt = e.target.value;
+        designer.premiseId = "custom";
+      };
+      return;
+    }
+
+    if (designer.step === 1) {
+      const twists = [
+        { id: "inversion", icon: "🔄", title: "Lévi-Strauss Inversion", desc: "A structural chiasmus: hunter becomes prey, captor becomes captive, thief becomes blind." },
+        { id: "aporia", icon: "⚖️", title: "Tragic Aporia", desc: "Two inviolable character vows or symbolic laws collide head-on with zero clean escape." },
+        { id: "supplement", icon: "✦", title: "Derridean Supplement", desc: "A rigid binary deadlocks until an outsider introduces a reality-reframing third term." },
+        { id: "epistemic", icon: "👁", title: "Epistemic Shatter (Anagnorisis)", desc: "Asymmetric 2nd-order secrets collapse in a devastating reveal nobody saw coming." },
+        { id: "surprise", icon: "✨", title: "Figure it out for me", desc: "Let the Lean 4 proof searcher discover the highest-energy emergent twist automatically." },
+      ];
+      stage.innerHTML = `
+        <div class="designer-question">What mathematical twist should drive the climax?</div>
+        <div class="designer-sub">This shapes the inviolable vows, hidden facts, and symbolic laws proposed to Lean 4.</div>
+        <div class="choice-grid">
+          ${twists
+            .map(
+              (t) => `
+            <button class="choice-card ${t.id === "surprise" ? "auto-card" : ""} ${designer.twistMode === t.id ? "selected" : ""}" data-twist="${t.id}">
+              <div class="choice-head"><span class="choice-icon">${t.icon}</span><span>${t.title}</span></div>
+              <div class="choice-desc">${t.desc}</div>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+      stage.querySelectorAll(".choice-card").forEach((btn) => {
+        btn.onclick = () => {
+          designer.twistMode = btn.dataset.twist;
+          designer.step = 2;
+          renderDesigner();
+        };
+      });
+      return;
+    }
+
+    if (designer.step === 2) {
+      const voices = [
+        { id: "gothic_analytical", icon: "🖋", title: "Poe / Borges — Analytical", desc: "Candlelit geometry, mirrors, exactness, and cold psychological deduction." },
+        { id: "lyrical_tragedy", icon: "🪨", title: "Sophocles / Anne Carson", desc: "Spare limestone, dust, flint-sharp dialogue, and ancient mythic dread." },
+        { id: "rain_noir", icon: "🥃", title: "Chandler / Ballard — Noir", desc: "Rain on glass roofs, architectural chill, sharp dialogue, and epistemic paranoia." },
+        { id: "calvino_modernist", icon: "🪞", title: "Calvino / Modernist", desc: "Crystalline clarity, philosophical wit, graceful structural symmetry." },
+        { id: "auto", icon: "✨", title: "Figure it out for me", desc: "Auto-select the literary voice that best fits your premise." },
+      ];
+      stage.innerHTML = `
+        <div class="designer-question">How should the prose feel on the page?</div>
+        <div class="designer-sub">Sets the literary voice preset for Story Studio &amp; Prompt Pack exports.</div>
+        <div class="choice-grid">
+          ${voices
+            .map(
+              (v) => `
+            <button class="choice-card ${v.id === "auto" ? "auto-card" : ""} ${designer.styleId === v.id ? "selected" : ""}" data-voice="${v.id}">
+              <div class="choice-head"><span class="choice-icon">${v.icon}</span><span>${v.title}</span></div>
+              <div class="choice-desc">${v.desc}</div>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+      stage.querySelectorAll(".choice-card").forEach((btn) => {
+        btn.onclick = () => {
+          const vid = btn.dataset.voice;
+          designer.styleId = vid === "auto" ? pickRandom(["gothic_analytical", "lyrical_tragedy", "rain_noir", "calvino_modernist"]) : vid;
+          designer.step = 3;
+          renderDesigner();
+        };
+      });
+      return;
+    }
+
+    if (designer.step === 3) {
+      const pacings = [
+        { id: "tight5", icon: "📄", title: "Tight Short Story (~5 pp)", desc: "Continuous flow — 0 chapter breaks. Pure single-breath literary punch.", pages: 5, mode: "continuous", max: 1, style: "ornament" },
+        { id: "classic8", icon: "📖", title: "Magazine Story (~8 pp)", desc: "Continuous flow — 0 breaks. Classic New Yorker / Borges short story rhythm.", pages: 8, mode: "continuous", max: 1, style: "ornament" },
+        { id: "triptych12", icon: "✦", title: "Triptych (~12 pp · 2 breaks)", desc: "AI places 2 tasteful * * * breaks only at the sharpest dramatic pivots.", pages: 12, mode: "auto", max: 3, style: "ornament" },
+        { id: "novelette16", icon: "📚", title: "Novelette (~16 pp · I–III)", desc: "Longer literary arc with 3 Roman-numeral movements (I · II · III).", pages: 16, mode: "auto", max: 3, style: "roman" },
+        { id: "manual8", icon: "✂", title: "Custom Breaks (I'll place them)", desc: "Opens the manual break-placer ribbon so you choose every single cut.", pages: 8, mode: "manual", max: 3, style: "ornament" },
+        { id: "auto", icon: "✨", title: "Figure it out for me", desc: "Pick clean continuous short-story pacing (~8 pages, zero chapter clutter).", pages: 8, mode: "continuous", max: 1, style: "ornament" },
+      ];
+      stage.innerHTML = `
+        <div class="designer-question">Length &amp; section breaks?</div>
+        <div class="designer-sub">Keep it seamless with zero chapter breaks, let AI place 1–2 subtle pivots, or place cuts yourself.</div>
+        <div class="choice-grid">
+          ${pacings
+            .map(
+              (p) => `
+            <button class="choice-card ${p.id === "auto" ? "auto-card" : ""}" data-pace="${p.id}">
+              <div class="choice-head"><span class="choice-icon">${p.icon}</span><span>${p.title}</span></div>
+              <div class="choice-desc">${p.desc}</div>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+      stage.querySelectorAll(".choice-card").forEach((btn) => {
+        btn.onclick = () => {
+          const picked = pacings.find((x) => x.id === btn.dataset.pace);
+          if (picked) {
+            designer.pages = picked.pages;
+            designer.sectionMode = picked.mode;
+            designer.maxSections = picked.max;
+            designer.breakStyle = picked.style;
+            draftDesignerWorld();
+          }
+        };
+      });
+      return;
+    }
+
+    // Step 4: Review & Toggle Drafted Lean Propositions!
+    if (!designer.draftResult) {
+      stage.innerHTML = `
+        <div class="designer-question">Drafting Lean 4 Propositions...</div>
+        <div class="designer-sub">Synthesizing your 3-plane multi-matrix (Env × Inner × Extra) and searching for verified emergent twists...</div>
+      `;
+      return;
+    }
+
+    const w = designer.draftResult.world;
+    const s0 = w.initialState;
+    const plots = designer.draftResult.solved.plots || [];
+    const props = w.suggestedPropositions || [];
+    stage.innerHTML = `
+      <div class="designer-question">✦ ${w.name}</div>
+      <div class="designer-sub">${w.philosophicalFrame}</div>
+      <div class="badge-row" style="margin-bottom:10px">
+        <span class="pill pill-green">✓ Lean Proved ${plots.length} Twist Traces</span>
+        <span class="pill pill-cyan">${s0.agents.length} Characters</span>
+        <span class="pill pill-amber">${s0.env.items.length} Linear Chekhov Items</span>
+        <span class="pill pill-purple">${designer.pages} pp · ${designer.sectionMode}</span>
+        <button class="btn-link" id="btnRerollDraft" style="margin-left:auto">↻ Re-roll with Instant Architect</button>
+      </div>
+      <div class="designer-review-grid">
+        <div>
+          <div class="group-label">Proposed Lean 4 Propositions</div>
+          <div class="mutator-list">
+            ${props
+              .map(
+                (p) => `
+              <div class="prop-card">
+                <span class="pill pill-purple">${p.category}</span>
+                <div class="prop-hint">⊢ ${p.leanHint}</div>
+                <div class="muted">${p.explanation}</div>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+        <div>
+          <div class="group-label">Toggle Inviolable Vows Before Entering Lab</div>
+          <div class="mutator-list" id="designerVowList">
+            ${s0.inner.vows
+              .map((v) => {
+                const act = v.id in designer.draftVowOverrides ? designer.draftVowOverrides[v.id] : v.active;
+                return `
+                <label class="vow-item ${act ? "" : "disabled"}">
+                  <input type="checkbox" data-vid="${v.id}" ${act ? "checked" : ""} />
+                  <span><strong>${v.agent}:</strong> ${v.label}</span>
+                </label>
+              `;
+              })
+              .join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    stage.querySelectorAll("#designerVowList input").forEach((chk) => {
+      chk.onchange = (e) => {
+        designer.draftVowOverrides[e.target.dataset.vid] = e.target.checked;
+        renderDesigner();
+      };
+    });
+    const reroll = $("btnRerollDraft");
+    if (reroll) {
+      reroll.onclick = () => draftDesignerWorld("instant");
+    }
+  }
+
+  async function draftDesignerWorld(forceProvider = null) {
+    if (!designer.prompt.trim()) {
+      const p = pickRandom(SURPRISE_PREMISES);
+      designer.premiseId = p.id;
+      designer.prompt = p.prompt;
+    }
+    designer.step = 4;
+    designer.draftResult = null;
+    designer.draftVowOverrides = {};
+    renderDesigner();
+    $("btnDesignerNext").disabled = true;
+
+    const provider = forceProvider || $("architectProvider")?.value || "ollama";
+    const model =
+      provider === "ollama"
+        ? $("ollamaModelSelect")?.value
+        : $("apiModelInput")?.value?.trim() || undefined;
+    const apiKey = $("apiKeyInput")?.value?.trim() || undefined;
+
+    try {
+      const res = await apiPost("/api/world/conjure", {
+        prompt: designer.prompt,
+        twistMode: designer.twistMode,
+        provider,
+        model,
+        apiKey,
+        depth: state.depth,
+      });
+      designer.draftResult = res;
+      renderDesigner();
+    } catch (err) {
+      $("designerStage").innerHTML = `<div class="designer-question">Architect hiccup</div><p class="muted">${err.message}</p>`;
+    } finally {
+      $("btnDesignerNext").disabled = false;
+    }
+  }
+
+  async function commitDesignerToLab() {
+    if (!designer.draftResult) {
+      await draftDesignerWorld();
+      if (!designer.draftResult) return;
+    }
+    const newWorld = designer.draftResult.world;
+    const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
+    if (idx >= 0) state.worlds[idx] = newWorld;
+    else state.worlds.unshift(newWorld);
+
+    $("architectPrompt").value = designer.prompt;
+    $("architectTwist").value = designer.twistMode;
+    $("styleSelect").value = designer.styleId;
+    $("pagesSelect").value = String(designer.pages);
+    $("sectionModeSelect").value = designer.sectionMode;
+    $("maxSectionsSelect").value = String(designer.maxSections);
+    $("breakStyleSelect").value = designer.breakStyle;
+
+    state.sectionMode = designer.sectionMode;
+    state.maxSections = designer.maxSections;
+    state.breakStyle = designer.breakStyle;
+    state.manualBreaks = [];
+    updatePacingControls();
+
+    state.activeWorldId = newWorld.id;
+    state.activeWorldMeta = newWorld;
+    state.vowOverrides = { ...designer.draftVowOverrides };
+    state.lawOverrides = {};
+    state.beliefOverrides = {};
+    state.customMode = false;
+
+    closeDesigner();
+
+    if (Object.keys(state.vowOverrides).length > 0) {
+      await runSolve();
+    } else {
+      state.solveData = designer.draftResult.solved;
+      state.activePlotId = state.solveData.plots?.[0]?.id || null;
+      state.activeBeatIdx = state.solveData.plots?.[0]?.beats?.length || 0;
+      $("architectStatus").textContent = `✓ Built «${newWorld.name}» via Design Interview (${state.solveData.plots.length} Lean-verified plots)!`;
+      renderAll();
+      loadLegalFromActiveBeat();
+      autoLoadShowcaseOrReset();
+    }
+  }
+
+  function designerBack() {
+    if (designer.step > 0) {
+      designer.step -= 1;
+      renderDesigner();
+    }
+  }
+
+  function designerNext() {
+    if (designer.step === 0) {
+      if (!designer.prompt.trim()) {
+        const p = pickRandom(SURPRISE_PREMISES);
+        designer.premiseId = p.id;
+        designer.prompt = p.prompt;
+      }
+      designer.step = 1;
+      renderDesigner();
+    } else if (designer.step === 1 || designer.step === 2) {
+      designer.step += 1;
+      renderDesigner();
+    } else if (designer.step === 3) {
+      draftDesignerWorld();
+    } else {
+      commitDesignerToLab();
+    }
+  }
+
+  function designerAutoStep() {
+    if (designer.step === 0) {
+      const p = pickRandom(SURPRISE_PREMISES);
+      designer.premiseId = p.id;
+      designer.prompt = p.prompt;
+      designer.styleId = p.defaultStyle;
+      designer.twistMode = p.defaultTwist;
+      designer.step = 1;
+      renderDesigner();
+    } else if (designer.step === 1) {
+      designer.twistMode = pickRandom(["inversion", "aporia", "supplement", "epistemic"]);
+      designer.step = 2;
+      renderDesigner();
+    } else if (designer.step === 2) {
+      designer.styleId = pickRandom(["gothic_analytical", "lyrical_tragedy", "rain_noir", "calvino_modernist"]);
+      designer.step = 3;
+      renderDesigner();
+    } else if (designer.step === 3) {
+      designer.pages = 8;
+      designer.sectionMode = "continuous";
+      designer.maxSections = 1;
+      designer.breakStyle = "ornament";
+      draftDesignerWorld();
+    }
+  }
+
+  async function runFullAutoDesigner() {
+    const existingPrompt = ($("architectPrompt")?.value || "").trim();
+    const picked = pickRandom(SURPRISE_PREMISES);
+    designer.prompt = existingPrompt || picked.prompt;
+    designer.premiseId = existingPrompt ? "custom" : picked.id;
+    designer.twistMode = existingPrompt ? "surprise" : picked.defaultTwist;
+    designer.styleId = picked.defaultStyle;
+    designer.pages = 8;
+    designer.sectionMode = "continuous";
+    designer.maxSections = 1;
+    designer.breakStyle = "ornament";
+    $("designerModal").classList.remove("hidden");
+    await draftDesignerWorld("instant");
+    if (designer.draftResult) {
+      await commitDesignerToLab();
+    }
+  }
+
+  async function openTheorems() {
+    if (!state.theoremsData) {
+      state.theoremsData = await apiGet("/api/theorems");
+    }
+    const d = state.theoremsData;
+    $("theoremMeta").textContent = `Toolchain: ${d.leanToolchain} · ${d.theorems.length} machine-checked theorems · ${d.sorryCount} sorrys`;
+    $("theoremList").innerHTML = d.theorems
+      .map(
+        (t) => `
+      <div class="theorem-card">
+        <div class="theorem-head">
+          <span class="theorem-name">theorem ${t.name}</span>
+          <span class="pill pill-green">✓ ${t.status}</span>
+        </div>
+        <div class="theorem-file">${t.file}</div>
+        <p style="margin-top:5px;color:var(--text-dim);font-size:12.5px">${t.statement}</p>
+      </div>
+    `
+      )
+      .join("");
+    $("theoremModal").classList.remove("hidden");
+  }
+
+  async function init() {
+    $("toggleSupplements").onchange = (e) => {
+      state.allowSupplements = e.target.checked;
+      updateModePill();
+    };
+    $("depthSlider").oninput = (e) => {
+      state.depth = Number(e.target.value);
+      $("depthValue").textContent = `${state.depth} beats`;
+    };
+    $("btnSolve").onclick = runSolve;
+    $("btnResetMutations").onclick = () => {
+      state.vowOverrides = {};
+      state.lawOverrides = {};
+      state.beliefOverrides = {};
+      state.allowSupplements = true;
+      $("toggleSupplements").checked = true;
+      runSolve();
+    };
+    $("btnPrevBeat").onclick = () => {
+      if (state.activeBeatIdx > 0) {
+        state.activeBeatIdx -= 1;
+        renderTimeline();
+        renderInspector();
+        renderBookReader();
+        loadLegalFromActiveBeat();
+      }
+    };
+    $("btnNextBeat").onclick = () => {
+      const plot = getActivePlot();
+      if (plot && state.activeBeatIdx < plot.beats.length) {
+        state.activeBeatIdx += 1;
+        renderTimeline();
+        renderInspector();
+        renderBookReader();
+        loadLegalFromActiveBeat();
+      }
+    };
+    $("providerSelect").onchange = updateProviderInputs;
+    $("sectionModeSelect").onchange = (e) => {
+      state.sectionMode = e.target.value;
+      updatePacingControls();
+      renderBookReader();
+    };
+    $("maxSectionsSelect").onchange = (e) => {
+      state.maxSections = Number(e.target.value);
+      renderBookReader();
+    };
+    $("breakStyleSelect").onchange = (e) => {
+      state.breakStyle = e.target.value;
+      renderBookReader();
+    };
+    $("btnMarginTags").onclick = () => {
+      state.showMarginTags = !state.showMarginTags;
+      $("btnMarginTags").textContent = state.showMarginTags ? "⊢ Tags: On" : "⊢ Tags: Off";
+      renderBookReader();
+    };
+    $("btnWeaveStory").onclick = () => weaveCurrentStory(null, false);
+    $("btnPromptPack").onclick = downloadPromptPack;
+    $("btnDownloadBook").onclick = downloadBookMarkdown;
+    $("btnPaperTheme").onclick = () => {
+      state.paperMode = !state.paperMode;
+      $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
+      renderBookReader();
+    };
+    updatePacingControls();
+    $("btnTheorems").onclick = openTheorems;
+    $("btnCloseModal").onclick = () => $("theoremModal").classList.add("hidden");
+    $("modalBackdrop").onclick = () => $("theoremModal").classList.add("hidden");
+    $("btnConjureWorld").onclick = conjureNewWorld;
+    $("btnVerifyCustomLean").onclick = verifyCustomPlotInLean;
+    $("btnCloseLeanModal").onclick = () => $("leanProofModal").classList.add("hidden");
+    $("leanModalBackdrop").onclick = () => $("leanProofModal").classList.add("hidden");
+    $("btnOpenDesigner").onclick = () => openDesigner(0);
+    $("btnAskMe").onclick = () => openDesigner(0);
+    $("btnFigureItOut").onclick = runFullAutoDesigner;
+    $("btnCloseDesigner").onclick = closeDesigner;
+    $("designerBackdrop").onclick = closeDesigner;
+    $("btnDesignerBack").onclick = designerBack;
+    $("btnDesignerNext").onclick = designerNext;
+    $("btnDesignerAutoStep").onclick = designerAutoStep;
+    $("btnDesignerAutoAll").onclick = runFullAutoDesigner;
+    document.querySelectorAll(".prompt-chip").forEach((chip) => {
+      chip.onclick = () => {
+        $("architectPrompt").value = chip.dataset.prompt || "";
+      };
+    });
+
+    const [worldsRes, theoremsRes, providersRes] = await Promise.all([
+      apiGet("/api/worlds"),
+      apiGet("/api/theorems"),
+      apiGet("/api/story/providers"),
+    ]);
+    state.worlds = worldsRes.worlds || [];
+    state.theoremsData = theoremsRes;
+    state.providersData = providersRes;
+
+    // Populate styles & detected Ollama models
+    $("styleSelect").innerHTML = (providersRes.styles || [])
+      .map((st) => `<option value="${st.id}">${st.name}</option>`)
+      .join("");
+    const oModels = providersRes.ollamaModels || [];
+    $("ollamaModelSelect").innerHTML = oModels.length
+      ? oModels.map((m) => `<option value="${m}">${m}</option>`).join("")
+      : `<option value="qwen2.5-coder:7b">No Ollama models detected</option>`;
+    updateProviderInputs();
+
+    $("theoremBtnLabel").textContent = `${theoremsRes.theorems.length} Theorems · ${theoremsRes.sorryCount} sorrys`;
+    if (state.worlds.length) {
+      selectWorld(state.worlds[0].id);
+    }
+  }
+
+  init().catch((err) => {
+    $("solveStatus").textContent = `Startup failed: ${err.message}`;
+  });
+})();

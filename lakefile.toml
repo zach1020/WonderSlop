@@ -1,0 +1,10 @@
+name = "wonder_engine"
+version = "0.1.0"
+defaultTargets = ["Wonder", "wonder-engine"]
+
+[[lean_lib]]
+name = "Wonder"
+
+[[lean_exe]]
+name = "wonder-engine"
+root = "Main"

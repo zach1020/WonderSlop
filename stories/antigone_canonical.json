@@ -1,0 +1,186 @@
+{
+  "id": "antigone_canonical_showcase",
+  "worldId": "antigone",
+  "plotId": "canonical",
+  "title": "Dust Against Brass",
+  "subtitle": "A Short Story Tethered to the Lean 4 Proof of Antigone's Aporia · Sophocles / Anne Carson",
+  "archetype": "Structural Tragedy & Formal Aporia",
+  "style": "Sophocles / Anne Carson — Lyrical Tragedy",
+  "provider": "showcase",
+  "model": "wonder-anthology-v1",
+  "badges": [
+    "LEAN VERIFIED",
+    "TRAGIC APORIA",
+    "CHEKHOV PAYOFF"
+  ],
+  "verified": true,
+  "wordCount": 1461,
+  "bookPages": 5.3,
+  "chapters": [
+    {
+      "index": 0,
+      "beatStep": 0,
+      "chapterLabel": "Prologue",
+      "title": "Two Laws Carved on Opposite Sides of Dawn",
+      "plane": "premise",
+      "leanRule": "Γ₀ (Initial Axiomatic Matrix)",
+      "dramaticTags": [
+        "PREMISE Γ₀"
+      ],
+      "paragraphs": [
+        "Before the sun cleared the limestone ridge above Thebes, the war was already quiet, yet nothing in the city could rest. Inside the palace courtyard, where smoke from the victory braziers still clung to the bronze doors, King Creon stood with the heavy brass tablet of his first decree resting against his forearm. Every letter had been struck deep into the metal so no wind could erase it: Eteocles would sleep beneath carved marble, while Polynices—who had marched against his own gates—would lie unburied on the open plain, food for dogs and salt wind.",
+        "Creon believed the decree was clean as geometry. A city survives by drawing a line between friend and traitor; erase that line, and the walls fall inward. Standing near the columns, Ismene kept her palms pressed flat against her ribs, trembling beneath the weight of that same brass law. She knew in the quiet bone of her chest that the edict was cruel, yet her vow of obedience held her feet to the cold floor. Beside her stood Haemon, Creon's son and Antigone's betrothed, saying nothing while his father spoke of order. Creon looked at Haemon's still jaw and read consent into the silence. He did not know what the weavers and bakers were whispering behind shuttered doors before dawn; he did not imagine that his own son already thought the brass tablet rotted with injustice.",
+        "Out beyond the seventh gate, where dry thistles rattled across the battlefield plain, Antigone knelt alone in the gray half-light. In the hollow of her wool cloak she carried a single earthen vessel filled with fine, dry funeral dust—barely enough to fill two cupped palms, yet heavy with an older grammar than any king's hammer. Above the city stood the stone vault waiting in the cliffs, its iron seal still unfastened. Between the plain and the palace, two laws that could never occupy the same room were already moving toward collision."
+      ],
+      "audit": {
+        "wordCount": 321,
+        "targetWords": 350,
+        "estimatedPages": 1.17,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 1,
+      "beatStep": 1,
+      "chapterLabel": "Chapter I",
+      "title": "Three Handfuls of Dry Earth",
+      "plane": "env",
+      "leanRule": "useChekhov|antigone|funeral_dust|antigone|polynices_buried",
+      "dramaticTags": [
+        "CHEKHOV PAYOFF",
+        "IRONY RISING"
+      ],
+      "paragraphs": [
+        "The plain was empty except for crows circling high in the pale glare and the guards dozing upwind behind a ridge of broken shields. Antigone did not rush. Panic belongs to thieves, and she was not stealing anything from the state; she was returning a dead man to the dark earth that had lent him breath.",
+        "She unlatched the earthen jar. The dust inside was warm from her own body. With both hands she lifted it and let the pale grains slip between her fingers across her brother's motionless chest, once, twice, a third time—a thin, dry veil, barely thick enough to mute the glare of morning sun, yet total in the eyes of the dead. No shovel had cut the ground; no marble slab rose above him. Still, the vessel in her hands was now hollow, its charge spent forever into the wind and soil.",
+        "Something irreversible had entered the physical world. Polynices was no longer unburied. Up on the acropolis, Creon still stood beside his unblemished brass tablet, wholly ignorant that the ground beneath his edict had just cracked open in silence."
+      ],
+      "audit": {
+        "wordCount": 184,
+        "targetWords": 250,
+        "estimatedPages": 0.67,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 2,
+      "beatStep": 2,
+      "chapterLabel": "Chapter II",
+      "title": "The Unwritten Grammar",
+      "plane": "extra",
+      "leanRule": "defyLaw|antigone|state_edict",
+      "dramaticTags": [
+        "SYMBOLIC RUPTURE"
+      ],
+      "paragraphs": [
+        "A dusty whirlwind lifted off the dry stones, blinding the sentries for a dozen heartbeats. When the grit settled, they saw her standing upright beside the body, making no effort to flee into the olive groves. Her hands were gray with the spent earth, her face austere as carved slate.",
+        "'You heard the herald's proclamation,' the captain stammered, half-raising his spear as though the brass law itself might shield him from her stillness. 'Did you not know the penalty?'",
+        "'I knew it before the herald opened his mouth,' Antigone answered, her voice carrying cleanly over the scrub grass. 'Your king's decree was forged yesterday. It did not come down from Zeus, nor did Justice who sits with the dead beneath the floor of the world ever carve such rules for mortals. I have longer to please the dead than the living.'",
+        "She stepped forward of her own accord, holding out her dust-stained wrists. She was not merely breaking the state's command in secret; she was tearing its authority open in broad daylight, naming the edict smaller than the bloodline it sought to govern. Far off in the palace, word was already running faster than any horse, turning Creon's suspicion into cold, metallic fury."
+      ],
+      "audit": {
+        "wordCount": 203,
+        "targetWords": 260,
+        "estimatedPages": 0.74,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 3,
+      "beatStep": 3,
+      "chapterLabel": "Chapter III",
+      "title": "Across the Marble Threshold",
+      "plane": "env",
+      "leanRule": "move|antigone|palace",
+      "dramaticTags": [],
+      "paragraphs": [
+        "They marched her through the lion gate and up the terraced steps into the Theban palace, where the shadows of the colonnade lay like iron bars across the flagstones. Ismene pressed her knuckles to her mouth as her sister entered, bound yet looking taller than the armed men beside her. Haemon did not move from his pillar, though the color drained from beneath his eyes.",
+        "Creon rose from the carved chair, the brass decree gleaming dully at his side. For a long moment neither uncle nor niece spoke. Dust from the battlefield fell from the hem of Antigone's cloak onto the swept palace marble—two worlds occupying the exact same square of stone, each refusing to yield a millimeter of its claim."
+      ],
+      "audit": {
+        "wordCount": 121,
+        "targetWords": 200,
+        "estimatedPages": 0.44,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 4,
+      "beatStep": 4,
+      "chapterLabel": "Chapter IV",
+      "title": "What the Alleys Whisper After Dark",
+      "plane": "inner",
+      "leanRule": "confess|haemon|creon|city_mourns_antigone",
+      "dramaticTags": [
+        "VEIL LIFTED"
+      ],
+      "paragraphs": [
+        "Before the sentence could drop from Creon's lips, Haemon stepped out from the shadow of the column. He carried no blade and spoke with the careful deference of a son who still hoped reason might bend iron without snapping it. Yet his heart was already bound by an oath he could not break: he would never betray Antigone.",
+        "'Father,' Haemon said quietly, keeping his gaze level with the King's, 'your frown frightens the citizens out of speaking plain words to your face. But I walk the lower streets in the dark, where no herald hears. I can tell you what Thebes is saying tonight.'",
+        "Creon's knuckles whitened along the arm of his chair. 'The city obeys its helm.'",
+        "'The city is mourning her,' Haemon replied, each word landing like a pebble dropped down a deep well. 'They say no woman ever deserved a harsher death for a more noble act—that she would not leave her own brother torn by dogs on the plain, and that she deserves a crown of gold rather than a sentence of stone. Do not think only one voice holds the truth, Father. Trees that refuse to bend in the winter torrent are torn up root and branch.'",
+        "For the first time since dawn, the veil fell from Creon's eyes. He saw that his son was not echoing him, and that the silence of Thebes had never been consent—it had been grief holding its breath. Yet truth did not soften the King; instead, knowing that the city watched him only hardened the terrible geometry of his oath to the Polis."
+      ],
+      "audit": {
+        "wordCount": 264,
+        "targetWords": 290,
+        "estimatedPages": 0.96,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 5,
+      "beatStep": 5,
+      "chapterLabel": "Chapter V",
+      "title": "The Sentence That Locks the Room",
+      "plane": "extra",
+      "leanRule": "enforceLaw|creon|state_edict|antigone",
+      "dramaticTags": [
+        "SOVEREIGN FORCE",
+        "APORIA TRIGGERED"
+      ],
+      "paragraphs": [
+        "'Am I to rule this city by the judgment of the street, or by my own?' Creon's voice rang off the high timber rafters, thin and vibrating like struck bronze. If he yielded now, his brass decree became paper; every oath he had sworn to keep Thebes standing after civil war would collapse into anarchy. And yet, if he struck Antigone down, he shattered his own son's heart and tore the kinship of his own house to pieces.",
+        "He looked at Antigone. She offered him no tear, no plea, no loophole through which mercy might masquerade as victory. She stood wholly inside her divine law; he stood wholly inside his civic law. Neither axiom possessed a door.",
+        "'Take her beyond the untrodden path,' Creon commanded, his face turning gray as the limestone walls. 'Seal her living inside the stone vault with just enough bread to keep blood-pollution off the city's hands. Let her pray to Hades—the only god she honors—and see whether the dead can unfasten iron.'",
+        "The moment the decree left his throat, the air in the hall seemed to freeze solid. Haemon turned without another word, his trust in his father severed clean to the root; Ismene wept against the pillar, trapped inside an obedience that had saved no one; and Creon stood alone beside his brass tablet, discovering too late that enforcing the law had not resolved the conflict—it had locked every soul in the palace inside an unbreakable contradiction."
+      ],
+      "audit": {
+        "wordCount": 243,
+        "targetWords": 290,
+        "estimatedPages": 0.88,
+        "jargonFree": true,
+        "leaks": []
+      }
+    },
+    {
+      "index": 6,
+      "beatStep": 5,
+      "chapterLabel": "Coda",
+      "title": "The Scales of Thebes",
+      "plane": "coda",
+      "leanRule": "PlotProof Γ₀ ⊢ Γ₅ (Formal Aporia Reached)",
+      "dramaticTags": [
+        "LEAN VERIFIED",
+        "TRAGIC APORIA",
+        "CHEKHOV PAYOFF"
+      ],
+      "paragraphs": [
+        "Evening fell purple over the seven gates. On the plain, three handfuls of pale earth still lay undisturbed over Polynices' breast, proof that a single human gesture could outlast an army. In the cliffside, the iron seal waited cold and dark across the mouth of the vault.",
+        "Inside the palace, no one had broken their oath, no one had cheated the rules of the world, and every step had followed from the last with the cold mercy of a proof—and precisely because every vow held fast, the house stood at the edge of ruin. Without a voice from outside the binary—without some unforeseen third rite capable of unmaking the war between hearth and crown—Thebes could only wait for the silence of the stone to answer."
+      ],
+      "audit": {
+        "wordCount": 125,
+        "targetWords": 180,
+        "estimatedPages": 0.45,
+        "jargonFree": true,
+        "leaks": []
+      }
+    }
+  ]
+}

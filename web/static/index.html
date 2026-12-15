@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wonder Engine — Formal Narrative Calculus (Lean 4)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-sigil">⊢</div>
+      <div>
+        <h1>WONDER ENGINE</h1>
+        <p class="subtitle">Formal Narrative Calculus · <span>Env × Inner × Extra</span> · Lean 4.36.0</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn btn-accent" id="btnOpenDesigner" title="Interactive step-by-step story interview (with 'Figure it out for me' mode)">
+        ✦ Design Interview
+      </button>
+      <div class="mode-pill" id="modeBadge" title="Toggle Derridean Supplements in the left panel">
+        <span class="dot"></span>
+        <span id="modeBadgeText">Derrida Play Mode</span>
+      </div>
+      <button class="btn btn-ghost" id="btnTheorems">
+        <span class="check-icon">✓</span>
+        <span id="theoremBtnLabel">9 Theorems · 0 sorrys</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT COLUMN: WORLD ARCHITECT & AXIOM MUTATOR -->
+    <aside class="panel panel-left">
+      <section class="card architect-card">
+        <div class="section-head">
+          <h2>✦ Story Architect</h2>
+          <span class="pill pill-purple">Prompt → Lean</span>
+        </div>
+        <p class="section-sub" style="margin-bottom:8px">Describe any wild premise in your own words. Wonder Engine proposes Lean 4 propositions, vows, twists, and a 3-plane matrix.</p>
+        <textarea id="architectPrompt" class="architect-input" rows="3" placeholder="e.g., A wild sci-fi short story about lizards with a crazy twist at the end..."></textarea>
+        <div class="prompt-chips">
+          <button class="prompt-chip" data-prompt="A wild sci-fi short story about telepathic orbital lizards with a crazy twist at the end">🦎 Lizard Sci-Fi Twist</button>
+          <button class="prompt-chip" data-prompt="A gothic monastery heist where the stolen relic erases the thief's memory">🕯 Memory Heist</button>
+          <button class="prompt-chip" data-prompt="A submarine crew discovers their sonar echoes are coming from their own future selves">🌊 Temporal Sub</button>
+        </div>
+        <div class="architect-grid">
+          <div class="studio-field">
+            <label for="architectTwist">Twist Bias</label>
+            <select id="architectTwist">
+              <option value="surprise">Surprise Me</option>
+              <option value="inversion">Lévi-Strauss Inversion</option>
+              <option value="aporia">Tragic Aporia</option>
+              <option value="supplement">Derridean Supplement</option>
+              <option value="epistemic">Epistemic Betrayal</option>
+            </select>
+          </div>
+          <div class="studio-field">
+            <label for="architectProvider">Architect Brain</label>
+            <select id="architectProvider">
+              <option value="ollama">Local Ollama</option>
+              <option value="instant">Instant Creative</option>
+              <option value="gemini">Gemini API</option>
+              <option value="openai">OpenAI API</option>
+            </select>
+          </div>
+        </div>
+        <div class="architect-cta-row">
+          <button class="btn btn-primary" id="btnConjureWorld">
+            ✦ Conjure World
+          </button>
+          <button class="btn btn-accent" id="btnAskMe" title="Interactive designer card that asks what you want — or figures it out for you">
+            ? Ask Me
+          </button>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btnFigureItOut" style="width:100%;justify-content:center;margin-top:6px">
+          🎲 Just Figure Everything Out For Me
+        </button>
+        <div id="architectStatus" class="story-status muted"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>I. Literary Worlds</h2>
+          <span class="pill pill-dim" id="worldCountPill">3 Verified</span>
+        </div>
+        <div id="worldList" class="world-list"></div>
+        <p id="worldPhilosophy" class="philosophy-blurb"></p>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>II. Axiom & Matrix Mutator</h2>
+          <button class="btn-link" id="btnResetMutations">Reset</button>
+        </div>
+
+        <div class="control-row toggle-row">
+          <div>
+            <div class="control-title">Derridean Supplements</div>
+            <div class="control-hint">Allow frame-breaking signifiers under Aporia</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggleSupplements" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="control-row">
+          <div class="control-head">
+            <span class="control-title">Proof Search Depth</span>
+            <span class="mono" id="depthValue">5 beats</span>
+          </div>
+          <input type="range" id="depthSlider" min="3" max="7" value="5" />
+        </div>
+
+        <div class="mutator-group">
+          <div class="group-label">Inviolable Character Vows <span class="hint">(toggle to test counterfactuals)</span></div>
+          <div id="vowMutatorList" class="mutator-list"></div>
+        </div>
+
+        <div class="mutator-group">
+          <div class="group-label">Symbolic Laws <span class="hint">(Extra-Thought)</span></div>
+          <div id="lawMutatorList" class="mutator-list"></div>
+        </div>
+
+        <div class="mutator-group">
+          <div class="group-label">Initial Beliefs <span class="hint">(Inner-Thought — click to flip)</span></div>
+          <div id="beliefMutatorList" class="belief-chip-grid"></div>
+        </div>
+
+        <div class="solve-actions">
+          <button class="btn btn-primary" id="btnSolve">
+            ⊢ Prove Emergent Plots
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- CENTER COLUMN: PROOF TRACES, INTERACTIVE STEPPER & PROSE -->
+    <section class="panel panel-center">
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2>III. Discovered Plot Proofs</h2>
+            <p class="section-sub" id="solveStatus">Machine-checked derivations from current axioms</p>
+          </div>
+          <div class="badge-row" id="canonicalWarning"></div>
+        </div>
+        <div id="plotTabs" class="plot-tabs"></div>
+        <div id="suggestedPropsBox" class="suggested-props hidden"></div>
+      </div>
+
+      <div class="card timeline-card">
+        <div class="section-head">
+          <div>
+            <h2 id="activePlotTitle">Select a Plot Proof</h2>
+            <div id="activePlotBadges" class="badge-row"></div>
+          </div>
+          <div class="timeline-controls">
+            <button class="btn btn-sm btn-accent hidden" id="btnVerifyCustomLean" title="Emit Wonder/Worlds/Generated/*.lean and machine-check with Lean 4">⊢ Kernel-Check .lean</button>
+            <button class="btn btn-sm btn-ghost" id="btnPrevBeat">← Prev</button>
+            <span class="mono step-counter" id="stepCounter">t = 0</span>
+            <button class="btn btn-sm btn-ghost" id="btnNextBeat">Next →</button>
+          </div>
+        </div>
+
+        <!-- BEAT LIST -->
+        <div id="beatList" class="beat-list"></div>
+
+        <!-- INTERACTIVE BRANCHING / BLOCKED PLOT HOLES -->
+        <div class="sandbox-split">
+          <div class="sandbox-box">
+            <div class="group-label">
+              Fork From Beat <span class="mono" id="forkStepLabel">t=0</span> · Lean-Legal Next Steps
+            </div>
+            <div id="legalNextList" class="action-pick-list"></div>
+          </div>
+          <div class="sandbox-box blocked-box">
+            <div class="group-label">
+              Blocked Plot Holes <span class="hint">(Inviolable Axioms Enforced by Lean)</span>
+            </div>
+            <div id="blockedList" class="blocked-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STORY STUDIO & PROOF-SYNCED BOOK READER -->
+      <div class="card prose-card" id="storyStudioCard">
+        <div class="section-head">
+          <div>
+            <h2>IV. Story Studio &amp; Book Reader</h2>
+            <p class="section-sub">Wrap verified Lean 4 proof traces in 5–20 book pages of literary prose · click any chapter to sync the 3-plane matrix</p>
+          </div>
+          <div class="prose-actions">
+            <button class="btn btn-sm btn-ghost" id="btnMarginTags" title="Show or hide subtle Lean proof anchors in the reader">⊢ Tags: On</button>
+            <button class="btn btn-sm btn-ghost" id="btnPaperTheme" title="Toggle Cream Paper / Obsidian Ink">☀ Paper</button>
+            <button class="btn btn-sm btn-ghost" id="btnPromptPack" title="Download Scene-by-Scene Lean Prompt Pack">☰ Prompt Pack</button>
+            <button class="btn btn-sm btn-ghost" id="btnDownloadBook" title="Download Story as Markdown">↓ Story .md</button>
+          </div>
+        </div>
+
+        <div class="studio-toolbar">
+          <div class="studio-field">
+            <label for="mediumSelect">Medium IR</label>
+            <select id="mediumSelect">
+              <option value="short_story">Short Story (v1 · 5–20 pages)</option>
+              <option value="screenplay" disabled>Screenplay / Film (Next)</option>
+              <option value="visual_short" disabled>Visual Short Shot-List (Next)</option>
+              <option value="game_script" disabled>Game Dialogue Graph (Next)</option>
+            </select>
+          </div>
+          <div class="studio-field">
+            <label for="styleSelect">Literary Voice</label>
+            <select id="styleSelect"></select>
+          </div>
+          <div class="studio-field">
+            <label for="pagesSelect">Target Length</label>
+            <select id="pagesSelect">
+              <option value="5">~5 pages (1,375 words)</option>
+              <option value="8" selected>~8 pages (2,200 words)</option>
+              <option value="12">~12 pages (3,300 words)</option>
+              <option value="16">~16 pages (4,400 words)</option>
+              <option value="20">~20 pages (5,500 words)</option>
+            </select>
+          </div>
+          <div class="studio-field">
+            <label for="providerSelect">Weaver Engine</label>
+            <select id="providerSelect">
+              <option value="showcase">Anthology Showcase (Instant)</option>
+              <option value="ollama">Local Ollama</option>
+              <option value="gemini">Gemini API (BYOK)</option>
+              <option value="openai">OpenAI API (BYOK)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- SECTION BREAK / PACING CONTROLS -->
+        <div class="pacing-bar">
+          <div class="studio-field">
+            <label for="sectionModeSelect">Section Breaks</label>
+            <select id="sectionModeSelect">
+              <option value="continuous" selected>Continuous (No breaks)</option>
+              <option value="auto">AI-Placed Breaks (Smart)</option>
+              <option value="manual">Custom Breaks (You place)</option>
+            </select>
+          </div>
+          <div class="studio-field hidden" id="maxSectionsWrap">
+            <label for="maxSectionsSelect">Max Parts</label>
+            <select id="maxSectionsSelect">
+              <option value="2">2 parts (1 break)</option>
+              <option value="3" selected>3 parts (2 breaks)</option>
+              <option value="4">4 parts (3 breaks)</option>
+            </select>
+          </div>
+          <div class="studio-field hidden" id="breakStyleWrap">
+            <label for="breakStyleSelect">Break Style</label>
+            <select id="breakStyleSelect">
+              <option value="ornament" selected>* * * (Literary Dinkus)</option>
+              <option value="roman">I · II · III (Roman)</option>
+              <option value="titled">Titled Movements</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- MANUAL BREAK-PLACER RIBBON (shown in Custom Breaks mode) -->
+        <div id="manualBreakRibbon" class="break-ribbon hidden"></div>
+
+        <div class="studio-subbar">
+          <div class="studio-field hidden" id="ollamaModelWrap">
+            <label for="ollamaModelSelect">Ollama Model</label>
+            <select id="ollamaModelSelect"></select>
+          </div>
+          <div class="studio-field hidden" id="apiKeyWrap">
+            <label for="apiKeyInput">API Key (session only)</label>
+            <input type="password" id="apiKeyInput" placeholder="Paste key (or set env var)" />
+          </div>
+          <div class="studio-field hidden" id="apiModelWrap">
+            <label for="apiModelInput">Model Name</label>
+            <input type="text" id="apiModelInput" placeholder="gemini-2.5-flash / gpt-4.1" />
+          </div>
+          <div class="studio-cta">
+            <button class="btn btn-primary" id="btnWeaveStory">✦ Weave Multi-Page Short Story</button>
+          </div>
+        </div>
+
+        <div id="storyStatus" class="story-status muted"></div>
+
+        <!-- TYPESET BOOK VIEWPORT -->
+        <article id="bookReader" class="book-reader ink-mode">
+          <p class="muted">Select a plot proof and click <strong>Weave Multi-Page Short Story</strong> (or open <em>The Purloined Letter</em> / <em>Antigone's Aporia</em> canonical proof to read the handcrafted showcase anthology immediately).</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: LIVE 3-PLANE MULTI-MATRIX INSPECTOR -->
+    <aside class="panel panel-right">
+      <section class="card metrics-card">
+        <div class="section-head">
+          <h2>V. Live Multi-Matrix</h2>
+          <span class="mono pill pill-cyan" id="inspectorStepBadge">t = 0</span>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div id="aporiaBanner" class="aporia-banner hidden"></div>
+
+        <div class="sparkline-wrap">
+          <div class="group-label">Dramatic Irony (cyan) vs. Structural Tension (amber) across time</div>
+          <svg id="tensionSparkline" viewBox="0 0 360 92" class="sparkline"></svg>
+        </div>
+      </section>
+
+      <!-- PLANE 1: ENVIRONMENT -->
+      <section class="card plane-card plane-env">
+        <div class="plane-header">
+          <span class="plane-tag tag-env">PLANE 1 · ENV</span>
+          <span class="plane-sub">The Real · Spatial Graph & Linear Chekhov Items</span>
+        </div>
+        <div id="envLocations" class="loc-grid"></div>
+        <div class="group-label mt-sm">Objective World Facts</div>
+        <div id="envFacts" class="fact-pill-list"></div>
+      </section>
+
+      <!-- PLANE 2: INNER-THOUGHT -->
+      <section class="card plane-card plane-inner">
+        <div class="plane-header">
+          <span class="plane-tag tag-inner">PLANE 2 · INNER</span>
+          <span class="plane-sub">Epistemic Tensor · 1st & 2nd-Order Theory of Mind</span>
+        </div>
+        <div id="innerBeliefMatrix" class="matrix-wrap"></div>
+        <div class="group-label mt-sm">3D Slice — What A Thinks B Believes</div>
+        <div id="innerMetaList" class="meta-list"></div>
+      </section>
+
+      <!-- PLANE 3: EXTRA-THOUGHT -->
+      <section class="card plane-card plane-extra">
+        <div class="plane-header">
+          <span class="plane-tag tag-extra">PLANE 3 · EXTRA</span>
+          <span class="plane-sub">Symbolic Matrix · Relations, Laws & Lévi-Strauss Poles</span>
+        </div>
+        <div id="extraRelationMatrix" class="matrix-wrap"></div>
+        <div class="group-label mt-sm">Lévi-Strauss / Greimas Semiotic Oppositions</div>
+        <div id="extraOppositions" class="opp-list"></div>
+        <div class="group-label mt-sm">Symbolic Laws & Derridean Supplements</div>
+        <div id="extraLaws" class="law-status-list"></div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- THEOREM LEDGER MODAL -->
+  <div id="theoremModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-content">
+      <div class="section-head">
+        <div>
+          <h2>Lean 4 Machine-Checked Theorem Ledger</h2>
+          <p class="section-sub" id="theoremMeta">Compiled with leanprover/lean4:v4.36.0 · 0 sorrys</p>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="btnCloseModal">✕ Close</button>
+      </div>
+      <div id="theoremList" class="theorem-list"></div>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE STORY DESIGN ARTIFACT (CLAUDE-DESIGNER STYLE INTERVIEW) -->
+  <div id="designerModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="designerBackdrop"></div>
+    <div class="modal-content designer-artifact">
+      <div class="designer-top">
+        <div class="designer-brand">
+          <span class="pill pill-purple">✦ INTERACTIVE STORY ARTIFACT</span>
+          <div id="designerProgress" class="designer-steps"></div>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="btnCloseDesigner">✕ Close</button>
+      </div>
+
+      <div id="designerStage" class="designer-stage"></div>
+
+      <div class="designer-footer">
+        <div class="designer-footer-left">
+          <button class="btn btn-sm btn-ghost" id="btnDesignerBack">← Back</button>
+          <button class="btn btn-sm btn-ghost" id="btnDesignerAutoAll">🎲 Figure EVERYTHING out for me</button>
+        </div>
+        <div class="designer-footer-right">
+          <button class="btn btn-sm btn-accent" id="btnDesignerAutoStep">✨ Figure this step out</button>
+          <button class="btn btn-sm btn-primary" id="btnDesignerNext" style="width:auto">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM LEAN PROOF MODAL -->
+  <div id="leanProofModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="leanModalBackdrop"></div>
+    <div class="modal-content">
+      <div class="section-head">
+        <div>
+          <h2 id="leanModalTitle">Lean 4 Custom Story Theorem</h2>
+          <p class="section-sub" id="leanModalMeta"></p>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="btnCloseLeanModal">✕ Close</button>
+      </div>
+      <pre id="leanCodeOutput" class="lean-code-block"></pre>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
