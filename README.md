@@ -29,14 +29,16 @@
   - **Antigone's Aporia** (`Wonder/Worlds/Antigone.lean`) — Sophocles / Hegel / Derrida clash of Polis vs. Oikos (`antigone_tragic_aporia_reachable`, `antigone_supplement_escape`).
   - **The Glass Alibi** (`Wonder/Worlds/NoirChamber.lean`) — Original neo-noir chamber sandbox (`noir_chamber_twist_proof`).
 
-### 2. Story Architect & Interactive Design Interview Artifact
-- **Prompt → Lean 4 Propositions:** Describe any wild premise in your own words (e.g., *"a wild sci-fi short story about telepathic orbital lizards with a crazy twist at the end"*). WonderSlop synthesizes a validated 3-plane `.wspec` world, suggests Lean propositions, solves emergent twist traces in milliseconds, and can emit + **live kernel-check a standalone `.lean` theorem file** (`lake env lean`, 0 `sorry`s).
-- **Interactive Design Interview (Claude-Designer Style):** 5-step visual card interview (`Premise → Twist → Voice → Length & Breaks → Lean Prop Review`) with per-step **✨ Figure this step out** and 1-click **🎲 Figure EVERYTHING out for me**.
+### 2. Calm Writer Studio (Default) + 1-Click `🔬 Formal Lab` Toggle
+- **Writer-Friendly Default:** Opens into a serene, cream-paper literary studio (*Read & Weave*, *Continue My Draft*, *New Story*) with plain-English controls — keeping all matrices, wire codes, theorem ledgers, and blocked-plot-hole controls tucked cleanly behind a single **`🔬 Formal Lab`** toggle.
+- **Half-Baked Draft Rescue (`✍️ Continue My Draft`):** Paste or upload `.txt`/`.md` of any unfinished story; WonderSlop extracts your characters, objects, secrets, and character rules into tweakable propositions (`POST /api/world/from-draft`), preserves your draft verbatim as Segment 0, and weaves airtight continuations, endings, or twists straight off your last sentence.
+- **Prompt → Lean 4 Propositions & Interactive Design Interview:** Describe any wild premise or step through the 5-step Claude-Designer-style visual interview (with per-step **✨ Figure this step out** and 1-click **🎲 Figure EVERYTHING out for me**), solve emergent twist traces in milliseconds, and optionally emit + **live kernel-check a standalone `.lean` theorem file** (`lake env lean`, 0 `sorry`s).
 
-### 3. Story Studio & Proof-Synced Book Reader (`5–20` Book Pages)
+### 3. Story Studio, Segment Weaving & PDF / EPUB Export (`5–20` Book Pages)
+- **Segment-by-Segment Weaving + Live Progress Bar:** Streams one passage at a time (`/api/story/weave-segment`) with an animated progress bar, **✦ Weave Story**, **▶ Next Segment**, and **⏸ Pause** so you can start reading immediately while the next passage cooks.
 - **Medium-Agnostic `StoryBlueprint` IR:** Compiles Lean proofs into scene contracts + a continuity ledger targeting `5–20` book-page short stories (`short_story` v1, architected for `screenplay`, `visual_short`, and `game_script` renderers next).
-- **Pacing & Section Breaks:** Defaults to **Continuous (0 chapter breaks)** for authentic short-story flow, with **AI-Placed Breaks** (capped at 2–4 parts) and a clickable **Custom Break-Placer Ribbon** (`* * *`, Roman `I · II · III`, or Titled Movements).
-- **Proof-Synchronized Reading:** Includes 2 handcrafted showcase stories (*The Inverted Gaze* `~7.4 pp` and *Dust Against Brass* `~5.3 pp`), Cream Paper / Obsidian Ink themes, clickable Lean margin anchors syncing the live 3-plane matrix, Local Ollama auto-discovery, BYOK Gemini/OpenAI support, Prompt Pack `.md`, and Story `.md` export.
+- **Pacing & Section Breaks:** Defaults to **Continuous (0 chapter breaks)** for authentic short-story flow, with **AI-Placed Breaks** (capped at 2–4 parts) and a clickable **Custom Break-Placer Ribbon** (`* * *`, Roman `I · II · III`, or Titled Sections).
+- **Zero-Dependency Exports (`web/book_export.py`):** Download your finished story as a **`6×9"` Trade-Paperback PDF** (`↓ PDF`), an **Apple Books / Kindle EPUB 3** (`↓ EPUB`), or **Markdown** (`↓ .md`). Includes 2 handcrafted showcase stories (*The Inverted Gaze* `~7.4 pp` and *Dust Against Brass* `~5.3 pp`), Local Ollama auto-discovery, and optional BYOK Gemini/OpenAI support.
 
 ---
 
