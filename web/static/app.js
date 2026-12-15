@@ -4377,10 +4377,13 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   /* ---------- BOOTSTRAP ---------- */
 
   async function init() {
-    // Restore Paper / Ink preference
+    // Restore Paper / Ink preference (with optional ?theme=ink|paper override)
     try {
       state.night = window.localStorage.getItem("ws-ink") === "1";
     } catch (_) {}
+    const urlTheme = new URLSearchParams(window.location.search).get("theme");
+    if (urlTheme === "ink") state.night = true;
+    else if (urlTheme === "paper") state.night = false;
     applyTheme();
 
     // Masthead navigation bindings

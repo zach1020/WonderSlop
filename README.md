@@ -3,6 +3,23 @@
 > **Formal Narrative Calculus in Lean 4 + Literary Story Studio**  
 > *"Reduce the plot of stories to a series of inviolable, yet surprising and emergent, logical propositions in Lean — then wrap them in 5–20 pages of literary fiction with zero plot holes."*
 
+![WonderSlop Library — Stories that keep their promises](docs/screenshots/library-home.png)
+
+<details open>
+<summary><strong>Tour the UI — Paper &amp; Obsidian Ink Studio, 1-Click Formal Lab &amp; Genre Transplant</strong></summary>
+
+| Calm Writer Studio (Paper Stock) | Writer Studio (Obsidian Ink) |
+| :---: | :---: |
+| ![Writer Studio in Paper mode](docs/screenshots/writer-studio.png) | ![Writer Studio in Obsidian Ink mode](docs/screenshots/writer-studio-ink.png) |
+| *Illuminated drop caps, POV epistemic masking, Story Rules, Highlight-to-Rewrite, and live **Say vs. Mean** marginalia.* | *Switch between cream paper and obsidian ink anytime for late-night writing &amp; reading.* |
+
+| 1-Click Formal Lab (`Env × Inner × Extra`) | Eat a Book &amp; Isomorphic Genre Transplant |
+| :---: | :---: |
+| ![Formal Lab 3-plane multi-matrix and sparkline](docs/screenshots/formal-lab.png) | ![Eat a Book and Genre Transplant bijection](docs/screenshots/classics-transplant.png) |
+| *Live Dramatic Irony vs. Tension sparkline, Formal Aporia detection, blocked plot holes, and `⊢ Kernel-Check .lean`.* | *Distill public-domain classics to their Lean 4 skeleton and re-skin them 1-to-1 into any setting.* |
+
+</details>
+
 ---
 
 ## ⚡ Easiest Way to Run This (Hand It to Your AI!)
