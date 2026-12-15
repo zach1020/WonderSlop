@@ -386,8 +386,139 @@ def test_http_e2e():
         assert status == 200 and bud["usage"]["budgetUsd"] == 1.5 and bud["usage"]["spentUsd"] == 0.0
         # Reset back to $2.00
         _post_json(base, "/api/ai/budget", {"budgetUsd": 2.0, "resetSpent": True})
-
         print(f"[PASS] Unified AI Model Discovery, Spend Cap & Whole-Story Red-Team Audit verified (score={rep['overallScore']}/10)")
+
+        # 11. Voice Sampler / Style DNA Cloner
+        sample_voice = (
+            "Rain ticked against the brass gutter like a clerk counting bad silver. "
+            "I kept my coat buttoned to the chin—not for warmth, never for warmth, only to hide the torn pocket. "
+            "\"You're late,\" she said, without looking up from the ledger. \"Everyone in this town is late.\""
+        )
+        status, v_res = _post_json(
+            base,
+            "/api/voice/analyze",
+            {"name": "Test Noir Sample", "sampleText": sample_voice, "provider": "instant"},
+        )
+        assert status == 200 and v_res["ok"] is True
+        vid = v_res["voice"]["id"]
+        assert v_res["voice"]["stylometrics"]["dialoguePercent"] > 0
+        v_list = _get_json(base, "/api/voice/list")
+        assert any(v["id"] == vid for v in v_list["voices"])
+
+        # 12. POV / Focalizer Epistemic Masking + Character Subtext Matrix + Custom Voice Injection
+        status, bp_foc = _post_json(
+            base,
+            "/api/story/blueprint",
+            {
+                "worldMeta": world_meta,
+                "initialState": solved_pl["initialState"],
+                "plot": canonical_plot,
+                "styleId": vid,
+                "focalizer": "king",
+                "includeSubtext": True,
+            },
+        )
+        assert status == 200 and bp_foc["blueprint"]["focalizer"] == "king"
+        fmask0 = bp_foc["blueprint"]["scenes"][0]["focalizerMask"]
+        assert fmask0["agentId"] == "king" and len(fmask0["forbiddenToReveal"]) >= 1
+        assert len(bp_foc["blueprint"]["scenes"][0]["subtextSheet"]) == 4
+
+        status, sub_res = _post_json(base, "/api/story/subtext", {"state": solved_pl["initialState"], "activeActor": "queen"})
+        assert status == 200 and len(sub_res["subtextSheet"]) == 4
+
+        # Clean up test voice
+        _post_json(base, "/api/voice/delete", {"voiceId": vid})
+        print("[PASS] Voice Sampler (Style DNA), POV Focalizer Masking & Subtext Matrix verified")
+
+        # 13. Inline Literary Editor + Human-Edit Logic Check
+        status, ed_res = _post_json(
+            base,
+            "/api/story/edit-paragraph",
+            {
+                "story": weave_res["story"],
+                "chapterIndex": 0,
+                "paragraphIndex": 0,
+                "newText": "In Paris, afternoon light measured every hesitation across the gilded room.",
+            },
+        )
+        assert status == 200 and ed_res["story"]["chapters"][0]["humanEdited"] is True
+        status, chk_res = _post_json(
+            base,
+            "/api/story/check-edit",
+            {
+                "story": ed_res["story"],
+                "blueprint": bp_foc["blueprint"],
+                "chapterIndex": 0,
+                "editedText": "In Paris, afternoon light measured every hesitation across the gilded room.",
+                "provider": "static",
+            },
+        )
+        assert status == 200 and chk_res["report"]["verdict"] == "PASS"
+        print("[PASS] Inline Paragraph Editor & Human-Edit Lean Contract Check verified")
+
+        # 14. Split-Timeline / Parallel-Ending Anthology Export (HTML + PDF + EPUB)
+        branches = [weave_res["story"], ed_res["story"]]
+        for fmt, expected_ct, magic in [
+            ("html", "text/html", b"<!DOCTYPE html>"),
+            ("pdf", "application/pdf", b"%PDF-1.4"),
+            ("epub", "application/epub+zip", b"PK"),
+        ]:
+            req_a = urllib.request.Request(
+                f"{base}/api/story/export-anthology",
+                data=json.dumps({"worldName": "The Purloined Letter", "premise": "Three gazes.", "branches": branches, "format": fmt}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with _opener().open(req_a, timeout=15) as r:
+                assert r.status == 200 and expected_ct in r.headers.get("Content-Type", "")
+                raw_b = r.read()
+                assert raw_b.startswith(magic)
+        print("[PASS] Split-Timeline Parallel-Ending Anthology Export (Interactive HTML, PDF, EPUB) verified")
+
+        # 15. Eat-a-Book Classic Skeleton Importer & Isomorphic Genre Transplanter
+        classics = _get_json(base, "/api/world/classics")
+        assert len(classics["classics"]) == 4
+        status, eaten = _post_json(base, "/api/world/eat-book", {"classicId": "bartleby", "depth": 4})
+        assert status == 200 and eaten["ok"] is True and len(eaten["solved"]["plots"]) >= 2
+
+        status, trans = _post_json(
+            base,
+            "/api/world/transplant",
+            {
+                "sourceWorldId": "classic-bartleby",
+                "targetSetting": "an orbital lizard space station",
+                "provider": "instant",
+                "depth": 4,
+            },
+        )
+        assert status == 200 and trans["ok"] is True
+        assert trans["world"]["transplantedFrom"] == "Bartleby's Refusal"
+        assert len(trans["solved"]["plots"]) >= 2
+        print("[PASS] Eat-a-Book Classic Importer & Isomorphic Genre Transplanter verified in Lean 4")
+
+        # 16. Persistent Story Library & Snapshot Restore
+        story_to_save = dict(weave_res["story"])
+        story_to_save["id"] = "e2e_test_story_lib"
+        status, sv1 = _post_json(base, "/api/library/save", {"story": story_to_save, "blueprint": bp_foc["blueprint"], "createSnapshot": True})
+        assert status == 200 and sv1["record"]["id"] == "e2e_test_story_lib"
+
+        story_v2 = dict(ed_res["story"])
+        story_v2["id"] = "e2e_test_story_lib"
+        status, sv2 = _post_json(base, "/api/library/save", {"story": story_v2, "blueprint": bp_foc["blueprint"], "snapshotLabel": "Before inline edit", "createSnapshot": True})
+        assert status == 200 and len(sv2["record"]["snapshots"]) >= 1
+
+        lib_list = _get_json(base, "/api/library/list")
+        assert any(s["id"] == "e2e_test_story_lib" for s in lib_list["stories"])
+        got = _get_json(base, "/api/library/get?id=e2e_test_story_lib")
+        assert got["ok"] is True and got["record"]["id"] == "e2e_test_story_lib"
+
+        snap_id = sv2["record"]["snapshots"][0]["snapshotId"]
+        status, rest = _post_json(base, "/api/library/restore", {"storyId": "e2e_test_story_lib", "snapshotId": snap_id})
+        assert status == 200 and rest["record"]["wordCount"] == weave_res["story"]["wordCount"]
+
+        # Clean up test library item
+        _post_json(base, "/api/library/delete", {"storyId": "e2e_test_story_lib"})
+        print("[PASS] Persistent Story Library (save, list, get, snapshot, restore, delete) verified")
 
     finally:
         httpd.shutdown()

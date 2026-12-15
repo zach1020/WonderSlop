@@ -20,6 +20,8 @@
     currentStory: null,
     paperMode: true,            // Default warm cream book paper for English-major Writer Studio!
     showMarginTags: false,      // Hidden by default in Writer Studio; turned on with Formal Lab!
+    editMode: false,            // Inline paragraph editor toggle
+    focalizer: "omniscient",    // "omniscient" | agentId
     labMode: false,             // Calm Writer Studio by default; 1 click to reveal Formal Lab!
     activeView: "studio",       // "studio" | "draft"
     draftGoalMode: "ending",    // "ending" | "continuation" | "twist"
@@ -986,7 +988,7 @@
               : ""
           }
           <div class="passage-body">
-            ${(ch.paragraphs || []).map((p) => `<p>${p}</p>`).join("")}
+            ${(ch.paragraphs || []).map((p, pi) => `<p ${state.editMode ? `contenteditable="true" data-chidx="${idx}" data-pidx="${pi}" class="editable-p"` : ""}>${p}</p>`).join("")}
           </div>
         </section>
       `;
@@ -1020,6 +1022,27 @@
         renderInspector();
         renderBookReader();
         loadLegalFromActiveBeat();
+      };
+    });
+
+    reader.querySelectorAll(".editable-p").forEach((pEl) => {
+      pEl.onclick = (e) => e.stopPropagation();
+      pEl.onblur = async () => {
+        const chIdx = Number(pEl.dataset.chidx);
+        const pIdx = Number(pEl.dataset.pidx);
+        const newText = pEl.textContent || "";
+        try {
+          const res = await apiPost("/api/story/edit-paragraph", {
+            story: state.currentStory,
+            chapterIndex: chIdx,
+            paragraphIndex: pIdx,
+            newText,
+          });
+          state.currentStory = res.story;
+          $("storyStatus").textContent = `✓ Saved inline edit (${res.story.wordCount.toLocaleString()} words · ~${res.story.bookPages} pp).`;
+        } catch (err) {
+          $("storyStatus").textContent = `Edit error: ${err.message}`;
+        }
       };
     });
 
@@ -1135,6 +1158,8 @@
       maxSections: state.maxSections,
       breakStyle: state.breakStyle,
       manualBreaks: state.manualBreaks,
+      focalizer: state.focalizer,
+      includeSubtext: true,
     });
     state.currentBlueprint = res.blueprint;
     return res.blueprint;
@@ -1600,6 +1625,15 @@
     const recStyle = state.activeWorldMeta?.recommendedStyle || defaultStyles[worldId];
     if ($("styleSelect") && recStyle) {
       $("styleSelect").value = recStyle;
+    }
+    // Populate POV / Focalizer dropdown with the world's characters
+    if ($("focalizerSelect")) {
+      const agents = state.activeWorldMeta?.initialState?.agents || [];
+      $("focalizerSelect").innerHTML =
+        `<option value="omniscient">Omniscient (All Seeing)</option>` +
+        agents.map((a) => `<option value="${a.id}">${a.name} (Limited POV)</option>`).join("");
+      state.focalizer = "omniscient";
+      $("focalizerSelect").value = "omniscient";
     }
     runSolve();
   }
@@ -2380,6 +2414,32 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
     $("btnDownloadPdf").onclick = () => downloadBinaryExport("/api/story/export-pdf", "pdf");
     $("btnDownloadEpub").onclick = () => downloadBinaryExport("/api/story/export-epub", "epub");
     $("btnRedteamStory").onclick = runWholeStoryRedteam;
+    $("focalizerSelect").onchange = (e) => {
+      state.focalizer = e.target.value;
+      state.currentBlueprint = null;
+    };
+    $("btnEditMode").onclick = () => {
+      state.editMode = !state.editMode;
+      $("btnEditMode").textContent = state.editMode ? "✓ Editing" : "✎ Edit";
+      renderBookReader();
+    };
+    $("btnSaveLibrary").onclick = async () => {
+      if (!state.currentStory) {
+        $("storyStatus").textContent = "Weave or open a story before saving to the library.";
+        return;
+      }
+      try {
+        const res = await apiPost("/api/library/save", {
+          story: state.currentStory,
+          blueprint: state.currentBlueprint,
+          createSnapshot: true,
+        });
+        state.currentStory.id = res.record.id;
+        $("storyStatus").textContent = `💾 Saved «${res.record.title}» to Library (${res.record.segmentsWritten}/${res.record.segmentsTotal} segments · ${res.record.snapshots.length} snapshots).`;
+      } catch (err) {
+        $("storyStatus").textContent = `Save error: ${err.message}`;
+      }
+    };
     $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
     $("btnPaperTheme").onclick = () => {
       state.paperMode = !state.paperMode;

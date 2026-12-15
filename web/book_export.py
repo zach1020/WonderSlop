@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import io
+import json
 import uuid
 import zipfile
 from typing import Any, Dict, List, Optional, Tuple
@@ -486,3 +487,149 @@ def build_pdf_bytes(
         f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode()
     )
     return out.getvalue()
+
+
+# ============================================================================
+# 3. SPLIT-TIMELINE / PARALLEL-ENDING ANTHOLOGY EXPORTERS (PDF / EPUB / HTML)
+# ============================================================================
+
+def build_anthology_html(
+    world_name: str,
+    premise: str,
+    branches: List[Dict[str, Any]],
+) -> bytes:
+    """Generates a self-contained, zero-dependency interactive 'Choose-Your-Twist' HTML reader
+    allowing readers to explore multiple Lean-verified alternate endings of the same premise."""
+    safe_world = html.escape(world_name or "WonderSlop Parallel Anthology")
+    safe_premise = html.escape(premise or "")
+    branches_json = json.dumps(branches, ensure_ascii=False).replace("</", "<\\/")
+
+    doc = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{safe_world} — Parallel-Ending Anthology</title>
+  <style>
+    body {{
+      background: #f8f3e8; color: #1e1b18;
+      font-family: "Iowan Old Style", Georgia, serif;
+      margin: 0; padding: 36px 20px 64px;
+      line-height: 1.75;
+    }}
+    .wrap {{ max-width: 720px; margin: 0 auto; }}
+    header {{ text-align: center; padding-bottom: 24px; border-bottom: 1px solid #d5c7b0; margin-bottom: 28px; }}
+    h1 {{ font-size: 32px; margin: 0 0 8px; }}
+    .premise {{ font-style: italic; color: #57534e; font-size: 15px; }}
+    .fork-bar {{ display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 22px 0 28px; }}
+    .fork-btn {{
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 13px; font-weight: 600;
+      padding: 10px 16px; border-radius: 999px;
+      border: 1px solid #b79662; background: #fffdf7; color: #3f3121;
+      cursor: pointer; transition: all 0.15s ease;
+    }}
+    .fork-btn.active {{ background: #3f3121; color: #fdf8ee; border-color: #3f3121; }}
+    .meta {{ font-family: monospace; font-size: 11px; color: #78716c; text-align: center; margin-bottom: 18px; }}
+    p {{ font-size: 17px; margin: 0 0 14px; text-indent: 1.5em; }}
+    p.first {{ text-indent: 0; }}
+    p.first::first-letter {{ font-size: 3em; float: left; line-height: 0.82; padding-right: 8px; color: #7c2d12; font-weight: 700; }}
+    .dinkus {{ text-align: center; letter-spacing: 0.55em; margin: 22px 0; color: #78716c; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="font-family:monospace;font-size:11px;letter-spacing:0.12em;color:#78716c">WONDERSLOP · PARALLEL-TIMELINE EDITION</div>
+      <h1>{safe_world}</h1>
+      <div class="premise">{safe_premise}</div>
+      <div id="forkBar" class="fork-bar"></div>
+    </header>
+    <div id="branchMeta" class="meta"></div>
+    <article id="reader"></article>
+  </div>
+  <script>
+    const BRANCHES = {branches_json};
+    let activeIdx = 0;
+    function render() {{
+      const bar = document.getElementById("forkBar");
+      bar.innerHTML = BRANCHES.map((b, i) =>
+        `<button class="fork-btn ${{i === activeIdx ? 'active' : ''}}" onclick="pick(${{i}})">Timeline ${{i + 1}}: ${{b.title || 'Alternate Path'}}</button>`
+      ).join("");
+      const cur = BRANCHES[activeIdx] || {{}};
+      document.getElementById("branchMeta").textContent =
+        `${{cur.archetype || ''}} · ${{(cur.badges || ['LEAN VERIFIED']).join(' · ')}} · ${{cur.wordCount || 0}} words`;
+      const parts = [];
+      (cur.chapters || []).forEach((ch, idx) => {{
+        if (idx > 0 && cur.sectionMode !== "continuous" && (cur.sectionBreaks || []).includes(idx)) {{
+          parts.push('<div class="dinkus">* * *</div>');
+        }}
+        (ch.paragraphs || []).forEach((p, pi) => {{
+          const cls = (idx === 0 && pi === 0) ? ' class="first"' : '';
+          parts.push(`<p${{cls}}>${{p.replace(/&/g,'&amp;').replace(/</g,'&lt;')}}</p>`);
+        }});
+      }});
+      document.getElementById("reader").innerHTML = parts.join("");
+    }}
+    window.pick = (i) => {{ activeIdx = i; render(); window.scrollTo({{ top: 0, behavior: 'smooth' }}); }};
+    render();
+  </script>
+</body>
+</html>
+"""
+    return doc.encode("utf-8")
+
+
+def _merge_branches_into_combined_story(world_name: str, branches: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[int]]:
+    """Combines multiple parallel branches into a single structured story object with titled section breaks
+    between each Timeline for unified PDF / EPUB chapbook export."""
+    combined_chapters: List[Dict[str, Any]] = []
+    breaks: List[int] = []
+    total_words = 0
+    for b_idx, b in enumerate(branches):
+        if b_idx > 0:
+            breaks.append(len(combined_chapters))
+        t_label = f"Timeline {_roman(b_idx + 1)}: {b.get('title', 'Alternate Ending')}"
+        b_paras: List[str] = []
+        for ch in b.get("chapters", []):
+            b_paras.extend(ch.get("paragraphs", []))
+        wc = len(" ".join(b_paras).split())
+        total_words += wc
+        combined_chapters.append(
+            {
+                "index": b_idx,
+                "beatStep": 0,
+                "title": t_label,
+                "paragraphs": b_paras or ["(Timeline not yet woven — weave this plot branch first to include its full prose.)"],
+            }
+        )
+    merged = {
+        "title": f"{world_name} — Split-Timeline Anthology",
+        "subtitle": f"{len(branches)} Lean 4 Verified Alternate Endings",
+        "badges": ["LEAN VERIFIED", f"{len(branches)} PARALLEL TIMELINES"],
+        "wordCount": total_words,
+        "bookPages": round(total_words / 275.0, 1),
+        "chapters": combined_chapters,
+    }
+    return merged, breaks
+
+
+def build_anthology_export(
+    world_name: str,
+    premise: str,
+    branches: List[Dict[str, Any]],
+    fmt: str = "html",
+) -> Tuple[bytes, str, str]:
+    """Exports 2+ parallel Lean branches as interactive `html`, `pdf` chapbook, or `epub` anthology."""
+    if not branches:
+        raise ValueError("Provide at least 1 timeline branch to export an anthology.")
+    slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in world_name.lower()).strip("-") or "anthology"
+    fmt_l = fmt.lower().strip()
+    if fmt_l == "html":
+        return build_anthology_html(world_name, premise, branches), "text/html; charset=utf-8", f"{slug}-anthology.html"
+    merged, breaks = _merge_branches_into_combined_story(world_name, branches)
+    if fmt_l == "pdf":
+        return build_pdf_bytes(merged, section_mode="manual", break_style="titled", section_breaks=breaks), "application/pdf", f"{slug}-anthology.pdf"
+    if fmt_l == "epub":
+        return build_epub_bytes(merged, section_mode="manual", break_style="titled", section_breaks=breaks), "application/epub+zip", f"{slug}-anthology.epub"
+    raise ValueError(f"Unsupported anthology format: {fmt}")

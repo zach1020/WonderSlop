@@ -10,7 +10,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 WEB_DIR = Path(__file__).resolve().parent
 STATIC_DIR = WEB_DIR / "static"
@@ -19,20 +19,33 @@ if str(WEB_DIR) not in sys.path:
     sys.path.insert(0, str(WEB_DIR))
 
 from ai_providers import fetch_provider_models, get_usage_stats, set_budget_usd
-from book_export import build_epub_bytes, build_pdf_bytes
+from book_eater import eat_classic_book, list_classic_seeds, transplant_world_skeleton
+from book_export import build_anthology_export, build_epub_bytes, build_pdf_bytes
 from lean_bridge import LeanEngineError, list_theorems, list_worlds, solve_world, step_world
 from narrator import narrate_plot
+from story_library import (
+    delete_library_story,
+    get_library_story,
+    list_library_stories,
+    restore_library_snapshot,
+    save_library_story,
+)
 from story_weaver import (
     build_prompt_pack_markdown,
+    build_subtext_sheet,
+    check_manual_edit,
     compile_story_blueprint,
+    edit_story_paragraph,
     export_story_markdown,
     list_providers,
     list_showcase_stories,
     redteam_whole_story,
+    rewrite_story_selection,
     weave_single_segment,
     weave_single_segment_redteamed,
     weave_story,
 )
+from voice_sampler import analyze_and_save_voice, delete_custom_voice, list_custom_voices
 from world_architect import conjure_world, emit_and_verify_lean_world, extract_world_from_draft
 
 
@@ -103,6 +116,20 @@ class WonderHandler(BaseHTTPRequestHandler):
                 )
             elif path == "/api/ai/usage":
                 self._send_json({"ok": True, "usage": get_usage_stats()})
+            elif path == "/api/voice/list":
+                self._send_json({"ok": True, "voices": list_custom_voices()})
+            elif path == "/api/world/classics":
+                self._send_json({"ok": True, "classics": list_classic_seeds()})
+            elif path == "/api/library/list":
+                self._send_json({"ok": True, "stories": list_library_stories()})
+            elif path == "/api/library/get":
+                qs = parse_qs(parsed.query)
+                sid = (qs.get("id") or [""])[0]
+                rec = get_library_story(sid)
+                if not rec:
+                    self._send_json({"ok": False, "error": f"Story '{sid}' not found."}, status=HTTPStatus.NOT_FOUND)
+                else:
+                    self._send_json({"ok": True, "record": rec})
             else:
                 self._serve_static(path)
         except LeanEngineError as exc:
@@ -165,6 +192,8 @@ class WonderHandler(BaseHTTPRequestHandler):
                     max_sections=int(body.get("maxSections", 3)),
                     break_style=str(body.get("breakStyle", "ornament")),
                     manual_breaks=body.get("manualBreaks"),
+                    focalizer=str(body.get("focalizer", "omniscient")),
+                    include_subtext=bool(body.get("includeSubtext", True)),
                 )
                 self._send_json(
                     {
@@ -185,6 +214,8 @@ class WonderHandler(BaseHTTPRequestHandler):
                     max_sections=int(body.get("maxSections", 3)),
                     break_style=str(body.get("breakStyle", "ornament")),
                     manual_breaks=body.get("manualBreaks"),
+                    focalizer=str(body.get("focalizer", "omniscient")),
+                    include_subtext=bool(body.get("includeSubtext", True)),
                 )
                 story = weave_story(
                     blueprint=bp,
@@ -194,7 +225,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                     only_scene_index=body.get("onlySceneIndex"),
                     existing_chapters=body.get("existingChapters"),
                 )
-                self._send_json({"ok": True, "blueprint": bp, "story": story})
+                self._send_json({"ok": True, "blueprint": bp, "story": story, "usage": get_usage_stats()})
             elif path == "/api/story/weave-segment":
                 bp = body.get("blueprint")
                 if not bp:
@@ -209,6 +240,8 @@ class WonderHandler(BaseHTTPRequestHandler):
                         max_sections=int(body.get("maxSections", 3)),
                         break_style=str(body.get("breakStyle", "ornament")),
                         manual_breaks=body.get("manualBreaks"),
+                        focalizer=str(body.get("focalizer", "omniscient")),
+                        include_subtext=bool(body.get("includeSubtext", True)),
                     )
                 res = weave_single_segment_redteamed(
                     blueprint=bp,
@@ -220,6 +253,129 @@ class WonderHandler(BaseHTTPRequestHandler):
                     redteam_mode=str(body.get("redteamMode", "fast")),
                 )
                 self._send_json({"ok": True, "blueprint": bp, **res, "usage": get_usage_stats()})
+            elif path == "/api/story/subtext":
+                sheet = build_subtext_sheet(
+                    state=body.get("state", {}),
+                    active_actor=str(body.get("activeActor", "")),
+                )
+                self._send_json({"ok": True, "subtextSheet": sheet})
+            elif path == "/api/story/edit-paragraph":
+                updated_story = edit_story_paragraph(
+                    story=body.get("story", {}),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    paragraph_index=int(body.get("paragraphIndex", 0)),
+                    new_text=str(body.get("newText", "")),
+                )
+                self._send_json({"ok": True, "story": updated_story})
+            elif path == "/api/story/rewrite-selection":
+                res = rewrite_story_selection(
+                    story=body.get("story", {}),
+                    blueprint=body.get("blueprint"),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    selected_text=str(body.get("selectedText", "")),
+                    mode=str(body.get("mode", "tighten")),
+                    custom_instruction=str(body.get("customInstruction", "")),
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({"ok": True, **res, "usage": get_usage_stats()})
+            elif path == "/api/story/check-edit":
+                rep = check_manual_edit(
+                    story=body.get("story", {}),
+                    blueprint=body.get("blueprint"),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    edited_text=str(body.get("editedText", "")),
+                    provider=str(body.get("provider", "static")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({"ok": True, "report": rep, "usage": get_usage_stats()})
+            elif path == "/api/story/export-anthology":
+                data_bytes, ctype, fname = build_anthology_export(
+                    world_name=str(body.get("worldName", "WonderSlop Anthology")),
+                    premise=str(body.get("premise", "")),
+                    branches=list(body.get("branches", [])),
+                    fmt=str(body.get("format", "html")),
+                )
+                self._send_binary(data_bytes, ctype, fname)
+            elif path == "/api/voice/analyze":
+                profile = analyze_and_save_voice(
+                    name=str(body.get("name", "My Author Voice")),
+                    sample_text=str(body.get("sampleText", "")),
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({"ok": True, "voice": profile, "usage": get_usage_stats()})
+            elif path == "/api/voice/delete":
+                deleted = delete_custom_voice(str(body.get("voiceId", "")))
+                self._send_json({"ok": True, "deleted": deleted})
+            elif path == "/api/world/eat-book":
+                world_meta = eat_classic_book(
+                    classic_id=body.get("classicId"),
+                    title=str(body.get("title", "")),
+                    raw_text=str(body.get("rawText", "")),
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                solved = solve_world(
+                    world_id=world_meta["id"],
+                    depth=int(body.get("depth", 5)),
+                    beam=18,
+                    top_k=5,
+                    allow_supplements=True,
+                )
+                self._send_json(
+                    {
+                        "ok": True,
+                        "world": {**world_meta, "initialState": solved["initialState"]},
+                        "solved": solved,
+                        "usage": get_usage_stats(),
+                    }
+                )
+            elif path == "/api/world/transplant":
+                world_meta = transplant_world_skeleton(
+                    source_world_id=str(body.get("sourceWorldId", "")),
+                    target_setting=str(body.get("targetSetting", "")),
+                    source_initial_state=body.get("sourceInitialState"),
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                solved = solve_world(
+                    world_id=world_meta["id"],
+                    depth=int(body.get("depth", 5)),
+                    beam=18,
+                    top_k=5,
+                    allow_supplements=True,
+                )
+                self._send_json(
+                    {
+                        "ok": True,
+                        "world": {**world_meta, "initialState": solved["initialState"]},
+                        "solved": solved,
+                        "usage": get_usage_stats(),
+                    }
+                )
+            elif path == "/api/library/save":
+                rec = save_library_story(
+                    story=body.get("story", {}),
+                    blueprint=body.get("blueprint"),
+                    snapshot_label=str(body.get("snapshotLabel", "")),
+                    create_snapshot=bool(body.get("createSnapshot", True)),
+                )
+                self._send_json({"ok": True, "record": rec})
+            elif path == "/api/library/delete":
+                deleted = delete_library_story(str(body.get("storyId", "")))
+                self._send_json({"ok": True, "deleted": deleted})
+            elif path == "/api/library/restore":
+                rec = restore_library_snapshot(
+                    story_id=str(body.get("storyId", "")),
+                    snapshot_id=str(body.get("snapshotId", "")),
+                )
+                self._send_json({"ok": True, "record": rec})
             elif path == "/api/story/redteam":
                 rep = redteam_whole_story(
                     story=body.get("story", {}),

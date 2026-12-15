@@ -243,6 +243,8 @@
           </div>
           <div class="prose-actions">
             <button class="btn btn-sm btn-ghost lab-only" id="btnMarginTags" title="Show or hide subtle Lean proof anchors in the reader">⊢ Tags: Off</button>
+            <button class="btn btn-sm btn-ghost" id="btnEditMode" title="Click paragraphs to edit inline & highlight text to rewrite">✎ Edit</button>
+            <button class="btn btn-sm btn-ghost" id="btnSaveLibrary" title="Save story & snapshot to local Library">💾 Save</button>
             <button class="btn btn-sm btn-ghost" id="btnRedteamStory" title="Have your AI editor audit the full story for logic, spoilers, and AI slop">🔍 Red-Team</button>
             <button class="btn btn-sm btn-ghost" id="btnPaperTheme" title="Toggle Cream Paper / Obsidian Ink">☀ Paper</button>
             <button class="btn btn-sm btn-ghost lab-only" id="btnPromptPack" title="Download Scene-by-Scene Lean Prompt Pack">☰ Prompts</button>
@@ -287,6 +289,12 @@
 
         <!-- OPTIONAL BREAK / QUALITY / MODEL SETTINGS -->
         <div class="pacing-bar">
+          <div class="studio-field">
+            <label for="focalizerSelect">POV Lens</label>
+            <select id="focalizerSelect">
+              <option value="omniscient">Omniscient</option>
+            </select>
+          </div>
           <div class="studio-field">
             <label for="redteamModeSelect">Quality &amp; Red-Team</label>
             <select id="redteamModeSelect">
