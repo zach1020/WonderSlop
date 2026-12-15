@@ -378,7 +378,16 @@ def test_http_e2e():
         rep = rt_res["report"]
         assert rep["overallScore"] >= 7.5
         assert "coherenceAndLogic" in rep["scores"] and "proseAndAntiSlop" in rep["scores"]
-        print(f"[PASS] Unified AI Model Discovery & Whole-Story Red-Team Audit verified (score={rep['overallScore']}/10)")
+
+        # 10. Token Ledger & Hard Spend Cap Circuit-Breaker
+        usage0 = _get_json(base, "/api/ai/usage")
+        assert usage0["ok"] is True and usage0["usage"]["budgetUsd"] == 2.0
+        status, bud = _post_json(base, "/api/ai/budget", {"budgetUsd": 1.5, "resetSpent": True})
+        assert status == 200 and bud["usage"]["budgetUsd"] == 1.5 and bud["usage"]["spentUsd"] == 0.0
+        # Reset back to $2.00
+        _post_json(base, "/api/ai/budget", {"budgetUsd": 2.0, "resetSpent": True})
+
+        print(f"[PASS] Unified AI Model Discovery, Spend Cap & Whole-Story Red-Team Audit verified (score={rep['overallScore']}/10)")
 
     finally:
         httpd.shutdown()

@@ -18,7 +18,7 @@ STATIC_DIR = WEB_DIR / "static"
 if str(WEB_DIR) not in sys.path:
     sys.path.insert(0, str(WEB_DIR))
 
-from ai_providers import fetch_provider_models
+from ai_providers import fetch_provider_models, get_usage_stats, set_budget_usd
 from book_export import build_epub_bytes, build_pdf_bytes
 from lean_bridge import LeanEngineError, list_theorems, list_worlds, solve_world, step_world
 from narrator import narrate_plot
@@ -98,8 +98,11 @@ class WonderHandler(BaseHTTPRequestHandler):
                         "ok": True,
                         **list_providers(),
                         "showcaseStories": list_showcase_stories(),
+                        "usage": get_usage_stats(),
                     }
                 )
+            elif path == "/api/ai/usage":
+                self._send_json({"ok": True, "usage": get_usage_stats()})
             else:
                 self._serve_static(path)
         except LeanEngineError as exc:
@@ -144,6 +147,12 @@ class WonderHandler(BaseHTTPRequestHandler):
                 )
                 status = HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST
                 self._send_json(res, status=status)
+            elif path == "/api/ai/budget":
+                stats = set_budget_usd(
+                    budget_usd=float(body.get("budgetUsd", 2.0)),
+                    reset_spent=bool(body.get("resetSpent", False)),
+                )
+                self._send_json({"ok": True, "usage": stats})
             elif path == "/api/story/blueprint":
                 bp = compile_story_blueprint(
                     world_meta=body.get("worldMeta", {}),
@@ -210,7 +219,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                     continuity_tail=str(body.get("continuityTail", "")),
                     redteam_mode=str(body.get("redteamMode", "fast")),
                 )
-                self._send_json({"ok": True, "blueprint": bp, **res})
+                self._send_json({"ok": True, "blueprint": bp, **res, "usage": get_usage_stats()})
             elif path == "/api/story/redteam":
                 rep = redteam_whole_story(
                     story=body.get("story", {}),
@@ -219,7 +228,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                     model=body.get("model"),
                     api_key=body.get("apiKey"),
                 )
-                self._send_json({"ok": True, "report": rep})
+                self._send_json({"ok": True, "report": rep, "usage": get_usage_stats()})
             elif path == "/api/story/export":
                 md = export_story_markdown(
                     body.get("story", {}),
@@ -276,6 +285,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                             "initialState": solved["initialState"],
                         },
                         "solved": solved,
+                        "usage": get_usage_stats(),
                     }
                 )
             elif path == "/api/world/from-draft":
@@ -309,6 +319,7 @@ class WonderHandler(BaseHTTPRequestHandler):
                             "initialState": solved["initialState"],
                         },
                         "solved": solved,
+                        "usage": get_usage_stats(),
                     }
                 )
             elif path == "/api/world/verify-lean":

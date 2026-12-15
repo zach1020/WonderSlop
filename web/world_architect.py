@@ -164,9 +164,15 @@ def _call_gemini_json(prompt: str, api_key: str, model: str = "gemini-2.5-flash"
         method="POST",
         payload={
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.8, "responseMimeType": "application/json"},
+            "generationConfig": {
+                "temperature": 0.78,
+                "maxOutputTokens": 2048,
+                "responseMimeType": "application/json",
+            },
         },
         timeout=90,
+        track_provider="gemini",
+        track_model=model,
     )
     txt = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
     return _extract_json_block(txt)
@@ -184,9 +190,12 @@ def _call_openai_json(prompt: str, api_key: str, model: str = "gpt-4.1-mini") ->
                 {"role": "user", "content": prompt},
             ],
             "response_format": {"type": "json_object"},
-            "temperature": 0.8,
+            "temperature": 0.78,
+            "max_tokens": 2048,
         },
         timeout=90,
+        track_provider="openai",
+        track_model=model,
     )
     return _extract_json_block(data["choices"][0]["message"]["content"])
 
@@ -196,7 +205,7 @@ def _call_anthropic_json(prompt: str, api_key: str, model: str = "claude-sonnet-
         prompt,
         api_key=api_key,
         model=model,
-        max_tokens=2600,
+        max_tokens=2048,
         system="Output strictly valid JSON matching the requested schema. No markdown fences or extra prose.",
     )
     return _extract_json_block(txt)

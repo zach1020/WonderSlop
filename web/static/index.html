@@ -23,9 +23,10 @@
     </nav>
 
     <div class="topbar-actions">
-      <button class="btn btn-ai-pill" id="btnOpenAiBrain" title="Choose your AI provider (Gemini, Claude, OpenAI, or Ollama) & load models from your API key — used from the very top for propositions and writing">
+      <button class="btn btn-ai-pill" id="btnOpenAiBrain" title="Choose your AI provider (Gemini, Claude, OpenAI, or Ollama), load models, and manage your safety spend cap">
         <span class="ai-dot"></span>
         <span id="aiBrainBadgeText">AI: Ollama</span>
+        <span id="spendBadgeText" class="spend-pill hidden">$0.00 / $2.00</span>
       </button>
       <div class="mode-pill lab-only" id="modeBadge" title="Toggle Derridean Supplements in the left panel">
         <span class="dot"></span>
@@ -488,6 +489,22 @@
         <label for="aiGlobalModelSelect">Available Models</label>
         <select id="aiGlobalModelSelect" class="ai-model-select"></select>
         <div id="aiModelStatus" class="story-status muted"></div>
+      </div>
+
+      <div class="ai-config-box">
+        <label>Safety Spend Cap (Hard Stop — Never Rack Up a Surprise Bill)</label>
+        <div class="ai-key-row" style="align-items:center">
+          <select id="aiBudgetSelect" class="ai-model-select" style="max-width:170px">
+            <option value="0.50">$0.50 cap</option>
+            <option value="1.00">$1.00 cap</option>
+            <option value="2.00" selected>$2.00 cap (default)</option>
+            <option value="5.00">$5.00 cap</option>
+            <option value="10.00">$10.00 cap</option>
+            <option value="25.00">$25.00 cap</option>
+          </select>
+          <span id="aiUsageDetail" class="mono muted" style="font-size:11.5px;flex:1">Spent: $0.0000 · 0 calls · 0 tokens</span>
+          <button class="btn btn-sm btn-ghost" id="btnResetBudget" type="button">Reset Counter</button>
+        </div>
       </div>
 
       <div class="designer-footer">

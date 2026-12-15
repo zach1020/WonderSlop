@@ -55,8 +55,33 @@
       body: JSON.stringify(body),
     });
     const data = await res.json();
+    if (data && data.usage) updateUsageUI(data.usage);
     if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
+  }
+
+  function updateUsageUI(usage) {
+    if (!usage) return;
+    const spent = Number(usage.spentUsd || 0);
+    const cap = Number(usage.budgetUsd || 2.0);
+    const pill = $("spendBadgeText");
+    if (pill) {
+      const show = state.ai.provider !== "ollama" || spent > 0;
+      pill.classList.toggle("hidden", !show);
+      pill.classList.toggle("warn", spent >= cap * 0.75);
+      pill.textContent = `$${spent.toFixed(2)} / $${cap.toFixed(2)}`;
+    }
+    const detail = $("aiUsageDetail");
+    if (detail) {
+      const totalTok = (usage.inputTokens || 0) + (usage.outputTokens || 0) + (usage.thinkingTokens || 0);
+      detail.textContent = `Spent: $${spent.toFixed(4)} / $${cap.toFixed(2)} · ${usage.calls || 0} calls · ${totalTok.toLocaleString()} tok`;
+    }
+    if ($("aiBudgetSelect")) {
+      const strCap = cap.toFixed(2);
+      if ([...$("aiBudgetSelect").options].some((o) => o.value === strCap)) {
+        $("aiBudgetSelect").value = strCap;
+      }
+    }
   }
 
   function buildMutations() {
@@ -2411,9 +2436,19 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
       const val = e.target.value.trim();
       state.ai.keys[state.ai.provider] = val;
       if (_keyDebounceTimer) clearTimeout(_keyDebounceTimer);
-      if (val.length >= 16) {
-        _keyDebounceTimer = setTimeout(() => loadModelsForProvider(state.ai.provider), 500);
+      if (val.length >= 24) {
+        _keyDebounceTimer = setTimeout(() => loadModelsForProvider(state.ai.provider), 900);
       }
+    };
+    $("aiBudgetSelect").onchange = async (e) => {
+      try {
+        await apiPost("/api/ai/budget", { budgetUsd: Number(e.target.value), resetSpent: false });
+      } catch (_) {}
+    };
+    $("btnResetBudget").onclick = async () => {
+      try {
+        await apiPost("/api/ai/budget", { budgetUsd: Number($("aiBudgetSelect").value || 2), resetSpent: true });
+      } catch (_) {}
     };
     $("aiGlobalModelSelect").onchange = (e) => {
       state.ai.model = e.target.value;
@@ -2481,6 +2516,7 @@ Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leath
       state.ai.model = oModels[0].id;
     }
     syncAiBadgesEverywhere();
+    if (providersRes.usage) updateUsageUI(providersRes.usage);
     if ($("redteamModeSelect")) {
       $("redteamModeSelect").value = state.ai.provider === "ollama" ? "fast" : "redteam";
     }

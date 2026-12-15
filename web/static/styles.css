@@ -2215,3 +2215,20 @@ body.writer-mode .beat-wire {
 .rt-list li {
   margin-bottom: 4px;
 }
+
+.spend-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  margin-left: 4px;
+}
+
+.spend-pill.warn {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}

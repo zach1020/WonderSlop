@@ -15,11 +15,122 @@ import re
 import ssl
 import subprocess
 import tempfile
+import threading
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 OLLAMA_URL = "http://127.0.0.1:11434"
+
+# ============================================================================
+# LIVE TOKEN USAGE LEDGER & HARD SESSION SPEND CIRCUIT-BREAKER
+# ============================================================================
+
+# Conservative per-1M-token USD pricing table (input, output) so estimates never under-report!
+_PRICING_PER_M: List[Tuple[str, float, float]] = [
+    ("gemini-2.5-flash-lite", 0.10, 0.40),
+    ("gemini-2.0-flash", 0.10, 0.40),
+    ("gemini-2.5-flash", 0.30, 2.50),
+    ("gemini-2.5-pro", 1.25, 10.00),
+    ("gemini-3", 2.00, 12.00),
+    ("gemini-4", 2.50, 15.00),
+    ("claude-haiku", 0.80, 4.00),
+    ("claude-sonnet", 3.00, 15.00),
+    ("claude-opus", 15.00, 75.00),
+    ("gpt-4.1-nano", 0.10, 0.40),
+    ("gpt-4.1-mini", 0.40, 1.60),
+    ("gpt-4.1", 2.00, 8.00),
+    ("gpt-4o-mini", 0.15, 0.60),
+    ("gpt-4o", 2.50, 10.00),
+    ("gpt-5-mini", 0.40, 2.00),
+    ("gpt-5", 2.50, 12.00),
+    ("o3", 2.00, 8.00),
+    ("o4-mini", 1.10, 4.40),
+]
+
+_USAGE_LOCK = threading.Lock()
+_USAGE_STATE: Dict[str, Any] = {
+    "budgetUsd": 2.00,          # Hard session spend ceiling (default $2.00 — editable in UI!)
+    "spentUsd": 0.0,
+    "calls": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "thinkingTokens": 0,
+}
+
+
+def _estimate_cost_usd(model: str, in_tok: int, out_tok: int, think_tok: int = 0) -> float:
+    low = (model or "").lower()
+    in_rate, out_rate = 2.00, 10.00  # conservative default for unknown paid models
+    for prefix, ir, orate in _PRICING_PER_M:
+        if prefix in low:
+            in_rate, out_rate = ir, orate
+            break
+    # Thinking tokens are billed at output token rate on Gemini/Claude/OpenAI
+    return (in_tok * in_rate + (out_tok + think_tok) * out_rate) / 1_000_000.0
+
+
+def get_usage_stats() -> Dict[str, Any]:
+    with _USAGE_LOCK:
+        return {
+            "budgetUsd": round(float(_USAGE_STATE["budgetUsd"]), 2),
+            "spentUsd": round(float(_USAGE_STATE["spentUsd"]), 4),
+            "remainingUsd": round(max(0.0, float(_USAGE_STATE["budgetUsd"]) - float(_USAGE_STATE["spentUsd"])), 4),
+            "calls": int(_USAGE_STATE["calls"]),
+            "inputTokens": int(_USAGE_STATE["inputTokens"]),
+            "outputTokens": int(_USAGE_STATE["outputTokens"]),
+            "thinkingTokens": int(_USAGE_STATE["thinkingTokens"]),
+        }
+
+
+def set_budget_usd(budget_usd: float, reset_spent: bool = False) -> Dict[str, Any]:
+    with _USAGE_LOCK:
+        _USAGE_STATE["budgetUsd"] = max(0.10, min(100.0, float(budget_usd)))
+        if reset_spent:
+            _USAGE_STATE["spentUsd"] = 0.0
+            _USAGE_STATE["calls"] = 0
+            _USAGE_STATE["inputTokens"] = 0
+            _USAGE_STATE["outputTokens"] = 0
+            _USAGE_STATE["thinkingTokens"] = 0
+    return get_usage_stats()
+
+
+def check_spend_budget() -> None:
+    with _USAGE_LOCK:
+        if _USAGE_STATE["spentUsd"] >= _USAGE_STATE["budgetUsd"]:
+            raise RuntimeError(
+                f"Safety Spend Cap Reached (${_USAGE_STATE['spentUsd']:.3f} / ${_USAGE_STATE['budgetUsd']:.2f}). "
+                f"Raise or reset your session cap in the AI Model modal (or switch to free Local Ollama) to continue."
+            )
+
+
+def record_api_usage(provider: str, model: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Extracts exact token counts from Gemini / OpenAI / Anthropic responses and updates the spend ledger."""
+    in_tok = 0
+    out_tok = 0
+    think_tok = 0
+    if isinstance(data, dict):
+        if "usageMetadata" in data and isinstance(data["usageMetadata"], dict):
+            u = data["usageMetadata"]
+            in_tok = int(u.get("promptTokenCount") or 0)
+            out_tok = int(u.get("candidatesTokenCount") or 0)
+            think_tok = int(u.get("thoughtsTokenCount") or 0)
+        elif "usage" in data and isinstance(data["usage"], dict):
+            u = data["usage"]
+            in_tok = int(u.get("prompt_tokens") or u.get("input_tokens") or 0)
+            out_tok = int(u.get("completion_tokens") or u.get("output_tokens") or 0)
+            details = u.get("completion_tokens_details") or {}
+            if isinstance(details, dict):
+                think_tok = int(details.get("reasoning_tokens") or 0)
+
+    cost = 0.0 if provider == "ollama" else _estimate_cost_usd(model, in_tok, out_tok, think_tok)
+    with _USAGE_LOCK:
+        _USAGE_STATE["calls"] += 1
+        _USAGE_STATE["inputTokens"] += in_tok
+        _USAGE_STATE["outputTokens"] += out_tok
+        _USAGE_STATE["thinkingTokens"] += think_tok
+        _USAGE_STATE["spentUsd"] += cost
+    return {"inputTokens": in_tok, "outputTokens": out_tok, "thinkingTokens": think_tok, "costUsd": round(cost, 5)}
 
 
 def _local_opener() -> urllib.request.OpenerDirector:
@@ -110,9 +221,14 @@ def https_json_request(
     headers: Optional[Dict[str, str]] = None,
     payload: Optional[Dict[str, Any]] = None,
     timeout: int = 120,
+    track_provider: Optional[str] = None,
+    track_model: str = "",
 ) -> Dict[str, Any]:
-    """Performs a verified HTTPS JSON request, falling back seamlessly to OS native `curl`
-    when macOS Xcode Python's bundled LibreSSL lacks system/proxy root CAs."""
+    """Performs a verified HTTPS JSON request, enforcing the hard session spend cap on billed
+    generation calls and recording exact token usage from the provider response."""
+    if track_provider and method.upper() == "POST":
+        check_spend_budget()
+
     hdrs = dict(headers or {})
     data_bytes = None
     if payload is not None:
@@ -122,15 +238,20 @@ def https_json_request(
     req = urllib.request.Request(url, data=data_bytes, headers=hdrs, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(_extract_api_error_text(raw, exc.code)) from exc
     except (ssl.SSLError, urllib.error.URLError) as exc:
         reason = str(exc)
         if "CERTIFICATE_VERIFY_FAILED" in reason or "SSL" in reason or isinstance(getattr(exc, "reason", None), ssl.SSLError):
-            return _curl_json_request(url, method=method, headers=hdrs, payload=payload, timeout=timeout)
-        raise RuntimeError(reason) from exc
+            data = _curl_json_request(url, method=method, headers=hdrs, payload=payload, timeout=timeout)
+        else:
+            raise RuntimeError(reason) from exc
+
+    if track_provider and method.upper() == "POST":
+        record_api_usage(track_provider, track_model, data)
+    return data
 
 
 def _fetch_gemini_models(api_key: str) -> List[Dict[str, str]]:
@@ -325,6 +446,8 @@ def call_anthropic_text(prompt: str, api_key: str, model: str = "claude-sonnet-4
         },
         payload=body,
         timeout=120,
+        track_provider="anthropic",
+        track_model=model,
     )
     blocks = data.get("content", [])
     return "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
