@@ -1,582 +1,93 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WonderSlop — Stories Built on Unbreakable Logic</title>
+  <title>WonderSlop — A Proving-House for Short Fiction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body class="writer-mode">
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-sigil">W</div>
-      <div>
-        <h1>WONDERSLOP</h1>
-        <p class="subtitle">Stories built on unbreakable logic <span class="lab-only">· Lean 4.36.0 · Env × Inner × Extra</span></p>
-      </div>
-    </div>
+<body>
+  <div id="wsRoot" class="ws">
+    <header class="mast">
+      <a class="brand" href="#library" data-route="library">
+        <span class="brand-icon">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"></path>
+          </svg>
+        </span>
+        WonderSlop
+      </a>
 
-    <nav class="main-nav" aria-label="Primary Views">
-      <button class="nav-pill active" id="navStudio">📖 Read &amp; Weave</button>
-      <button class="nav-pill" id="navDraft">✍️ Continue My Draft</button>
-      <button class="nav-pill" id="navNewStory">✨ New Story</button>
-    </nav>
+      <nav class="mast-nav" aria-label="Main">
+        <a class="nav on" href="#library" data-route="library">Library</a>
+        <a class="nav" href="#new" data-route="new">New story</a>
+        <a class="nav" href="#draft" data-route="draft">Continue a draft</a>
+        <a class="nav" href="#classics" data-route="classics">Classics</a>
+        <a class="nav" href="#voices" data-route="voices">Voices</a>
+        <a class="nav" href="#studio" data-route="studio">Studio</a>
+      </nav>
 
-    <div class="topbar-actions">
-      <button class="btn btn-ai-pill" id="btnOpenAiBrain" title="Choose your AI provider (Gemini, Claude, OpenAI, or Ollama), load models, and manage your safety spend cap">
-        <span class="ai-dot"></span>
-        <span id="aiBrainBadgeText">AI: Ollama</span>
-        <span id="spendBadgeText" class="spend-pill hidden">$0.00 / $2.00</span>
+      <a id="mastModelPill" class="chip model-pill" href="#model" data-route="model" title="Choose AI model and spend cap">
+        <span id="mastModelName">Ollama · local</span>
+        <span id="mastSpendText" style="color:var(--soft)">$0.00 / $2.00</span>
+      </a>
+
+      <button id="btnToggleTheme" class="btn" type="button" aria-label="Switch between paper and ink">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path>
+        </svg>
+        <span id="themeLabel">Ink</span>
       </button>
-      <div class="mode-pill lab-only" id="modeBadge" title="Toggle Derridean Supplements in the left panel">
-        <span class="dot"></span>
-        <span id="modeBadgeText">Derrida Play Mode</span>
-      </div>
-      <button class="btn btn-ghost lab-only" id="btnTheorems">
-        <span class="check-icon">✓</span>
-        <span id="theoremBtnLabel">9 Theorems · 0 sorrys</span>
+
+      <button id="btnLabSwitch" class="btn hidden" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"></path>
+        </svg>
+        Formal Lab
       </button>
-      <button class="btn btn-lab-toggle" id="btnToggleLab" title="Reveal or hide the underlying Lean 4 matrices, proofs, and formal lab controls">
-        🔬 Formal Lab: Off
+
+      <button id="btnStudioSwitch" class="btn p hidden" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M20 4c-7 0-12 5-13 13l-2 3M7 17c5 0 9-2 11-6M11 13h5"></path>
+        </svg>
+        Writer Studio
       </button>
-    </div>
-  </header>
+    </header>
 
-  <!-- DEDICATED CALM CANVAS: CONTINUE MY HALF-BAKED DRAFT -->
-  <section id="draftView" class="draft-canvas hidden">
-    <div class="draft-card">
-      <div class="draft-head">
-        <div>
-          <span class="pill pill-purple">✍️ HALF-BAKED STORY RESCUE</span>
-          <h2>Give your unfinished story a little extra gas.</h2>
-          <p class="draft-lead">
-            Paste whatever you've written so far — two paragraphs or ten pages. WonderSlop distills your characters,
-            secrets, objects, and unspoken rules into tweakable story propositions, then plots airtight continuations
-            and endings right from your last sentence.
-          </p>
-        </div>
-      </div>
+    <div id="globalAlertWrap" class="global-alert-wrap hidden"></div>
 
-      <div class="draft-toolbar">
-        <label class="btn btn-sm btn-ghost upload-btn">
-          ↑ Upload .txt / .md
-          <input type="file" id="draftFileInput" accept=".txt,.md,text/plain,text/markdown" hidden />
-        </label>
-        <button class="btn btn-sm btn-ghost" id="btnLoadSampleDraft">Load a Sample Unfinished Draft</button>
-        <span id="draftWordCounter" class="mono muted" style="margin-left:auto;font-size:11.5px">0 words</span>
-      </div>
+    <div id="appBody" class="body"></div>
 
-      <textarea
-        id="draftTextarea"
-        class="draft-textarea"
-        rows="11"
-        placeholder="Paste your story so far here...&#10;&#10;Don't worry if it's rough, half-finished, or stuck mid-scene. WonderSlop will extract the characters, hidden tensions, and physical objects already in your draft so you can tweak the rules and see where it wants to go."
-      ></textarea>
+    <footer class="colophon">
+      <svg viewBox="0 0 200 20" width="200" height="20" fill="none" stroke="var(--gilt)" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+        <path d="M100 3l6 7-6 7-6-7z" fill="var(--claret)" stroke="none"></path>
+        <path d="M88 10H52c-12 0-16-7-9-7s5 9-5 9H8"></path>
+        <path d="M112 10h36c12 0 16-7 9-7s-5 9 5 9h30"></path>
+        <circle cx="4" cy="12" r="1.6" fill="var(--gilt)" stroke="none"></circle>
+        <circle cx="196" cy="12" r="1.6" fill="var(--gilt)" stroke="none"></circle>
+      </svg>
+      <p>Colophon. Set in Fraunces and Newsreader on cream stock, with an obsidian ink for the small hours. Every twist and ending is checked by a Lean 4 kernel before it reaches the page.</p>
+    </footer>
 
-      <div class="draft-goal-grid">
-        <button class="choice-card selected" data-draft-goal="ending">
-          <div class="choice-head"><span class="choice-icon">🎯</span><span>Write an Ending</span></div>
-          <div class="choice-desc">Bring the threads you've planted to an inevitable, surprising close.</div>
-        </button>
-        <button class="choice-card" data-draft-goal="continuation">
-          <div class="choice-head"><span class="choice-icon">→</span><span>Continue the Story</span></div>
-          <div class="choice-desc">Escalate the stakes and weave the next movement seamlessly.</div>
-        </button>
-        <button class="choice-card" data-draft-goal="twist">
-          <div class="choice-head"><span class="choice-icon">⚡</span><span>Inject a Wild Twist</span></div>
-          <div class="choice-desc">Re-contextualize what you already wrote with a hidden secret or reversal.</div>
-        </button>
-      </div>
-
-      <div class="draft-extra-row">
-        <input
-          type="text"
-          id="draftGuidanceInput"
-          class="draft-guidance-input"
-          placeholder="Optional nudge: e.g. 'Make the sister the real thief' or 'Keep the ending bittersweet'..."
-        />
-        <button class="btn btn-sm btn-ghost ai-sync-chip" id="btnDraftChangeAi" type="button">
-          <span class="ai-chip-label">AI: Ollama</span> · Change
-        </button>
-      </div>
-
-      <div class="draft-submit-row">
-        <button class="btn btn-primary" id="btnExtractDraft" style="max-width:360px">
-          ✦ Extract Story Logic &amp; Plot Continuations →
-        </button>
-        <span id="draftStatus" class="story-status muted"></span>
-      </div>
-    </div>
-  </section>
-
-  <!-- MAIN WORKSPACE (CALM 2-COLUMN WRITER STUDIO BY DEFAULT; FULL 3-COLUMN FORMAL LAB WHEN TOGGLED ON) -->
-  <main id="studioWorkspace" class="workspace">
-    <!-- LEFT COLUMN: STORIES & SIMPLE RULE TWEAKS -->
-    <aside class="panel panel-left">
-      <section class="card quick-start-card">
-        <div class="section-head">
-          <h2>Create or Rescue</h2>
-        </div>
-        <div class="quick-start-stack">
-          <button class="btn btn-primary" id="btnAskMe">✨ Design a New Story</button>
-          <button class="btn btn-accent" id="btnGoDraftQuick">✍️ Finish My Half-Baked Draft</button>
-          <button class="btn btn-ghost btn-sm" id="btnFigureItOut" style="justify-content:center">
-            🎲 Surprise Me (Figure It Out For Me)
-          </button>
-        </div>
-
-        <details class="compact-details lab-only" id="quickArchitectDetails" open>
-          <summary>Prompt → Lean Architect</summary>
-          <textarea id="architectPrompt" class="architect-input" rows="2" placeholder="Describe any wild premise..."></textarea>
-          <div class="prompt-chips">
-            <button class="prompt-chip" data-prompt="A wild sci-fi short story about telepathic orbital lizards with a crazy twist at the end">🦎 Lizards</button>
-            <button class="prompt-chip" data-prompt="A gothic monastery heist where the stolen relic erases the thief's memory">🕯 Heist</button>
-            <button class="prompt-chip" data-prompt="A submarine crew discovers their sonar echoes are coming from their own future selves">🌊 Sub</button>
-          </div>
-          <div class="architect-grid">
-            <div class="studio-field">
-              <label for="architectTwist">Twist</label>
-              <select id="architectTwist">
-                <option value="surprise">Surprise Me</option>
-                <option value="inversion">Role Inversion</option>
-                <option value="aporia">Tragic Aporia</option>
-                <option value="supplement">Rule-Breaker</option>
-                <option value="epistemic">Hidden Secret</option>
-              </select>
-            </div>
-            <div class="studio-field">
-              <label>Model</label>
-              <button class="btn btn-sm btn-ghost ai-sync-chip" id="btnArchChangeAi" type="button" style="justify-content:center">
-                <span class="ai-chip-label">Ollama</span>
-              </button>
-            </div>
-          </div>
-          <button class="btn btn-accent btn-sm" id="btnConjureWorld" style="width:100%;justify-content:center;margin-top:8px">
-            ✦ Conjure World &amp; Props
-          </button>
-        </details>
-        <div id="architectStatus" class="story-status muted"></div>
-      </section>
-
-      <section class="card">
-        <div class="section-head">
-          <h2>Your Stories</h2>
-          <span class="pill pill-dim" id="worldCountPill">3 Stories</span>
-        </div>
-        <div id="worldList" class="world-list"></div>
-        <p id="worldPhilosophy" class="philosophy-blurb"></p>
-      </section>
-
-      <!-- TWEAK STORY RULES (SIMPLE & FRIENDLY IN WRITER MODE; FULL AXIOM MUTATOR IN LAB MODE) -->
-      <section class="card">
-        <div class="section-head">
-          <h2>Story Rules &amp; Secrets</h2>
-          <button class="btn-link" id="btnResetMutations">Reset</button>
-        </div>
-        <p class="section-sub" style="margin-bottom:8px">Flip any character rule or secret to explore alternate endings.</p>
-
-        <div class="control-row toggle-row">
+    <!-- Theorem Ledger Modal -->
+    <div id="theoremModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="theoremModalTitle">
+      <div class="plate modal-sheet">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px">
           <div>
-            <div class="control-title">Allow Rule-Breaking Twists</div>
-            <div class="control-hint">Let a deadlocked ending shatter the status quo</div>
+            <div class="eb" style="color:var(--blue)">Compile-time Lean 4 proofs</div>
+            <h2 id="theoremModalTitle" style="font-size:32px;margin-top:4px">Theorem ledger</h2>
+            <p id="theoremModalMeta" style="margin:6px 0 0;color:var(--soft)"></p>
           </div>
-          <label class="switch">
-            <input type="checkbox" id="toggleSupplements" checked />
-            <span class="slider"></span>
-          </label>
+          <button id="btnCloseTheorems" class="btn" type="button">Close</button>
         </div>
-
-        <div class="control-row lab-only">
-          <div class="control-head">
-            <span class="control-title">Proof Search Depth</span>
-            <span class="mono" id="depthValue">5 beats</span>
-          </div>
-          <input type="range" id="depthSlider" min="3" max="7" value="5" />
-        </div>
-
-        <div class="mutator-group">
-          <div class="group-label">Character Rules <span class="hint">(uncheck to break)</span></div>
-          <div id="vowMutatorList" class="mutator-list"></div>
-        </div>
-
-        <details class="compact-details">
-          <summary>Unspoken Laws &amp; Initial Secrets</summary>
-          <div class="mutator-group">
-            <div class="group-label">Unspoken Laws</div>
-            <div id="lawMutatorList" class="mutator-list"></div>
-          </div>
-          <div class="mutator-group">
-            <div class="group-label">Who Believes What <span class="hint">(click to flip)</span></div>
-            <div id="beliefMutatorList" class="belief-chip-grid"></div>
-          </div>
-        </details>
-
-        <div class="solve-actions">
-          <button class="btn btn-primary" id="btnSolve">
-            ↻ Re-Plot Story Paths
-          </button>
-        </div>
-      </section>
-    </aside>
-
-    <!-- CENTER COLUMN: PLOT PATHS, BOOK READER & OPTIONAL STORY OUTLINE -->
-    <section class="panel panel-center">
-      <!-- 1. PLOT PATH PICKER -->
-      <div class="card">
-        <div class="section-head">
-          <div>
-            <h2>Choose a Story Direction</h2>
-            <p class="section-sub" id="solveStatus">Logically airtight paths derived from your story's rules</p>
-          </div>
-          <div class="badge-row" id="canonicalWarning"></div>
-        </div>
-        <div id="plotTabs" class="plot-tabs"></div>
-        <div id="suggestedPropsBox" class="suggested-props hidden"></div>
-      </div>
-
-      <!-- 2. STORY STUDIO & TYPESET BOOK READER (FRONT & CENTER!) -->
-      <div class="card prose-card" id="storyStudioCard">
-        <div class="section-head">
-          <div>
-            <h2 id="readerSectionHeading">Your Story</h2>
-            <p class="section-sub">Weave segment by segment at your own pace, then export to PDF or EPUB.</p>
-          </div>
-          <div class="prose-actions">
-            <button class="btn btn-sm btn-ghost lab-only" id="btnMarginTags" title="Show or hide subtle Lean proof anchors in the reader">⊢ Tags: Off</button>
-            <button class="btn btn-sm btn-ghost" id="btnEditMode" title="Click paragraphs to edit inline & highlight text to rewrite">✎ Edit</button>
-            <button class="btn btn-sm btn-ghost" id="btnSaveLibrary" title="Save story & snapshot to local Library">💾 Save</button>
-            <button class="btn btn-sm btn-ghost" id="btnRedteamStory" title="Have your AI editor audit the full story for logic, spoilers, and AI slop">🔍 Red-Team</button>
-            <button class="btn btn-sm btn-ghost" id="btnPaperTheme" title="Toggle Cream Paper / Obsidian Ink">☀ Paper</button>
-            <button class="btn btn-sm btn-ghost lab-only" id="btnPromptPack" title="Download Scene-by-Scene Lean Prompt Pack">☰ Prompts</button>
-            <button class="btn btn-sm btn-ghost" id="btnDownloadBook" title="Download Story as Markdown">↓ .md</button>
-            <button class="btn btn-sm btn-accent" id="btnDownloadPdf" title="Download 6x9 Trade-Paperback Typeset PDF">↓ PDF</button>
-            <button class="btn btn-sm btn-accent" id="btnDownloadEpub" title="Download Apple Books / Kindle EPUB 3">↓ EPUB</button>
-          </div>
-        </div>
-
-        <!-- CLEAN PRIMARY WEAVING CONTROLS -->
-        <div class="studio-toolbar">
-          <div class="studio-field">
-            <label for="styleSelect">Voice</label>
-            <select id="styleSelect"></select>
-          </div>
-          <div class="studio-field">
-            <label for="pagesSelect">Length</label>
-            <select id="pagesSelect">
-              <option value="5">~5 pages</option>
-              <option value="8" selected>~8 pages</option>
-              <option value="12">~12 pages</option>
-              <option value="16">~16 pages</option>
-              <option value="20">~20 pages</option>
-            </select>
-          </div>
-          <div class="studio-field">
-            <label for="sectionModeSelect">Breaks</label>
-            <select id="sectionModeSelect">
-              <option value="continuous" selected>None (Continuous)</option>
-              <option value="auto">AI-Placed (Smart)</option>
-              <option value="manual">Custom (You place)</option>
-            </select>
-          </div>
-          <div class="studio-field">
-            <label for="providerSelect">Writer</label>
-            <select id="providerSelect">
-              <option value="active_ai">My AI Model</option>
-              <option value="showcase">Showcase Anthology</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- OPTIONAL BREAK / QUALITY / MODEL SETTINGS -->
-        <div class="pacing-bar">
-          <div class="studio-field">
-            <label for="focalizerSelect">POV Lens</label>
-            <select id="focalizerSelect">
-              <option value="omniscient">Omniscient</option>
-            </select>
-          </div>
-          <div class="studio-field">
-            <label for="redteamModeSelect">Quality &amp; Red-Team</label>
-            <select id="redteamModeSelect">
-              <option value="fast">Fast (1-Pass)</option>
-              <option value="redteam" selected>Red-Team + Polish (Critic → Fix)</option>
-              <option value="montecarlo">Monte-Carlo Best-of-2 + Red-Team</option>
-            </select>
-          </div>
-          <div class="studio-field hidden" id="maxSectionsWrap">
-            <label for="maxSectionsSelect">Max Parts</label>
-            <select id="maxSectionsSelect">
-              <option value="2">2 parts (1 break)</option>
-              <option value="3" selected>3 parts (2 breaks)</option>
-              <option value="4">4 parts (3 breaks)</option>
-            </select>
-          </div>
-          <div class="studio-field hidden" id="breakStyleWrap">
-            <label for="breakStyleSelect">Break Style</label>
-            <select id="breakStyleSelect">
-              <option value="ornament" selected>* * * (Dinkus)</option>
-              <option value="roman">I · II · III (Roman)</option>
-              <option value="titled">Titled Sections</option>
-            </select>
-          </div>
-          <div class="studio-field lab-only">
-            <label for="mediumSelect">Medium IR</label>
-            <select id="mediumSelect">
-              <option value="short_story">Short Story (v1)</option>
-              <option value="screenplay" disabled>Screenplay (Next)</option>
-              <option value="visual_short" disabled>Visual Short (Next)</option>
-              <option value="game_script" disabled>Game Script (Next)</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="manualBreakRibbon" class="break-ribbon hidden"></div>
-
-        <div class="studio-subbar">
-          <button class="btn btn-sm btn-ghost ai-sync-chip" id="btnStudioChangeAi" type="button" title="Pick Gemini, Claude, OpenAI, or Ollama model">
-            <span class="ai-chip-label">AI: Ollama</span> · Switch Model
-          </button>
-          <div class="studio-cta weave-btn-group">
-            <button class="btn btn-primary" id="btnWeaveStory">✦ Weave Story</button>
-            <button class="btn btn-accent" id="btnWeaveNext" title="Write just the next single segment so you can read as you go">▶ Next Segment</button>
-            <button class="btn btn-ghost hidden" id="btnWeavePause" title="Pause after current segment finishes">⏸ Pause</button>
-          </div>
-        </div>
-
-        <!-- LIVE WEAVING PROGRESS BAR -->
-        <div id="weaveProgressWrap" class="weave-progress hidden">
-          <div class="weave-progress-head">
-            <span id="weaveProgressLabel" class="mono">Preparing...</span>
-            <span id="weaveProgressPct" class="mono">0%</span>
-          </div>
-          <div class="weave-bar-track">
-            <div id="weaveBarFill" class="weave-bar-fill" style="width:0%"></div>
-          </div>
-          <div id="weaveSegPills" class="weave-seg-pills"></div>
-        </div>
-
-        <div id="storyStatus" class="story-status muted"></div>
-
-        <!-- RED-TEAM EDITORIAL AUDIT CARD -->
-        <div id="redteamReportCard" class="redteam-card hidden"></div>
-
-        <!-- TYPESET BOOK VIEWPORT -->
-        <article id="bookReader" class="book-reader paper-mode">
-          <p class="muted">Select a story path and click <strong>Weave Story</strong> (or <strong>Next Segment</strong>).</p>
-        </article>
-      </div>
-
-      <!-- 3. STORY OUTLINE / BEAT TIMELINE (COLLAPSIBLE IN WRITER MODE; FULL STEPPER IN LAB MODE) -->
-      <div class="card timeline-card">
-        <details id="outlineDetails">
-          <summary class="outline-summary">
-            <div>
-              <h2 id="activePlotTitle" style="display:inline">Story Beats</h2>
-              <span class="mono muted" id="stepCounter" style="margin-left:10px;font-size:11.5px">t = 0</span>
-            </div>
-            <div class="timeline-controls">
-              <button class="btn btn-sm btn-accent lab-only hidden" id="btnVerifyCustomLean" title="Emit Wonder/Worlds/Generated/*.lean and machine-check with Lean 4">⊢ Kernel-Check .lean</button>
-              <button class="btn btn-sm btn-ghost lab-only" id="btnPrevBeat">← Prev</button>
-              <button class="btn btn-sm btn-ghost lab-only" id="btnNextBeat">Next →</button>
-            </div>
-          </summary>
-
-          <div id="activePlotBadges" class="badge-row" style="margin-top:8px"></div>
-          <div id="beatList" class="beat-list"></div>
-
-          <!-- INTERACTIVE BRANCHING / BLOCKED PLOT HOLES (FORMAL LAB ONLY) -->
-          <div class="sandbox-split lab-only">
-            <div class="sandbox-box">
-              <div class="group-label">
-                Fork From Beat <span class="mono" id="forkStepLabel">t=0</span> · Lean-Legal Next Steps
-              </div>
-              <div id="legalNextList" class="action-pick-list"></div>
-            </div>
-            <div class="sandbox-box blocked-box">
-              <div class="group-label">
-                Blocked Plot Holes <span class="hint">(Inviolable Axioms Enforced by Lean)</span>
-              </div>
-              <div id="blockedList" class="blocked-list"></div>
-            </div>
-          </div>
-        </details>
-      </div>
-    </section>
-
-    <!-- RIGHT COLUMN: LIVE 3-PLANE MULTI-MATRIX INSPECTOR (HIDDEN IN WRITER MODE; REVEALED IN FORMAL LAB!) -->
-    <aside class="panel panel-right lab-only">
-      <section class="card metrics-card">
-        <div class="section-head">
-          <h2>Live Multi-Matrix</h2>
-          <span class="mono pill pill-cyan" id="inspectorStepBadge">t = 0</span>
-        </div>
-
-        <div class="kpi-grid" id="kpiGrid"></div>
-        <div id="aporiaBanner" class="aporia-banner hidden"></div>
-
-        <div class="sparkline-wrap">
-          <div class="group-label">Dramatic Irony (cyan) vs. Structural Tension (amber)</div>
-          <svg id="tensionSparkline" viewBox="0 0 360 92" class="sparkline"></svg>
-        </div>
-      </section>
-
-      <section class="card plane-card plane-env">
-        <div class="plane-header">
-          <span class="plane-tag tag-env">PLANE 1 · ENV</span>
-          <span class="plane-sub">The Real · Spatial Graph &amp; Linear Chekhov Items</span>
-        </div>
-        <div id="envLocations" class="loc-grid"></div>
-        <div class="group-label mt-sm">Objective World Facts</div>
-        <div id="envFacts" class="fact-pill-list"></div>
-      </section>
-
-      <section class="card plane-card plane-inner">
-        <div class="plane-header">
-          <span class="plane-tag tag-inner">PLANE 2 · INNER</span>
-          <span class="plane-sub">Epistemic Tensor · 1st &amp; 2nd-Order Theory of Mind</span>
-        </div>
-        <div id="innerBeliefMatrix" class="matrix-wrap"></div>
-        <div class="group-label mt-sm">3D Slice — What A Thinks B Believes</div>
-        <div id="innerMetaList" class="meta-list"></div>
-      </section>
-
-      <section class="card plane-card plane-extra">
-        <div class="plane-header">
-          <span class="plane-tag tag-extra">PLANE 3 · EXTRA</span>
-          <span class="plane-sub">Symbolic Matrix · Relations, Laws &amp; Lévi-Strauss Poles</span>
-        </div>
-        <div id="extraRelationMatrix" class="matrix-wrap"></div>
-        <div class="group-label mt-sm">Lévi-Strauss / Greimas Semiotic Oppositions</div>
-        <div id="extraOppositions" class="opp-list"></div>
-        <div class="group-label mt-sm">Symbolic Laws &amp; Derridean Supplements</div>
-        <div id="extraLaws" class="law-status-list"></div>
-      </section>
-    </aside>
-  </main>
-
-  <!-- UNIFIED AI BRAIN & LIVE MODEL PICKER MODAL -->
-  <div id="aiBrainModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop" id="aiBrainBackdrop"></div>
-    <div class="modal-content ai-brain-modal">
-      <div class="section-head">
-        <div>
-          <h2>Choose Your AI Model</h2>
-          <p class="section-sub">Used from the very top — proposition formation, draft analysis, design interview, and story weaving.</p>
-        </div>
-        <button class="btn btn-sm btn-ghost" id="btnCloseAiBrain">✕ Close</button>
-      </div>
-
-      <div class="ai-provider-grid" id="aiProviderGrid">
-        <button class="choice-card" data-ai-prov="gemini">
-          <div class="choice-head"><span class="choice-icon">✨</span><span>Google Gemini</span></div>
-          <div class="choice-desc">Great for inventive twists &amp; long literary arcs (Gemini 2.5 Pro / Flash).</div>
-        </button>
-        <button class="choice-card" data-ai-prov="anthropic">
-          <div class="choice-head"><span class="choice-icon">🖋</span><span>Anthropic Claude</span></div>
-          <div class="choice-desc">Superb literary prose, subtext, and nuanced character propositions.</div>
-        </button>
-        <button class="choice-card" data-ai-prov="openai">
-          <div class="choice-head"><span class="choice-icon">⚡</span><span>OpenAI</span></div>
-          <div class="choice-desc">Sharp structure and clean dialogue (GPT-4.1 / GPT-5 / o-series).</div>
-        </button>
-        <button class="choice-card" data-ai-prov="ollama">
-          <div class="choice-head"><span class="choice-icon">💻</span><span>Local Ollama</span></div>
-          <div class="choice-desc">Free, offline models running locally on your Mac.</div>
-        </button>
-      </div>
-
-      <div id="aiKeySection" class="ai-config-box hidden">
-        <label for="aiGlobalKeyInput" id="aiKeyLabel">API Key (kept in browser memory only — never saved to disk)</label>
-        <div class="ai-key-row">
-          <input type="password" id="aiGlobalKeyInput" class="draft-guidance-input" placeholder="Paste your API key..." autocomplete="off" />
-          <button class="btn btn-accent" id="btnLoadModels" type="button">↻ Load Models</button>
-        </div>
-      </div>
-
-      <div class="ai-config-box">
-        <label for="aiGlobalModelSelect">Available Models</label>
-        <select id="aiGlobalModelSelect" class="ai-model-select"></select>
-        <div id="aiModelStatus" class="story-status muted"></div>
-      </div>
-
-      <div class="ai-config-box">
-        <label>Safety Spend Cap (Hard Stop — Never Rack Up a Surprise Bill)</label>
-        <div class="ai-key-row" style="align-items:center">
-          <select id="aiBudgetSelect" class="ai-model-select" style="max-width:170px">
-            <option value="0.50">$0.50 cap</option>
-            <option value="1.00">$1.00 cap</option>
-            <option value="2.00" selected>$2.00 cap (default)</option>
-            <option value="5.00">$5.00 cap</option>
-            <option value="10.00">$10.00 cap</option>
-            <option value="25.00">$25.00 cap</option>
-          </select>
-          <span id="aiUsageDetail" class="mono muted" style="font-size:11.5px;flex:1">Spent: $0.0000 · 0 calls · 0 tokens</span>
-          <button class="btn btn-sm btn-ghost" id="btnResetBudget" type="button">Reset Counter</button>
-        </div>
-      </div>
-
-      <div class="designer-footer">
-        <span class="muted" style="font-size:11.5px">Tip: Paste your key and the dropdown loads every model your key can use automatically.</span>
-        <button class="btn btn-primary" id="btnSaveAiBrain" style="width:auto">✓ Use This Model Everywhere</button>
+        <div id="theoremModalList"></div>
       </div>
     </div>
-  </div>
 
-  <!-- INTERACTIVE STORY DESIGN ARTIFACT (CLAUDE-DESIGNER STYLE INTERVIEW) -->
-  <div id="designerModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop" id="designerBackdrop"></div>
-    <div class="modal-content designer-artifact">
-      <div class="designer-top">
-        <div class="designer-brand">
-          <span class="pill pill-purple">✦ INTERACTIVE STORY ARTIFACT</span>
-          <div id="designerProgress" class="designer-steps"></div>
-        </div>
-        <button class="btn btn-sm btn-ghost" id="btnCloseDesigner">✕ Close</button>
-      </div>
-
-      <div id="designerStage" class="designer-stage"></div>
-
-      <div class="designer-footer">
-        <div class="designer-footer-left">
-          <button class="btn btn-sm btn-ghost" id="btnDesignerBack">← Back</button>
-          <button class="btn btn-sm btn-ghost" id="btnDesignerAutoAll">🎲 Figure EVERYTHING out for me</button>
-        </div>
-        <div class="designer-footer-right">
-          <button class="btn btn-sm btn-accent" id="btnDesignerAutoStep">✨ Figure this step out</button>
-          <button class="btn btn-sm btn-primary" id="btnDesignerNext" style="width:auto">Next →</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- CUSTOM LEAN PROOF MODAL -->
-  <div id="leanProofModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop" id="leanModalBackdrop"></div>
-    <div class="modal-content">
-      <div class="section-head">
-        <div>
-          <h2 id="leanModalTitle">Lean 4 Custom Story Theorem</h2>
-          <p class="section-sub" id="leanModalMeta"></p>
-        </div>
-        <button class="btn btn-sm btn-ghost" id="btnCloseLeanModal">✕ Close</button>
-      </div>
-      <pre id="leanCodeOutput" class="lean-code-block"></pre>
-    </div>
-  </div>
-
-  <!-- THEOREM LEDGER MODAL -->
-  <div id="theoremModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop" id="modalBackdrop"></div>
-    <div class="modal-content">
-      <div class="section-head">
-        <div>
-          <h2>Lean 4 Machine-Checked Theorem Ledger</h2>
-          <p class="section-sub" id="theoremMeta">Compiled with leanprover/lean4:v4.36.0 · 0 sorrys</p>
-        </div>
-        <button class="btn btn-sm btn-ghost" id="btnCloseModal">✕ Close</button>
-      </div>
-      <div id="theoremList" class="theorem-list"></div>
-    </div>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script src="/app.js"></script>

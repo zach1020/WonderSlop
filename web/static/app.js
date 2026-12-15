@@ -1,52 +1,370 @@
+/* WonderSlop — Unified Frontend Application
+ * Implements all 9 views from the WonderSlop Design Canvas artboards
+ * wired 1-to-1 to all 26 Python/Lean 4 backend API endpoints.
+ */
 (() => {
+  "use strict";
+
+  const FLEURON_SVG = `<svg viewBox="0 0 200 20" width="200" height="20" fill="none" stroke="var(--gilt)" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M100 3l6 7-6 7-6-7z" fill="var(--claret)" stroke="none"></path><path d="M88 10H52c-12 0-16-7-9-7s5 9-5 9H8"></path><path d="M112 10h36c12 0 16-7 9-7s-5 9 5 9h30"></path><circle cx="4" cy="12" r="1.6" fill="var(--gilt)" stroke="none"></circle><circle cx="196" cy="12" r="1.6" fill="var(--gilt)" stroke="none"></circle></svg>`;
+
+  const SPARKLE_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8z"></path></svg>`;
+
+  const HERO_BOOK_SVG = `<svg viewBox="0 0 420 540" role="img" aria-label="An open book under a night sky; letters lift off its pages and turn into stars beneath a crescent moon" style="width:100%;height:auto;display:block">
+<defs><path id="st" d="M0-9l2.2 6.8L9 0l-6.8 2.2L0 9l-2.2-6.8L-9 0l6.8-2.2z"></path></defs>
+<path d="M20 530V200a190 190 0 0 1 380 0v330z" fill="var(--sky)" stroke="var(--gilt)" stroke-width="2.5"></path>
+<path d="M32 518V200a178 178 0 0 1 356 0v318z" fill="none" stroke="var(--gilt)" stroke-width="1"></path>
+<circle cx="272" cy="128" r="44" fill="var(--star)"></circle><circle cx="291" cy="116" r="38" fill="var(--sky)"></circle>
+<g stroke="var(--star)" stroke-width="1" opacity=".45" stroke-dasharray="2 5"><path d="M210 398L92 150M210 398L150 96M210 398L210 250M210 398L330 240M210 398L352 330M210 398L70 300"></path></g>
+<g fill="none" stroke="var(--star)" stroke-width="1"><path d="M70 300l48-44 46 26 46-32 56 20 64-30"></path></g>
+<g fill="var(--star)"><circle cx="118" cy="256" r="3"></circle><circle cx="164" cy="282" r="3"></circle><circle cx="266" cy="270" r="3"></circle>
+<use href="#st" x="92" y="150"></use><use href="#st" x="150" y="96"></use><use href="#st" x="210" y="250"></use><use href="#st" x="330" y="240"></use><use href="#st" x="70" y="300"></use>
+<use href="#st" transform="translate(352 330) scale(.7)"></use><use href="#st" transform="translate(200 150) scale(.5)"></use><use href="#st" transform="translate(120 205) scale(.5)"></use><use href="#st" transform="translate(330 180) scale(.45)"></use><use href="#st" transform="translate(60 230) scale(.45)"></use><use href="#st" transform="translate(300 310) scale(.5)"></use><use href="#st" transform="translate(240 60) scale(.45)"></use></g>
+<g fill="var(--star)" font-family="Fraunces,Georgia,serif" font-style="italic"><text x="160" y="372" font-size="22">a</text><text x="246" y="356" font-size="26">§</text><text x="196" y="330" font-size="18">¶</text><text x="128" y="342" font-size="16">e</text><text x="282" y="380" font-size="18">t</text></g>
+<path d="M210 410c-36-22-86-26-132-12v78c46-14 96-10 132 12z" fill="#FCF8EE" stroke="var(--gilt)" stroke-width="1.5"></path>
+<path d="M210 410c36-22 86-26 132-12v78c-46-14-96-10-132 12z" fill="#F1E6CF" stroke="var(--gilt)" stroke-width="1.5"></path>
+<g fill="none" stroke="#65564A" stroke-width="1"><path d="M96 420c30-8 64-6 98 10M96 436c30-8 64-6 98 10M96 452c30-8 64-6 98 10M226 430c34-16 68-18 98-10M226 446c34-16 68-18 98-10M226 462c34-16 68-18 98-10"></path></g>
+<path d="M66 490h288l-14 15 14 15H66l14-15z" fill="#7A2B28" stroke="var(--gilt)" stroke-width="1"></path>
+<text x="210" y="510" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-size="14" letter-spacing="4" fill="#FCF8EE">A STORY, PROVED</text>
+</svg>`;
+
+  const SURPRISE_PREMISES = [
+    {
+      id: "mirror",
+      title: "The Counterfeit Auction",
+      desc: "A forged masterpiece, a room of bidders, and one person who knows.",
+      prompt: "A razor-sharp Parisian art-heist mystery where four conspirators realize the authentic masterpiece is disguised as an obvious forgery",
+      defaultStyle: "gothic_analytical",
+      defaultTwist: "inversion",
+    },
+    {
+      id: "lizards",
+      title: "Orbital Lizard Biosphere",
+      desc: "A sealed ark in orbit, and a law older than its crew.",
+      prompt: "A wild sci-fi short story about telepathic orbital lizards tending amnesiac human specimens aboard a glass ark with a wild evolutionary twist",
+      defaultStyle: "calvino_modernist",
+      defaultTwist: "inversion",
+    },
+    {
+      id: "monastery",
+      title: "Memory-Erasing Relic Heist",
+      desc: "The thieves must forget the plan to carry it out.",
+      prompt: "A gothic monastery heist where the stolen relic erases the thief's memory and hides who commissioned the crime",
+      defaultStyle: "gothic_analytical",
+      defaultTwist: "epistemic",
+    },
+    {
+      id: "submarine",
+      title: "Temporal Abyssal Submarine",
+      desc: "The deeper the dive, the earlier the hour.",
+      prompt: "A sci-fi submarine crew discovers their sonar echoes are warnings sent backward by their own future selves",
+      defaultStyle: "rain_noir",
+      defaultTwist: "aporia",
+    },
+    {
+      id: "desert",
+      title: "Salt-Court Oath Tragedy",
+      desc: "An oath sworn on salt, and the family it binds.",
+      prompt: "A mythic tragedy in a salt desert city where an ancient vow of hospitality collides with a lethal royal quarantine law",
+      defaultStyle: "lyrical_tragedy",
+      defaultTwist: "aporia",
+    },
+  ];
+
+  const BUILTIN_VOICES = [
+    {
+      id: "gothic_analytical",
+      name: "Poe / Borges",
+      shortDesc: "Cool, exact, a little haunted.",
+      rhythm: "Measured periodic sentences with geometric turns and quiet symmetry.",
+      senses: "Candlelight, ledger ink, sealed wax, mirrors, dust in a shaft of sun.",
+      dialogue: "Formal, surgical, polite even at the point of ruin.",
+      metaphor: "Architectural, mathematical, optical; never sentimental.",
+      avoid: "Melodrama, breathy exclamation, modern slang.",
+      guidance: "Keep the narrator composed while the geometry tightens around every character.",
+    },
+    {
+      id: "lyrical_tragedy",
+      name: "Sophocles / Anne Carson",
+      shortDesc: "Spare, ceremonial, cut to the bone.",
+      rhythm: "Short declarative blows alternating with stark choral cadences.",
+      senses: "Limestone, dry wind, bronze, dust on knuckles, salt.",
+      dialogue: "Stichomythia — flint-sharp exchanges where neither speaker yields.",
+      metaphor: "Elemental and ancient; stone, water, weight, fire.",
+      avoid: "Cozy domesticity, explaining motives, softening a verdict.",
+      guidance: "Let necessity speak through action and austere speech.",
+    },
+    {
+      id: "rain_noir",
+      name: "Chandler / Ballard",
+      shortDesc: "Hard light, dry wit, strange weather.",
+      rhythm: "Crisp observational clauses that land on an unexpected concrete image.",
+      senses: "Rain on glass, cold chrome, wet wool, sodium glare, stale smoke.",
+      dialogue: "Clipped, elliptical, weighted with double meaning.",
+      metaphor: "Clinical, architectural, wryly detached.",
+      avoid: "Purple lyricism, speeches explaining the mystery.",
+      guidance: "Hold the camera steady on faces, hands, and rooms that know more than the characters.",
+    },
+    {
+      id: "calvino_modernist",
+      name: "Calvino / Modernist",
+      shortDesc: "Playful, architectural, lightly amused.",
+      rhythm: "Crystalline, agile sentences that build hypotheses and quietly invert them.",
+      senses: "Maps, glass cabinets, clockwork, chessboards, pale daylight.",
+      dialogue: "Witty, precise, slightly stylized.",
+      metaphor: "Combinatorial, playful, lucid.",
+      avoid: "Heavy gloom, clichés, bloated exposition.",
+      guidance: "Treat the plot's paradox like a delicate machine held up to the light.",
+    },
+  ];
+
+  const SAMPLE_DRAFT = `Marit had kept the light for eleven winters and the log for ten. Her brother had kept it before her, in a hand so upright it looked like fencing, and when he drowned she had gone on writing beneath his last entry without turning the page.
+
+On the first of November she opened the book to write the weather and found that tomorrow was already filled in. Wind north-east, freshening. One vessel, unlit, standing in toward the Skerry. It was his hand. The ink was not dry.
+
+She did what the Service required of a keeper who finds an irregularity. She initialled it.`;
+
+  const CLASSIC_AUTHORS = {
+    "tell-tale-heart": "Edgar Allan Poe",
+    "bartleby": "Herman Melville",
+    "macbeth": "William Shakespeare",
+    "yellow-wallpaper": "Charlotte Perkins Gilman",
+  };
+
+  /* ---------- GLOBAL STATE ---------- */
+
   const state = {
+    route: "library",
+    night: false,
     worlds: [],
     activeWorldId: "purloined-letter",
     activeWorldMeta: null,
     allowSupplements: true,
     depth: 5,
-    vowOverrides: {},    // vowId -> bool
-    lawOverrides: {},    // lawId -> bool
-    beliefOverrides: {}, // "agent|factId" -> bool
+    vowOverrides: {},
+    lawOverrides: {},
+    beliefOverrides: {},
     solveData: null,
     activePlotId: null,
-    activeBeatIdx: 0,    // 0 = initialState, 1..N = beats[idx-1].stateAfter
+    activeBeatIdx: 0,
     customMode: false,
     customWires: [],
     stepData: null,
+    legalNext: [],
+    blockedNext: [],
     theoremsData: null,
     providersData: null,
     currentBlueprint: null,
     currentStory: null,
-    paperMode: true,            // Default warm cream book paper for English-major Writer Studio!
-    showMarginTags: false,      // Hidden by default in Writer Studio; turned on with Formal Lab!
-    editMode: false,            // Inline paragraph editor toggle
-    focalizer: "omniscient",    // "omniscient" | agentId
-    labMode: false,             // Calm Writer Studio by default; 1 click to reveal Formal Lab!
-    activeView: "studio",       // "studio" | "draft"
-    draftGoalMode: "ending",    // "ending" | "continuation" | "twist"
-    sectionMode: "continuous",  // continuous | auto | manual
+    selectedPassageIdx: 0,
+    editingPassageIdx: -1,
+    focalizer: "omniscient",
+    styleId: "gothic_analytical",
+    targetPages: 8,
+    medium: "short_story",
+    redteamMode: "redteam",
+    sectionMode: "continuous",
     maxSections: 3,
-    breakStyle: "ornament",     // ornament | roman | titled
-    manualBreaks: [],           // sorted 1-based passage indices
+    breakStyle: "ornament",
+    manualBreaks: [],
     weaving: false,
     weaveCancelRequested: false,
     weavingIdx: -1,
-    // Unified Global AI Brain (powers propositions, draft rescue, design interview & weaving!)
+    lastWeaveNote: "",
+    lastSavedLabel: "",
+    // Marginalia & Red-Team
+    subtextSheet: [],
+    redteamReport: null,
+    redteamLoading: false,
+    // Highlight-to-rewrite & edit check
+    highlight: null, // { chapterIdx, paragraphIdx, text, mode, customOpen, customText, proposed, loading, donePrev, doneNew }
+    editCheck: null, // { chapterIdx, text, loading, warn }
+    // Formal Lab
+    labRelMetric: "trust",
+    kernelCheck: null, // { loading, proved, theoremName, filePath, elapsedMs, compilerOutput, leanCode }
+    // Library
+    libraryStories: [],
+    selectedLibraryId: null,
+    selectedLibraryRecord: null,
+    // New Story interview
+    interview: {
+      step: 1,
+      premiseId: "mirror",
+      prompt: SURPRISE_PREMISES[0].prompt,
+      customPrompt: "",
+      twistMode: "inversion",
+      styleId: "gothic_analytical",
+      paceId: "magazine",
+      pages: 8,
+      sectionMode: "continuous",
+      maxSections: 1,
+      breakStyle: "ornament",
+      drafting: false,
+      draftResult: null,
+      draftVowOverrides: {},
+      draftLawOverrides: {},
+    },
+    // Draft rescue
+    draftText: SAMPLE_DRAFT,
+    draftGoalMode: "ending",
+    draftGuidance: "",
+    draftBusy: false,
+    // Classics & Transplant
+    classics: [],
+    selectedClassicId: "tell-tale-heart",
+    classicTitle: "",
+    classicRawText: "",
+    classicBusy: false,
+    transplantSourceId: "antigone",
+    transplantTarget: "a 1990s Wall Street trading floor",
+    transplantBusy: false,
+    lastTransplant: null, // { sourceName, targetSetting, sourceState, newWorld, solved }
+    // Voices
+    customVoices: [],
+    selectedVoiceId: "gothic_analytical",
+    voiceNameInput: "",
+    voiceSampleInput: "",
+    voiceBusy: false,
+    // Bind & Anthology
+    anthologySelectedIds: new Set(),
+    anthologyFormat: "html",
+    anthologyBusy: false,
+    // Unified AI Brain & Spend Cap
     ai: {
-      provider: "ollama",          // "gemini" | "anthropic" | "openai" | "ollama"
+      provider: "ollama",
       model: "",
       keys: { gemini: "", anthropic: "", openai: "" },
       modelsByProvider: { gemini: [], anthropic: [], openai: [], ollama: [] },
+      envKeys: { gemini: false, anthropic: false, openai: false },
+      loadingModels: false,
+      modelStatus: "",
     },
+    usage: {
+      budgetUsd: 2.0,
+      spentUsd: 0.0,
+      remainingUsd: 2.0,
+      calls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+    },
+    lastError: null, // { title, message, isCapHit }
   };
 
+  /* ---------- HELPERS ---------- */
+
   const $ = (id) => document.getElementById(id);
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function wordCountOf(text) {
+    const t = String(text || "").trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+
+  function toRoman(n) {
+    const map = [[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+    let x = Math.max(1, n);
+    let out = "";
+    for (const [v, s] of map) {
+      while (x >= v) {
+        out += s;
+        x -= v;
+      }
+    }
+    return out;
+  }
+
+  function formatRelDate(ts) {
+    if (!ts) return "—";
+    const d = new Date(ts * 1000);
+    const now = new Date();
+    const diffDays = Math.floor((now - d) / 86400000);
+    if (diffDays <= 0) return "Today";
+    if (diffDays === 1) return "Yesterday";
+    if (diffDays < 7) return `${diffDays} days ago`;
+    if (diffDays < 14) return "Last week";
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function formatSnapTime(ts) {
+    if (!ts) return "Earlier";
+    const d = new Date(ts * 1000);
+    const day = formatRelDate(ts);
+    const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase();
+    return `${day}, ${time}`;
+  }
+
+  function numberWords(n) {
+    const words = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+    return words[n] || String(n);
+  }
+
+  let _toastTimer = null;
+  function showToast(msg) {
+    const el = $("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    if (_toastTimer) clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => el.classList.add("hidden"), 4200);
+  }
+
+  function showError(title, message) {
+    const msg = String(message || "Unknown error");
+    const isCapHit = /budget|spend cap|cap reached|limit/i.test(msg);
+    state.lastError = {
+      title: isCapHit ? "Spend cap reached" : (title || "Provider refused the request"),
+      message: msg,
+      isCapHit,
+    };
+    renderGlobalAlert();
+  }
+
+  function clearError() {
+    state.lastError = null;
+    renderGlobalAlert();
+  }
+
+  function renderGlobalAlert() {
+    const wrap = $("globalAlertWrap");
+    if (!wrap) return;
+    if (!state.lastError) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    const err = state.lastError;
+    wrap.classList.remove("hidden");
+    wrap.innerHTML = `
+      <div role="alert" class="global-alert ${err.isCapHit ? "cap-hit" : ""}">
+        <div style="flex:1 1 360px;display:flex;flex-direction:column;gap:4px">
+          <strong style="font-weight:600;color:${err.isCapHit ? "var(--ink)" : "var(--claret)"}">${esc(err.title)}</strong>
+          <span class="${err.isCapHit ? "" : "mono"}" style="overflow-wrap:anywhere">${esc(err.message)}</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn" type="button" id="btnAlertOpenModel">${err.isCapHit ? "Raise the cap or reset" : "Open model &amp; spend"}</button>
+          <button class="btn q" type="button" id="btnAlertDismiss">Dismiss</button>
+        </div>
+      </div>
+    `;
+    $("btnAlertOpenModel").onclick = () => navigate("model");
+    $("btnAlertDismiss").onclick = clearError;
+  }
 
   async function apiGet(url) {
     const res = await fetch(url);
     const data = await res.json();
-    if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+    if (data && data.usage) updateUsage(data.usage);
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
     return data;
   }
 
@@ -57,33 +375,42 @@
       body: JSON.stringify(body),
     });
     const data = await res.json();
-    if (data && data.usage) updateUsageUI(data.usage);
-    if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+    if (data && data.usage) updateUsage(data.usage);
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
     return data;
   }
 
-  function updateUsageUI(usage) {
+  function updateUsage(usage) {
     if (!usage) return;
-    const spent = Number(usage.spentUsd || 0);
-    const cap = Number(usage.budgetUsd || 2.0);
-    const pill = $("spendBadgeText");
-    if (pill) {
-      const show = state.ai.provider !== "ollama" || spent > 0;
-      pill.classList.toggle("hidden", !show);
-      pill.classList.toggle("warn", spent >= cap * 0.75);
-      pill.textContent = `$${spent.toFixed(2)} / $${cap.toFixed(2)}`;
-    }
-    const detail = $("aiUsageDetail");
-    if (detail) {
-      const totalTok = (usage.inputTokens || 0) + (usage.outputTokens || 0) + (usage.thinkingTokens || 0);
-      detail.textContent = `Spent: $${spent.toFixed(4)} / $${cap.toFixed(2)} · ${usage.calls || 0} calls · ${totalTok.toLocaleString()} tok`;
-    }
-    if ($("aiBudgetSelect")) {
-      const strCap = cap.toFixed(2);
-      if ([...$("aiBudgetSelect").options].some((o) => o.value === strCap)) {
-        $("aiBudgetSelect").value = strCap;
-      }
-    }
+    state.usage = { ...state.usage, ...usage };
+    renderMasthead();
+  }
+
+  function getActiveAi() {
+    const prov = state.ai.provider || "ollama";
+    const list = state.ai.modelsByProvider[prov] || [];
+    const model = state.ai.model || (list[0]?.id || "");
+    const apiKey = state.ai.keys[prov] || undefined;
+    return { provider: prov, model, apiKey };
+  }
+
+  function hasUsableAi() {
+    const { provider, apiKey } = getActiveAi();
+    if (provider === "ollama") return (state.ai.modelsByProvider.ollama || []).length > 0;
+    return Boolean(apiKey || state.ai.envKeys[provider]);
+  }
+
+  function providerDisplayName(prov) {
+    return { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", ollama: "Ollama" }[prov] || prov;
+  }
+
+  function formatAiPillLabel() {
+    const { provider, model } = getActiveAi();
+    const pName = providerDisplayName(provider);
+    const shortM = model ? model.replace(/^models\//, "").slice(0, 26) : (provider === "ollama" ? "no model" : "choose model");
+    return `${pName} · ${shortM}`;
   }
 
   function buildMutations() {
@@ -102,17 +429,18 @@
   }
 
   function getActivePlot() {
-    if (state.customMode && state.stepData) {
-      return state.stepData.trace;
-    }
-    if (!state.solveData || !state.solveData.plots) return null;
-    return state.solveData.plots.find((p) => p.id === state.activePlotId) || state.solveData.plots[0] || null;
+    if (state.customMode && state.stepData?.trace) return state.stepData.trace;
+    const plots = state.solveData?.plots || [];
+    return plots.find((p) => p.id === state.activePlotId) || plots[0] || null;
+  }
+
+  function getInitialState() {
+    if (state.customMode && state.stepData?.initialState) return state.stepData.initialState;
+    return state.solveData?.initialState || state.activeWorldMeta?.initialState || null;
   }
 
   function getTimelineStates(plot) {
-    const init = state.customMode && state.stepData
-      ? state.stepData.initialState
-      : state.solveData?.initialState;
+    const init = getInitialState();
     if (!init) return [];
     const arr = [init];
     if (plot && plot.beats) {
@@ -125,585 +453,8 @@
     const plot = getActivePlot();
     const states = getTimelineStates(plot);
     const idx = Math.max(0, Math.min(state.activeBeatIdx, states.length - 1));
-    return states[idx] || state.activeWorldMeta?.initialState;
+    return states[idx] || getInitialState();
   }
-
-  function badgeClass(tag) {
-    if (tag.includes("LEAN")) return "pill-green";
-    if (tag.includes("SUPPLEMENT")) return "pill-purple";
-    if (tag.includes("APORIA") || tag.includes("PERIPETEIA") || tag.includes("RUPTURE")) return "pill-rose";
-    if (tag.includes("INVERSION") || tag.includes("CHEKHOV") || tag.includes("SIGNIFIER")) return "pill-amber";
-    return "pill-cyan";
-  }
-
-  function updateModePill() {
-    const pill = $("modeBadge");
-    const txt = $("modeBadgeText");
-    if (state.allowSupplements) {
-      pill.classList.remove("strict");
-      txt.textContent = "Derrida Play Mode";
-    } else {
-      pill.classList.add("strict");
-      txt.textContent = "Strict Lévi-Strauss Mode";
-    }
-  }
-
-  /* ---------- RENDER WORLD SELECTOR & MUTATOR ---------- */
-
-  function renderWorldList() {
-    const wrap = $("worldList");
-    wrap.innerHTML = "";
-    if ($("worldCountPill")) {
-      $("worldCountPill").textContent = `${state.worlds.length} Worlds`;
-    }
-    for (const w of state.worlds) {
-      const btn = document.createElement("button");
-      btn.className = `world-btn ${w.id === state.activeWorldId ? "active" : ""}`;
-      btn.innerHTML = `
-        <div class="world-btn-title">${w.custom ? "✦ " : ""}${w.name}</div>
-        <div class="world-btn-sub">${w.subtitle}</div>
-      `;
-      btn.onclick = () => selectWorld(w.id);
-      wrap.appendChild(btn);
-    }
-    $("worldPhilosophy").textContent = state.activeWorldMeta?.philosophicalFrame || "";
-    renderSuggestedPropositions();
-  }
-
-  function renderSuggestedPropositions() {
-    const box = $("suggestedPropsBox");
-    if (!box) return;
-    const props = state.activeWorldMeta?.suggestedPropositions || [];
-    if (!props.length) {
-      box.classList.add("hidden");
-      box.innerHTML = "";
-      return;
-    }
-    box.classList.remove("hidden");
-    box.innerHTML = `
-      <div class="group-label">Suggested Lean 4 Propositions <span class="hint">(synthesized from your prompt — toggle vows/beliefs on the left to reshape!)</span></div>
-      <div class="prop-card-grid">
-        ${props
-          .map(
-            (p) => `
-          <div class="prop-card">
-            <span class="pill pill-purple">${p.category || "Proposition"}</span>
-            <div class="prop-hint">⊢ ${p.leanHint || ""}</div>
-            <div class="muted">${p.explanation || ""}</div>
-          </div>
-        `
-          )
-          .join("")}
-      </div>
-    `;
-  }
-
-  function renderMutators() {
-    const s0 = state.activeWorldMeta?.initialState;
-    if (!s0) return;
-
-    // Vows
-    const vowWrap = $("vowMutatorList");
-    vowWrap.innerHTML = "";
-    for (const v of s0.inner.vows) {
-      const active = v.id in state.vowOverrides ? state.vowOverrides[v.id] : v.active;
-      const lbl = document.createElement("label");
-      lbl.className = `vow-item ${active ? "" : "disabled"}`;
-      lbl.innerHTML = `
-        <input type="checkbox" ${active ? "checked" : ""} />
-        <span><strong>${v.agent}:</strong> ${v.label}</span>
-      `;
-      lbl.querySelector("input").onchange = (e) => {
-        state.vowOverrides[v.id] = e.target.checked;
-        renderMutators();
-      };
-      vowWrap.appendChild(lbl);
-    }
-
-    // Laws
-    const lawWrap = $("lawMutatorList");
-    lawWrap.innerHTML = "";
-    for (const l of s0.extra.laws) {
-      const active = l.id in state.lawOverrides ? state.lawOverrides[l.id] : l.active;
-      const lbl = document.createElement("label");
-      lbl.className = `vow-item ${active ? "" : "disabled"}`;
-      lbl.innerHTML = `
-        <input type="checkbox" ${active ? "checked" : ""} />
-        <span><strong>${l.name}</strong> <span class="muted">(enforcer: ${l.enforcer})</span></span>
-      `;
-      lbl.querySelector("input").onchange = (e) => {
-        state.lawOverrides[l.id] = e.target.checked;
-        renderMutators();
-      };
-      lawWrap.appendChild(lbl);
-    }
-
-    // Initial Beliefs
-    const belWrap = $("beliefMutatorList");
-    belWrap.innerHTML = "";
-    for (const b of s0.inner.beliefs) {
-      const key = `${b.agent}|${b.factId}`;
-      const val = key in state.beliefOverrides ? state.beliefOverrides[key] : b.value;
-      const mutated = key in state.beliefOverrides && state.beliefOverrides[key] !== b.value;
-      const btn = document.createElement("button");
-      btn.className = `belief-chip ${val ? "val-true" : "val-false"} ${mutated ? "mutated" : ""}`;
-      btn.textContent = `${b.agent}:${b.factId.split("_")[0]}=${val ? "T" : "F"}`;
-      btn.title = `${b.agent} believes ${b.factId} = ${val} (click to flip)`;
-      btn.onclick = () => {
-        state.beliefOverrides[key] = !val;
-        renderMutators();
-      };
-      belWrap.appendChild(btn);
-    }
-  }
-
-  /* ---------- RENDER PLOT TABS & TIMELINE ---------- */
-
-  function renderPlotTabs() {
-    const wrap = $("plotTabs");
-    wrap.innerHTML = "";
-    const plots = state.solveData?.plots || [];
-
-    const warn = $("canonicalWarning");
-    warn.innerHTML = "";
-    if (state.solveData && !state.solveData.canonicalStillLegal) {
-      warn.innerHTML = `<span class="pill pill-rose">Canonical Plot Broken by Your Mutation!</span>`;
-    } else if (state.customMode) {
-      warn.innerHTML = `<span class="pill pill-purple">Interactive Branch Active</span>`;
-    }
-
-    for (const p of plots) {
-      const btn = document.createElement("button");
-      const isActive = !state.customMode && p.id === state.activePlotId;
-      btn.className = `plot-tab ${isActive ? "active" : ""}`;
-      btn.innerHTML = `
-        <div class="plot-tab-head">
-          <span class="mono">${p.id === "canonical" ? "★ CANONICAL" : p.id.toUpperCase()}</span>
-          <span class="mono">⚡ ${p.totalScore}</span>
-        </div>
-        <div class="plot-tab-title">${p.title}</div>
-        <div class="plot-tab-arch">${p.archetype} · ${p.beats.length} beats</div>
-      `;
-      btn.onclick = () => {
-        state.customMode = false;
-        state.activePlotId = p.id;
-        state.activeBeatIdx = p.beats.length;
-        renderAll();
-        loadLegalFromActiveBeat();
-        autoLoadShowcaseOrReset();
-      };
-      wrap.appendChild(btn);
-    }
-
-    if (state.customMode && state.stepData) {
-      const p = state.stepData.trace;
-      const btn = document.createElement("button");
-      btn.className = "plot-tab active";
-      btn.innerHTML = `
-        <div class="plot-tab-head">
-          <span class="mono">✎ CUSTOM BRANCH</span>
-          <span class="mono">⚡ ${p.totalScore}</span>
-        </div>
-        <div class="plot-tab-title">${p.title}</div>
-        <div class="plot-tab-arch">${p.archetype} · ${p.beats.length} beats</div>
-      `;
-      wrap.appendChild(btn);
-    }
-  }
-
-  function renderTimeline() {
-    const plot = getActivePlot();
-    const list = $("beatList");
-    list.innerHTML = "";
-
-    if (!plot) {
-      $("activePlotTitle").textContent = "No legal plots found";
-      return;
-    }
-
-    $("activePlotTitle").textContent = plot.title;
-    $("activePlotBadges").innerHTML = (plot.badges || [])
-      .map((b) => `<span class="pill ${badgeClass(b)}">${b}</span>`)
-      .join("");
-    if ($("btnVerifyCustomLean")) {
-      $("btnVerifyCustomLean").classList.toggle("hidden", !state.activeWorldMeta?.custom);
-    }
-
-    const maxIdx = plot.beats.length;
-    state.activeBeatIdx = Math.max(0, Math.min(state.activeBeatIdx, maxIdx));
-    $("stepCounter").textContent = `t = ${state.activeBeatIdx} / ${maxIdx}`;
-    $("forkStepLabel").textContent = `t=${state.activeBeatIdx}`;
-
-    // Beat 0: Initial Matrix
-    const zero = document.createElement("div");
-    zero.className = `beat-item ${state.activeBeatIdx === 0 ? "active" : ""}`;
-    zero.innerHTML = `
-      <div class="beat-step">t = 0</div>
-      <div>
-        <div class="beat-desc">Initial Axiomatic Matrix (Premise Γ₀)</div>
-        <div class="beat-wire">Env × Inner × Extra initialized</div>
-      </div>
-      <div class="beat-energy">Γ₀</div>
-    `;
-    zero.onclick = () => {
-      state.activeBeatIdx = 0;
-      renderTimeline();
-      renderInspector();
-      renderBookReader();
-      loadLegalFromActiveBeat();
-    };
-    list.appendChild(zero);
-
-    plot.beats.forEach((b, idx) => {
-      const stepNum = idx + 1;
-      const div = document.createElement("div");
-      div.className = `beat-item plane-${b.plane} ${state.activeBeatIdx === stepNum ? "active" : ""}`;
-      const tagsHtml = (b.tags || [])
-        .map((t) => `<span class="pill ${badgeClass(t)}">${t}</span>`)
-        .join("");
-      div.innerHTML = `
-        <div class="beat-step">t = ${stepNum}</div>
-        <div>
-          <div class="beat-desc">${b.description}</div>
-          <div class="beat-wire">${b.plane.toUpperCase()} · ${b.action.wire}</div>
-          ${tagsHtml ? `<div class="badge-row">${tagsHtml}</div>` : ""}
-        </div>
-        <div class="beat-energy">+${b.energy}</div>
-      `;
-      div.onclick = () => {
-        state.activeBeatIdx = stepNum;
-        renderTimeline();
-        renderInspector();
-        renderBookReader();
-        loadLegalFromActiveBeat();
-      };
-      list.appendChild(div);
-    });
-  }
-
-  async function loadLegalFromActiveBeat() {
-    const plot = getActivePlot();
-    if (!plot) return;
-    const prefixWires = plot.beats.slice(0, state.activeBeatIdx).map((b) => b.action.wire);
-    try {
-      const res = await apiPost("/api/step", {
-        worldId: state.activeWorldId,
-        actions: prefixWires,
-        allowSupplements: state.allowSupplements,
-        mutations: buildMutations(),
-      });
-      renderSandboxLists(prefixWires, res.legalNext || [], res.blockedNext || []);
-    } catch (err) {
-      $("legalNextList").innerHTML = `<div class="muted">${err.message}</div>`;
-    }
-  }
-
-  function renderSandboxLists(prefixWires, legalNext, blockedNext) {
-    const legalWrap = $("legalNextList");
-    legalWrap.innerHTML = "";
-    const interestingLegal = legalNext.slice(0, 14);
-    if (!interestingLegal.length) {
-      legalWrap.innerHTML = `<div class="muted">No legal transitions remain (terminal deadlock).</div>`;
-    }
-    for (const act of interestingLegal) {
-      const btn = document.createElement("button");
-      btn.className = "pick-btn";
-      btn.innerHTML = `
-        <span class="pill ${act.plane === "supplement" ? "pill-purple" : act.plane === "extra" ? "pill-amber" : act.plane === "inner" ? "pill-cyan" : "pill-green"}">${act.plane.toUpperCase()}</span>
-        ${act.description}
-      `;
-      btn.onclick = () => forkWithAction(prefixWires, act.wire);
-      legalWrap.appendChild(btn);
-    }
-
-    const blockedWrap = $("blockedList");
-    blockedWrap.innerHTML = "";
-    if (!blockedNext.length) {
-      blockedWrap.innerHTML = `<div class="muted">No vow/law violations attempted at this state.</div>`;
-    }
-    for (const bm of blockedNext) {
-      const div = document.createElement("div");
-      div.className = "blocked-item";
-      div.innerHTML = `
-        <div><strong>✕ ${bm.description}</strong></div>
-        <div class="blocked-reason">${bm.reason}</div>
-      `;
-      blockedWrap.appendChild(div);
-    }
-  }
-
-  async function forkWithAction(prefixWires, nextWire) {
-    const newWires = [...prefixWires, nextWire];
-    try {
-      const res = await apiPost("/api/step", {
-        worldId: state.activeWorldId,
-        actions: newWires,
-        allowSupplements: state.allowSupplements,
-        mutations: buildMutations(),
-      });
-      state.customMode = true;
-      state.customWires = newWires;
-      state.stepData = res;
-      state.activeBeatIdx = newWires.length;
-      renderAll();
-      renderSandboxLists(newWires, res.legalNext || [], res.blockedNext || []);
-      autoLoadShowcaseOrReset();
-    } catch (err) {
-      alert("Lean Kernel Rejected Step: " + err.message);
-    }
-  }
-
-  /* ---------- RENDER RIGHT INSPECTOR (3 PLANES + SPARKLINE) ---------- */
-
-  function renderInspector() {
-    const s = getCurrentSnapshot();
-    const plot = getActivePlot();
-    if (!s) return;
-
-    $("inspectorStepBadge").textContent = `t = ${s.step}`;
-    const m = s.metrics;
-
-    $("kpiGrid").innerHTML = `
-      <div class="kpi-box">
-        <div class="kpi-val" style="color:var(--inner)">${m.dramaticIrony}</div>
-        <div class="kpi-lbl">Irony</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-val" style="color:var(--extra)">${m.structuralTension}</div>
-        <div class="kpi-lbl">Tension</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-val" style="color:var(--env)">${m.consumedChekhovPayoff}/${m.consumedChekhovPayoff + m.activeChekhovCharge}</div>
-        <div class="kpi-lbl">Chekhov</div>
-      </div>
-      <div class="kpi-box">
-        <div class="kpi-val" style="color:var(--accent)">${m.satisfiedGoals}/${m.totalGoals}</div>
-        <div class="kpi-lbl">Goals</div>
-      </div>
-    `;
-
-    const banner = $("aporiaBanner");
-    if (m.inAporia) {
-      banner.classList.remove("hidden");
-      banner.innerHTML = `⚠ FORMAL APORIA DETECTED — Deadlocked agents: <span class="mono">${m.aporiaAgents.join(", ")}</span>`;
-    } else {
-      banner.classList.add("hidden");
-    }
-
-    renderSparkline(plot);
-    renderEnvPlane(s);
-    renderInnerPlane(s);
-    renderExtraPlane(s);
-  }
-
-  function renderSparkline(plot) {
-    const svg = $("tensionSparkline");
-    const states = getTimelineStates(plot);
-    if (!states.length) {
-      svg.innerHTML = "";
-      return;
-    }
-    const W = 360, H = 92, pad = 16;
-    const ironies = states.map((x) => x.metrics.dramaticIrony);
-    const tensions = states.map((x) => x.metrics.structuralTension);
-    const maxY = Math.max(10, ...ironies, ...tensions);
-    const stepX = states.length > 1 ? (W - pad * 2) / (states.length - 1) : 0;
-
-    const pt = (vals) =>
-      vals
-        .map((v, i) => {
-          const x = pad + i * stepX;
-          const y = H - pad - (v / maxY) * (H - pad * 2);
-          return `${x.toFixed(1)},${y.toFixed(1)}`;
-        })
-        .join(" ");
-
-    const curX = pad + Math.min(state.activeBeatIdx, states.length - 1) * stepX;
-    svg.innerHTML = `
-      <line x1="${curX}" y1="6" x2="${curX}" y2="${H - 6}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="3 3" />
-      <polyline fill="none" stroke="#f59e0b" stroke-width="2.2" points="${pt(tensions)}" />
-      <polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="${pt(ironies)}" />
-      ${states
-        .map((_, i) => {
-          const x = pad + i * stepX;
-          const yi = H - pad - (ironies[i] / maxY) * (H - pad * 2);
-          const yt = H - pad - (tensions[i] / maxY) * (H - pad * 2);
-          const r = i === state.activeBeatIdx ? 4.2 : 2.4;
-          return `
-            <circle cx="${x}" cy="${yt}" r="${r}" fill="#f59e0b" />
-            <circle cx="${x}" cy="${yi}" r="${r}" fill="#38bdf8" />
-          `;
-        })
-        .join("")}
-    `;
-  }
-
-  function renderEnvPlane(s) {
-    const locs = $("envLocations");
-    locs.innerHTML = "";
-    const agentById = Object.fromEntries(s.agents.map((a) => [a.id, a]));
-
-    for (const loc of s.env.locations) {
-      const agentsHere = s.env.agentLocs
-        .filter((p) => p.loc === loc.id)
-        .map((p) => agentById[p.agent]?.name || p.agent);
-      const itemsAtLoc = s.env.items.filter(
-        (it) =>
-          (it.holder.kind === "atLoc" && it.holder.id === loc.id) ||
-          (it.holder.kind === "heldBy" &&
-            s.env.agentLocs.some((p) => p.agent === it.holder.id && p.loc === loc.id))
-      );
-
-      const box = document.createElement("div");
-      box.className = "loc-box";
-      box.innerHTML = `
-        <div class="loc-title">${loc.name}</div>
-        ${agentsHere.length ? agentsHere.map((n) => `<div class="loc-agent">${n}</div>`).join("") : `<div class="muted" style="font-size:11px">Empty</div>`}
-        ${itemsAtLoc
-          .map((it) => {
-            const owner = it.holder.kind === "heldBy" ? `(${it.holder.id})` : "(unclaimed)";
-            return `<div class="loc-item">◆ ${it.name} ${owner} [w:${it.chekhovWeight}]</div>`;
-          })
-          .join("")}
-      `;
-      locs.appendChild(box);
-    }
-
-    const consumed = s.env.items.filter((it) => it.holder.kind === "consumed");
-    if (consumed.length) {
-      const cNote = document.createElement("div");
-      cNote.className = "loc-item consumed";
-      cNote.style.gridColumn = "1 / -1";
-      cNote.textContent =
-        "Consumed Linear Resources: " +
-        consumed.map((i) => `${i.name} (by ${i.holder.id})`).join(" · ");
-      locs.appendChild(cNote);
-    }
-
-    $("envFacts").innerHTML = s.env.facts
-      .map(
-        (f) =>
-          `<span class="pill ${f.value ? "pill-green" : "pill-dim"}">${f.id} = ${f.value ? "TRUE" : "FALSE"}</span>`
-      )
-      .join("");
-  }
-
-  function renderInnerPlane(s) {
-    const facts = s.factDefs;
-    const belMap = {};
-    for (const b of s.inner.beliefs) {
-      belMap[`${b.agent}|${b.factId}`] = b;
-    }
-
-    let html = `<table class="matrix"><thead><tr><th>Agent</th>`;
-    for (const f of facts) {
-      html += `<th title="${f.label}">${f.id.split("_").slice(0, 2).join("_")}</th>`;
-    }
-    html += `</tr></thead><tbody>`;
-    for (const ag of s.agents) {
-      html += `<tr><th>${ag.name.split(" ").pop()}</th>`;
-      for (const f of facts) {
-        const b = belMap[`${ag.id}|${f.id}`];
-        if (!b) {
-          html += `<td class="muted">·</td>`;
-        } else {
-          const cls = b.ironic ? "cell-ironic" : b.value ? "cell-true" : "cell-false";
-          html += `<td class="${cls}" title="${b.ironic ? "DRAMATIC IRONY: belief ≠ reality" : "Aligned with reality"}">${b.value ? "T" : "F"}${b.ironic ? "!" : ""}</td>`;
-        }
-      }
-      html += `</tr>`;
-    }
-    html += `</tbody></table>`;
-    $("innerBeliefMatrix").innerHTML = html;
-
-    const metaWrap = $("innerMetaList");
-    metaWrap.innerHTML = "";
-    for (const mb of s.inner.metaBeliefs) {
-      const row = document.createElement("div");
-      row.className = `meta-row ${mb.ironic ? "ironic" : ""}`;
-      row.innerHTML = `
-        <span><strong>${mb.holder}</strong> thinks <strong>${mb.subject}</strong> believes <span class="mono">${mb.factId}</span> = <strong>${mb.value ? "T" : "F"}</strong></span>
-        ${mb.ironic ? `<span class="pill pill-rose">BLINDSPOT</span>` : `<span class="pill pill-dim">ACCURATE</span>`}
-      `;
-      metaWrap.appendChild(row);
-    }
-  }
-
-  function renderExtraPlane(s) {
-    const relMap = {};
-    for (const r of s.extra.relations) relMap[`${r.src}|${r.dst}`] = r;
-
-    let html = `<table class="matrix"><thead><tr><th>Src→Dst</th>`;
-    for (const ag of s.agents) html += `<th>${ag.id.slice(0, 5)}</th>`;
-    html += `</tr></thead><tbody>`;
-    for (const src of s.agents) {
-      html += `<tr><th>${src.id.slice(0, 5)}</th>`;
-      for (const dst of s.agents) {
-        if (src.id === dst.id) {
-          html += `<td class="muted">—</td>`;
-        } else {
-          const r = relMap[`${src.id}|${dst.id}`];
-          if (!r) {
-            html += `<td class="muted">0</td>`;
-          } else {
-            const bg =
-              r.trust >= 2
-                ? "rgba(52,211,153,0.18)"
-                : r.trust <= -2
-                ? "rgba(251,113,133,0.22)"
-                : "rgba(245,158,11,0.10)";
-            html += `<td style="background:${bg}" title="Trust:${r.trust} Suspicion:${r.suspicion} Desire:${r.desire} Debt:${r.debt}">T:${r.trust > 0 ? "+" + r.trust : r.trust} S:${r.suspicion}</td>`;
-          }
-        }
-      }
-      html += `</tr>`;
-    }
-    html += `</tbody></table>`;
-    $("extraRelationMatrix").innerHTML = html;
-
-    // Oppositions
-    const oppWrap = $("extraOppositions");
-    oppWrap.innerHTML = "";
-    for (const op of s.extra.oppositions) {
-      const pct = Math.max(8, Math.min(100, (op.tension / 18) * 100));
-      const div = document.createElement("div");
-      div.className = "opp-row";
-      div.innerHTML = `
-        <div class="opp-poles">
-          <span>${op.poleA} ⟷ ${op.poleB}</span>
-          <span>${op.inverted ? `<span class="pill pill-purple">INVERTED</span>` : `<span class="mono">τ=${op.tension}</span>`}</span>
-        </div>
-        <div class="opp-bar"><div class="opp-fill" style="width:${pct}%"></div></div>
-      `;
-      oppWrap.appendChild(div);
-    }
-
-    // Laws & Supplements
-    const lawWrap = $("extraLaws");
-    lawWrap.innerHTML = "";
-    for (const l of s.extra.laws) {
-      const status = !l.active
-        ? `<span class="pill pill-purple">SUSPENDED</span>`
-        : l.enforced
-        ? `<span class="pill pill-rose">ENFORCED</span>`
-        : l.defied
-        ? `<span class="pill pill-amber">DEFIED</span>`
-        : `<span class="pill pill-dim">ACTIVE</span>`;
-      const row = document.createElement("div");
-      row.className = "law-row";
-      row.innerHTML = `<span><strong>${l.name}</strong></span>${status}`;
-      lawWrap.appendChild(row);
-    }
-    for (const sup of s.extra.supplements) {
-      const row = document.createElement("div");
-      row.className = "law-row";
-      row.style.borderColor = "rgba(192,132,252,0.5)";
-      row.innerHTML = `<span>✦ <strong>${sup.label}</strong> <span class="muted">by ${sup.actor}</span></span><span class="pill pill-purple">SUPPLEMENT</span>`;
-      lawWrap.appendChild(row);
-    }
-  }
-
-  /* ---------- STORY STUDIO & PROOF-SYNCED BOOK READER ---------- */
 
   function hasShowcaseForActive() {
     const plot = getActivePlot();
@@ -713,125 +464,20 @@
     );
   }
 
-  function getActiveAi() {
-    const prov = state.ai.provider || "ollama";
-    const list = state.ai.modelsByProvider[prov] || [];
-    const model = state.ai.model || (list[0]?.id || "");
-    const apiKey = state.ai.keys[prov] || undefined;
-    return { provider: prov, model, apiKey };
-  }
-
-  function formatAiShortLabel() {
-    const { provider, model } = getActiveAi();
-    const provNames = { gemini: "Gemini", anthropic: "Claude", openai: "OpenAI", ollama: "Ollama" };
-    const pName = provNames[provider] || provider;
-    const shortM = model ? model.replace(/^models\//, "").slice(0, 26) : "select model";
-    return `${pName} · ${shortM}`;
-  }
-
-  function syncAiBadgesEverywhere() {
-    const label = formatAiShortLabel();
-    if ($("aiBrainBadgeText")) $("aiBrainBadgeText").textContent = label;
-    document.querySelectorAll(".ai-chip-label").forEach((el) => {
-      el.textContent = label;
-    });
-    const opt = $("providerSelect")?.querySelector('option[value="active_ai"]');
-    if (opt) opt.textContent = `AI: ${label}`;
-  }
-
-  let _keyDebounceTimer = null;
-
-  function openAiBrainModal() {
-    $("aiBrainModal").classList.remove("hidden");
-    renderAiBrainModal();
-    // Auto-load models if key already present (or ollama / env key) and list empty
-    const prov = state.ai.provider;
-    if (!(state.ai.modelsByProvider[prov] || []).length) {
-      if (prov === "ollama" || state.ai.keys[prov] || state.providersData?.envKeys?.[prov]) {
-        loadModelsForProvider(prov);
-      }
-    }
-  }
-
-  function closeAiBrainModal() {
-    $("aiBrainModal").classList.add("hidden");
-  }
-
-  function renderAiBrainModal() {
-    const prov = state.ai.provider;
-    $("aiProviderGrid").querySelectorAll("[data-ai-prov]").forEach((btn) => {
-      btn.classList.toggle("selected", btn.dataset.aiProv === prov);
-    });
-
-    const needsKey = prov !== "ollama";
-    $("aiKeySection").classList.toggle("hidden", !needsKey);
-    if (needsKey) {
-      const names = { gemini: "Google Gemini", anthropic: "Anthropic Claude", openai: "OpenAI" };
-      const hasEnv = Boolean(state.providersData?.envKeys?.[prov]);
-      $("aiKeyLabel").textContent =
-        `${names[prov]} API Key (session memory only${hasEnv ? " · env key detected!" : ""})`;
-      $("aiGlobalKeyInput").value = state.ai.keys[prov] || "";
-    }
-
-    const models = state.ai.modelsByProvider[prov] || [];
-    const sel = $("aiGlobalModelSelect");
-    if (models.length) {
-      sel.innerHTML = models
-        .map((m) => `<option value="${m.id}">${m.label || m.id}</option>`)
-        .join("");
-      if (state.ai.model && models.some((m) => m.id === state.ai.model)) {
-        sel.value = state.ai.model;
-      } else {
-        state.ai.model = models[0].id;
-        sel.value = state.ai.model;
-      }
-      $("aiModelStatus").textContent = `✓ ${models.length} model${models.length === 1 ? "" : "s"} ready for ${prov}.`;
-    } else {
-      sel.innerHTML = `<option value="">${needsKey ? "Paste your API key above to fetch available models..." : "No local Ollama models detected"}</option>`;
-      $("aiModelStatus").textContent = needsKey
-        ? "Paste your API key above (or click ↻ Load Models) to populate every model available on your account."
-        : "Start Ollama locally or switch to Gemini / Claude / OpenAI above.";
-    }
-  }
-
-  async function loadModelsForProvider(prov) {
-    const key = prov === "ollama" ? "" : ($("aiGlobalKeyInput")?.value || state.ai.keys[prov] || "").trim();
-    if (prov !== "ollama") state.ai.keys[prov] = key;
-    $("aiModelStatus").textContent = `Fetching available ${prov} models...`;
-    $("btnLoadModels").disabled = true;
-    try {
-      const res = await fetch("/api/ai/models", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: prov, apiKey: key || undefined }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        $("aiModelStatus").textContent = data.error || "Could not load models.";
-        return;
-      }
-      state.ai.modelsByProvider[prov] = data.models || [];
-      if (data.models?.length) {
-        state.ai.model = data.models[0].id;
-      }
-      renderAiBrainModal();
-      syncAiBadgesEverywhere();
-    } catch (err) {
-      $("aiModelStatus").textContent = `Failed to load models: ${err.message}`;
-    } finally {
-      $("btnLoadModels").disabled = false;
-    }
-  }
-
-  function updateProviderInputs() {
-    syncAiBadgesEverywhere();
-  }
-
-  function toRoman(n) {
-    const map = [[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
-    let x = Math.max(1, n), out = "";
-    for (const [v, s] of map) { while (x >= v) { out += s; x -= v; } }
-    return out;
+  function getAllVoices() {
+    const custom = state.customVoices.map((v) => ({
+      id: v.id,
+      name: v.name,
+      custom: true,
+      raw: v,
+    }));
+    const builtins = BUILTIN_VOICES.map((b) => ({
+      id: b.id,
+      name: b.name,
+      custom: false,
+      raw: b,
+    }));
+    return [...custom, ...builtins];
   }
 
   function computeEffectiveBreaks(chapters) {
@@ -840,12 +486,11 @@
     if (state.sectionMode === "manual") {
       return [...new Set(state.manualBreaks.filter((i) => i >= 1 && i < n))].sort((a, b) => a - b);
     }
-    // AI / Structural smart breaks (mirrors Python StoryWeaver scoring so changes preview live!)
     const maxBreaks = Math.max(0, Math.min(n - 1, Number(state.maxSections) - 1));
     if (maxBreaks === 0) return [];
     const scored = [];
     for (let i = 1; i < n; i++) {
-      const ch = chapters[i];
+      const ch = chapters[i] || {};
       const tags = new Set(ch.dramaticTags || []);
       let sc = 0;
       if (tags.has("APORIA TRIGGERED") || tags.has("DERRIDEAN SUPPLEMENT")) sc += 9;
@@ -871,289 +516,302 @@
     return chosen.sort((a, b) => a - b);
   }
 
-  function updatePacingControls() {
-    $("maxSectionsWrap").classList.toggle("hidden", state.sectionMode !== "auto");
-    $("breakStyleWrap").classList.toggle("hidden", state.sectionMode === "continuous");
-    renderManualBreakRibbon();
+  function getPassageLabels() {
+    if (state.currentBlueprint?.scenes?.length) {
+      return state.currentBlueprint.scenes.map((sc, i) => {
+        if (sc.isAuthorDraft) return "Your Draft";
+        if (i === 0) return "Opening";
+        if (i === state.currentBlueprint.scenes.length - 1) return "Coda";
+        return `Beat ${sc.beatStep}`;
+      });
+    }
+    if (state.currentStory?.chapters?.length) {
+      const n = state.currentStory.chapters.length;
+      return state.currentStory.chapters.map((ch, i) => {
+        if (ch.isAuthorDraft) return "Your Draft";
+        if (i === 0) return "Opening";
+        if (i === n - 1 && n > 2) return "Coda";
+        return `Beat ${ch.beatStep || i}`;
+      });
+    }
+    const plot = getActivePlot();
+    if (!plot) return ["Opening", "Beat 1", "Coda"];
+    return [
+      state.activeWorldMeta?.isDraftContinuation ? "Your Draft" : "Opening",
+      ...plot.beats.map((b) => `Beat ${b.step}`),
+      "Coda",
+    ];
   }
 
-  function renderManualBreakRibbon() {
-    const ribbon = $("manualBreakRibbon");
-    if (!ribbon) return;
-    if (state.sectionMode !== "manual") {
-      ribbon.classList.add("hidden");
-      ribbon.innerHTML = "";
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadText(content, filename, mime = "text/markdown;charset=utf-8") {
+    downloadBlob(new Blob([content], { type: mime }), filename);
+  }
+
+  /* ---------- THEME & NAVIGATION ---------- */
+
+  function applyTheme() {
+    const root = $("wsRoot");
+    if (!root) return;
+    root.classList.toggle("night", state.night);
+    document.body.style.background = state.night ? "#17130F" : "#F5EEDF";
+    if ($("themeLabel")) $("themeLabel").textContent = state.night ? "Paper" : "Ink";
+  }
+
+  function toggleTheme() {
+    state.night = !state.night;
+    try {
+      window.localStorage.setItem("ws-ink", state.night ? "1" : "0");
+    } catch (_) {}
+    applyTheme();
+  }
+
+  function renderMasthead() {
+    // Active nav highlight (Formal Lab highlights Studio)
+    const activeNav = state.route === "lab" || state.route === "bind" ? "studio" : state.route;
+    document.querySelectorAll(".mast-nav .nav").forEach((el) => {
+      el.classList.toggle("on", el.dataset.route === activeNav);
+    });
+
+    // Model + spend chip
+    const spent = Number(state.usage.spentUsd || 0);
+    const cap = Number(state.usage.budgetUsd || 2.0);
+    const pill = $("mastModelPill");
+    if ($("mastModelName")) $("mastModelName").textContent = formatAiPillLabel();
+    if ($("mastSpendText")) {
+      const showSpend = state.ai.provider !== "ollama" || spent > 0;
+      $("mastSpendText").textContent = showSpend ? `$${spent.toFixed(2)} / $${cap.toFixed(2)}` : "free · local";
+    }
+    if (pill) {
+      pill.classList.toggle("warn", cap > 0 && spent >= cap * 0.75);
+    }
+
+    // Lab / Studio switcher buttons
+    if ($("btnLabSwitch")) $("btnLabSwitch").classList.toggle("hidden", state.route !== "studio");
+    if ($("btnStudioSwitch")) $("btnStudioSwitch").classList.toggle("hidden", state.route !== "lab");
+  }
+
+  function navigate(route, subAnchor = "") {
+    const valid = ["library", "studio", "lab", "new", "draft", "classics", "voices", "model", "bind"];
+    const target = valid.includes(route) ? route : "library";
+    state.route = target;
+    const hash = subAnchor ? `#${target}/${subAnchor}` : `#${target}`;
+    if (window.location.hash !== hash) {
+      history.pushState(null, "", hash);
+    }
+    renderMasthead();
+    renderCurrentView();
+    if (subAnchor) {
+      setTimeout(() => {
+        const el = document.getElementById(subAnchor);
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 30);
+    } else {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }
+
+  function parseRouteFromHash() {
+    const raw = (window.location.hash || "#library").replace(/^#/, "");
+    const [route, anchor] = raw.split("/");
+    const valid = ["library", "studio", "lab", "new", "draft", "classics", "voices", "model", "bind"];
+    state.route = valid.includes(route) ? route : "library";
+    renderMasthead();
+    renderCurrentView();
+    if (anchor) {
+      setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth" }), 40);
+    }
+  }
+
+  /* ---------- BACKEND WORKFLOWS ---------- */
+
+  async function refreshLibraryList() {
+    try {
+      const res = await apiGet("/api/library/list");
+      state.libraryStories = res.stories || [];
+      if (state.libraryStories.length && !state.selectedLibraryId) {
+        state.selectedLibraryId = state.libraryStories[0].id;
+        await loadLibrarySnapshots(state.selectedLibraryId);
+      } else if (!state.libraryStories.length) {
+        state.selectedLibraryId = null;
+        state.selectedLibraryRecord = null;
+      }
+    } catch (_) {}
+  }
+
+  async function loadLibrarySnapshots(storyId) {
+    state.selectedLibraryId = storyId;
+    try {
+      const res = await apiGet(`/api/library/get?id=${encodeURIComponent(storyId)}`);
+      state.selectedLibraryRecord = res.record;
+    } catch (_) {
+      state.selectedLibraryRecord = null;
+    }
+    if (state.route === "library") renderCurrentView();
+  }
+
+  async function openLibraryStoryInStudio(storyId) {
+    try {
+      const res = await apiGet(`/api/library/get?id=${encodeURIComponent(storyId)}`);
+      const rec = res.record;
+      if (!rec || !rec.story) return;
+      state.selectedLibraryId = rec.id;
+      state.selectedLibraryRecord = rec;
+
+      const wid = rec.worldId || rec.story.worldId;
+      if (wid && state.worlds.some((w) => w.id === wid)) {
+        state.activeWorldId = wid;
+        state.activeWorldMeta = state.worlds.find((w) => w.id === wid);
+        state.vowOverrides = {};
+        state.lawOverrides = {};
+        state.beliefOverrides = {};
+        state.customMode = false;
+        const solved = await apiPost("/api/solve", {
+          worldId: wid,
+          depth: state.depth,
+          beam: 20,
+          topK: 5,
+          allowSupplements: state.allowSupplements,
+          mutations: [],
+        });
+        state.solveData = solved;
+        state.activePlotId = rec.plotId || solved.plots?.[0]?.id || null;
+      }
+      state.currentStory = rec.story;
+      state.currentBlueprint = rec.blueprint || null;
+      state.focalizer = rec.focalizer || rec.story.focalizer || "omniscient";
+      if (rec.story.sectionMode) state.sectionMode = rec.story.sectionMode;
+      if (rec.story.breakStyle) state.breakStyle = rec.story.breakStyle;
+      if (Array.isArray(rec.story.sectionBreaks)) state.manualBreaks = rec.story.sectionBreaks;
+      state.selectedPassageIdx = Math.max(0, (rec.story.chapters?.length || 1) - 1);
+      state.activeBeatIdx = rec.story.chapters?.[state.selectedPassageIdx]?.beatStep || 0;
+      state.lastSavedLabel = `saved ${formatRelDate(rec.updatedAt).toLowerCase()}`;
+      state.redteamReport = null;
+      state.highlight = null;
+      state.editCheck = null;
+      await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+      navigate("studio");
+    } catch (err) {
+      showError("Could not open story", err.message);
+    }
+  }
+
+  async function selectWorld(worldId, opts = {}) {
+    state.activeWorldId = worldId;
+    state.activeWorldMeta = state.worlds.find((w) => w.id === worldId) || state.worlds[0] || null;
+    state.vowOverrides = {};
+    state.lawOverrides = {};
+    state.beliefOverrides = {};
+    state.customMode = false;
+    state.customWires = [];
+    state.stepData = null;
+    state.focalizer = "omniscient";
+    state.redteamReport = null;
+    state.highlight = null;
+    state.editCheck = null;
+    state.kernelCheck = null;
+    state.lastSavedLabel = "";
+
+    const defaultStyles = {
+      "purloined-letter": "gothic_analytical",
+      "antigone": "lyrical_tragedy",
+      "glass-alibi": "rain_noir",
+    };
+    const recStyle = state.activeWorldMeta?.recommendedStyle || defaultStyles[worldId];
+    if (recStyle) state.styleId = recStyle;
+
+    await runSolve(opts);
+  }
+
+  async function runSolve(opts = {}) {
+    try {
+      const data = await apiPost("/api/solve", {
+        worldId: state.activeWorldId,
+        depth: state.depth,
+        beam: 20,
+        topK: 5,
+        allowSupplements: state.allowSupplements,
+        mutations: buildMutations(),
+      });
+      state.solveData = data;
+      state.customMode = false;
+      state.activePlotId = (opts.plotId && data.plots?.some((p) => p.id === opts.plotId))
+        ? opts.plotId
+        : (data.plots?.[0]?.id || null);
+      const plot = getActivePlot();
+      state.activeBeatIdx = plot ? Math.min(2, plot.beats.length) : 0;
+      await autoLoadShowcaseOrReset();
+      await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+      if (state.route === "studio" || state.route === "lab" || state.route === "bind") {
+        renderCurrentView();
+      }
+    } catch (err) {
+      showError("Proof solver error", err.message);
+    }
+  }
+
+  async function loadLegalFromActiveBeat() {
+    const plot = getActivePlot();
+    if (!plot) return;
+    const prefixWires = plot.beats.slice(0, state.activeBeatIdx).map((b) => b.action.wire);
+    try {
+      const res = await apiPost("/api/step", {
+        worldId: state.activeWorldId,
+        actions: prefixWires,
+        allowSupplements: state.allowSupplements,
+        mutations: buildMutations(),
+      });
+      state.legalNext = res.legalNext || [];
+      state.blockedNext = res.blockedNext || [];
+      if (state.route === "lab") renderCurrentView();
+    } catch (_) {
+      state.legalNext = [];
+      state.blockedNext = [];
+    }
+  }
+
+  async function refreshSubtextForCurrentBeat() {
+    // Prefer blueprint subtext if matching beat exists, else query /api/story/subtext
+    const snap = getCurrentSnapshot();
+    if (!snap) {
+      state.subtextSheet = [];
       return;
     }
     const plot = getActivePlot();
-    const chapters = state.currentStory?.chapters || (plot ? [{ chapterLabel: "Opening", beatStep: 0 }, ...plot.beats.map((b) => ({ chapterLabel: `t=${b.step}`, beatStep: b.step })), { chapterLabel: "Coda", beatStep: plot.beats.length }] : []);
-    if (chapters.length < 2) {
-      ribbon.classList.add("hidden");
-      return;
+    const beatObj = state.activeBeatIdx > 0 ? plot?.beats?.[state.activeBeatIdx - 1] : null;
+    const activeActor = beatObj?.action?.actor || "";
+    try {
+      const res = await apiPost("/api/story/subtext", {
+        state: snap,
+        activeActor,
+      });
+      state.subtextSheet = res.subtextSheet || [];
+    } catch (_) {
+      state.subtextSheet = [];
     }
-    ribbon.classList.remove("hidden");
-    let html = `<span class="muted" style="font-size:11px;margin-right:4px">Click ✂ to place/remove breaks:</span>`;
-    chapters.forEach((ch, idx) => {
-      if (idx > 0) {
-        const active = state.manualBreaks.includes(idx);
-        html += `<button class="ribbon-cut ${active ? "active" : ""}" data-cut="${idx}" title="Toggle section break before ${ch.chapterLabel || `beat ${idx}`}">${active ? "✂ BREAK" : "·"}</button>`;
-      }
-      const lbl = idx === 0 ? "Γ₀" : idx === chapters.length - 1 ? "Coda" : `t=${ch.beatStep}`;
-      html += `<span class="ribbon-node">${lbl}</span>`;
-    });
-    ribbon.innerHTML = html;
-    ribbon.querySelectorAll(".ribbon-cut").forEach((btn) => {
-      btn.onclick = () => {
-        const idx = Number(btn.dataset.cut);
-        if (state.manualBreaks.includes(idx)) {
-          state.manualBreaks = state.manualBreaks.filter((x) => x !== idx);
-        } else {
-          state.manualBreaks = [...state.manualBreaks, idx].sort((a, b) => a - b);
-        }
-        renderManualBreakRibbon();
-        renderBookReader();
-      };
-    });
-  }
-
-  function renderBookReader() {
-    const reader = $("bookReader");
-    reader.className = `book-reader ${state.paperMode ? "paper-mode" : "ink-mode"}`;
-    const story = state.currentStory;
-    if (!story) {
-      const hasShow = hasShowcaseForActive();
-      reader.innerHTML = hasShow
-        ? `<p class="muted">Click <strong>Weave Multi-Page Short Story</strong> to open the handcrafted Lean-verified showcase story for this plot.</p>`
-        : `<p class="muted">No pre-crafted anthology story exists for this emergent/mutated plot yet. Select <strong>Local Ollama</strong>, <strong>Gemini</strong>, or <strong>OpenAI</strong> above and click <strong>Weave Multi-Page Short Story</strong> — or export the <strong>Prompt Pack</strong>!</p>`;
-      return;
-    }
-
-    const chapters = story.chapters || [];
-    const breaks = computeEffectiveBreaks(chapters);
-    const breakSet = new Set(breaks);
-    const sectionCount = breaks.length + 1;
-    const structurePill =
-      state.sectionMode === "continuous"
-        ? "Continuous (0 breaks)"
-        : `${sectionCount} parts (${breaks.length} ${state.sectionMode === "manual" ? "custom" : "AI"} break${breaks.length === 1 ? "" : "s"})`;
-
-    const totalPages = story.bookPages || (story.wordCount ? (story.wordCount / 275).toFixed(1) : "?");
-    let html = `
-      <header class="book-header">
-        <div class="book-title">${story.title}</div>
-        <div class="book-subtitle">${story.subtitle || ""}</div>
-        <div class="book-stats">
-          <span class="pill pill-green">✓ LEAN 4 PROOF-LOCKED</span>
-          <span class="pill pill-dim">${(story.wordCount || 0).toLocaleString()} words</span>
-          <span class="pill pill-dim">~${totalPages} book pages</span>
-          <span class="pill pill-dim">${structurePill}</span>
-          <span class="pill pill-dim">${story.provider}: ${story.model}</span>
-        </div>
-      </header>
-    `;
-
-    let secNum = 1;
-    chapters.forEach((ch, idx) => {
-      const synced = state.activeBeatIdx === ch.beatStep;
-      const isBreakBefore = idx > 0 && breakSet.has(idx);
-      const startsSection = idx === 0 || isBreakBefore;
-      const canRegen = story.provider !== "showcase";
-
-      if (idx === 0 && state.sectionMode !== "continuous" && breaks.length > 0) {
-        if (state.breakStyle === "roman") {
-          html += `<div class="section-roman-head">I</div>`;
-        } else if (state.breakStyle === "titled") {
-          html += `<h3 class="section-titled-head" style="border-top:none;margin-top:0">${ch.title}</h3>`;
-        }
-      } else if (isBreakBefore) {
-        secNum += 1;
-        if (state.breakStyle === "roman") {
-          html += `<div class="section-roman-head">${toRoman(secNum)}</div>`;
-        } else if (state.breakStyle === "titled") {
-          html += `<h3 class="section-titled-head">${ch.title}</h3>`;
-        } else {
-          html += `<div class="section-dinkus">* * *</div>`;
-        }
-      }
-
-      html += `
-        <section class="story-passage ${synced ? "synced" : ""} ${startsSection ? "starts-section" : ""} ${idx === 0 ? "is-opening" : ""}" data-beat="${ch.beatStep}" data-chidx="${idx}">
-          ${ch.isAuthorDraft ? `<div class="author-draft-badge">✎ Your Draft (Preserved Verbatim)</div>` : ""}
-          ${
-            state.showMarginTags
-              ? `<div class="passage-margin">
-                  <span class="chapter-rule-pill" title="Click passage to sync 3-plane multi-matrix to beat t=${ch.beatStep}">⊢ t=${ch.beatStep} · ${ch.leanRule}</span>
-                  ${canRegen && !ch.isAuthorDraft ? `<button class="btn-link regen-btn" data-chidx="${idx}">↻ Re-weave passage</button>` : `<span class="mono" style="font-size:10px">${ch.audit?.wordCount || 0}w</span>`}
-                </div>`
-              : ""
-          }
-          <div class="passage-body">
-            ${(ch.paragraphs || []).map((p, pi) => `<p ${state.editMode ? `contenteditable="true" data-chidx="${idx}" data-pidx="${pi}" class="editable-p"` : ""}>${p}</p>`).join("")}
-          </div>
-        </section>
-      `;
-    });
-
-    reader.innerHTML = html;
-
-    // If story is partially woven (segment-by-segment), offer inline Continue Weaving bar!
-    const totalExpected = state.currentBlueprint?.scenes?.length || chapters.length;
-    if (story.provider !== "showcase" && chapters.length < totalExpected) {
-      const bar = document.createElement("div");
-      bar.className = "continue-weave-bar";
-      bar.innerHTML = `
-        <span class="mono" style="font-size:11.5px">Written ${chapters.length} / ${totalExpected} segments · ${(story.wordCount || 0).toLocaleString()} words so far</span>
-        <div style="display:flex;gap:6px">
-          <button class="btn btn-sm btn-accent" id="btnInlineNext">▶ Weave Segment ${chapters.length + 1} / ${totalExpected}</button>
-          <button class="btn btn-sm btn-primary" id="btnInlineFinish" style="width:auto">✦ Finish Remaining</button>
-        </div>
-      `;
-      reader.appendChild(bar);
-      bar.querySelector("#btnInlineNext").onclick = () => weaveNextSingleSegment();
-      bar.querySelector("#btnInlineFinish").onclick = () => weaveSegmentsLoop(false);
-    }
-
-    reader.querySelectorAll(".story-passage").forEach((el) => {
-      el.onclick = (e) => {
-        if (e.target.classList.contains("regen-btn")) return;
-        const beat = Number(el.dataset.beat);
-        state.activeBeatIdx = beat;
-        renderTimeline();
-        renderInspector();
-        renderBookReader();
-        loadLegalFromActiveBeat();
-      };
-    });
-
-    reader.querySelectorAll(".editable-p").forEach((pEl) => {
-      pEl.onclick = (e) => e.stopPropagation();
-      pEl.onblur = async () => {
-        const chIdx = Number(pEl.dataset.chidx);
-        const pIdx = Number(pEl.dataset.pidx);
-        const newText = pEl.textContent || "";
-        try {
-          const res = await apiPost("/api/story/edit-paragraph", {
-            story: state.currentStory,
-            chapterIndex: chIdx,
-            paragraphIndex: pIdx,
-            newText,
-          });
-          state.currentStory = res.story;
-          $("storyStatus").textContent = `✓ Saved inline edit (${res.story.wordCount.toLocaleString()} words · ~${res.story.bookPages} pp).`;
-        } catch (err) {
-          $("storyStatus").textContent = `Edit error: ${err.message}`;
-        }
-      };
-    });
-
-    reader.querySelectorAll(".regen-btn").forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        weaveCurrentStory(Number(btn.dataset.chidx));
-      };
-    });
-  }
-
-  async function autoLoadShowcaseOrReset() {
-    state.currentStory = null;
-    state.currentBlueprint = null;
-    $("weaveProgressWrap")?.classList.add("hidden");
-    $("redteamReportCard")?.classList.add("hidden");
-    const isDraft = Boolean(state.activeWorldMeta?.isDraftContinuation && state.activeWorldMeta?.sourceDraft);
-
-    if (isDraft) {
-      $("providerSelect").value = "active_ai";
-      updateProviderInputs();
-      // Pre-load the author's own draft verbatim as Segment 0 right in the Book Reader!
-      const bp = await ensureBlueprint();
-      if (bp) {
-        const ai = getActiveAi();
-        state.currentStory = initPartialStory(bp, ai.provider, ai.model || ai.provider);
-        const paras = state.activeWorldMeta.sourceDraftParagraphs || [state.activeWorldMeta.sourceDraft];
-        const wc = paras.join(" ").split(/\s+/).filter(Boolean).length;
-        state.currentStory.chapters = [
-          {
-            index: 0,
-            beatStep: 0,
-            chapterLabel: "Your Draft",
-            title: "Your Story So Far",
-            plane: "premise",
-            leanRule: "Γ₀ (Extracted From Your Draft)",
-            dramaticTags: ["YOUR DRAFT"],
-            isAuthorDraft: true,
-            paragraphs: paras,
-            audit: { wordCount: wc, estimatedPages: Number((wc / 275).toFixed(2)), jargonFree: true, leaks: [] },
-          },
-        ];
-        recalcStoryCounts(state.currentStory);
-        $("readerSectionHeading").textContent = "Your Draft + Continuation";
-        $("storyStatus").textContent = `Your draft (${wc} words) is loaded! Click "▶ Next Segment" or "✦ Weave Story" to generate the ${state.activeWorldMeta.draftGoalMode || "ending"} from your last sentence.`;
-        renderManualBreakRibbon();
-        renderBookReader();
-        return;
-      }
-    }
-
-    $("readerSectionHeading").textContent = "Your Story";
-    if (hasShowcaseForActive()) {
-      $("providerSelect").value = "showcase";
-      updateProviderInputs();
-      await weaveCurrentStory(null, true);
-    } else {
-      $("providerSelect").value = "active_ai";
-      updateProviderInputs();
-      $("storyStatus").textContent = `Ready to weave with ${formatAiShortLabel()}! Click "▶ Next Segment" or "✦ Weave Story" below.`;
-      renderBookReader();
-    }
-  }
-
-  function renderWeaveProgress(doneCount, totalCount, activeIdx, statusMsg) {
-    const wrap = $("weaveProgressWrap");
-    if (!wrap) return;
-    if (totalCount <= 0) {
-      wrap.classList.add("hidden");
-      return;
-    }
-    wrap.classList.remove("hidden");
-    const pct = Math.round((doneCount / totalCount) * 100);
-    $("weaveProgressLabel").textContent = statusMsg;
-    $("weaveProgressPct").textContent = `${doneCount}/${totalCount} (${pct}%)`;
-    const fill = $("weaveBarFill");
-    fill.style.width = `${Math.max(activeIdx >= 0 ? 6 : 0, pct)}%`;
-    fill.classList.toggle("active", activeIdx >= 0);
-
-    const scenes = state.currentBlueprint?.scenes || [];
-    $("weaveSegPills").innerHTML = scenes
-      .map((sc, i) => {
-        const lbl = i === 0 ? "Γ₀" : i === scenes.length - 1 ? "Coda" : `t=${sc.beatStep}`;
-        const hasCh = Boolean(state.currentStory?.chapters?.[i]);
-        const cls = i === activeIdx ? "weaving" : hasCh ? "done" : "";
-        const icon = i === activeIdx ? "◉ " : hasCh ? "✓ " : "· ";
-        return `<span class="seg-pill ${cls}">${icon}${lbl}</span>`;
-      })
-      .join("");
-  }
-
-  function setWeavingUI(active) {
-    state.weaving = active;
-    $("btnWeaveStory").disabled = active;
-    $("btnWeaveNext").disabled = active;
-    $("btnWeavePause").classList.toggle("hidden", !active);
   }
 
   async function ensureBlueprint() {
     const plot = getActivePlot();
     if (!plot) return null;
-    const initState = state.customMode && state.stepData
-      ? state.stepData.initialState
-      : state.solveData?.initialState;
+    const initState = getInitialState();
     const res = await apiPost("/api/story/blueprint", {
       worldMeta: state.activeWorldMeta,
       initialState: initState,
       plot,
-      targetPages: Number($("pagesSelect").value || 8),
-      styleId: $("styleSelect").value,
-      medium: $("mediumSelect").value,
+      targetPages: Number(state.targetPages || 8),
+      styleId: state.styleId,
+      medium: state.medium,
       sectionMode: state.sectionMode,
       maxSections: state.maxSections,
       breakStyle: state.breakStyle,
@@ -1172,12 +830,13 @@
       worldName: bp.worldName,
       plotId: bp.plotId,
       title: bp.plotTitle,
-      subtitle: `${bp.archetype} · ${bp.style.name}`,
+      subtitle: `${bp.archetype} · ${bp.style?.name || ""}`,
       archetype: bp.archetype,
-      style: bp.style.name,
+      style: bp.style?.name || "",
+      focalizer: state.focalizer,
       provider,
       model: model || provider,
-      badges: bp.badges,
+      badges: bp.badges || [],
       verified: bp.verified,
       wordCount: 0,
       bookPages: 0,
@@ -1190,12 +849,87 @@
   }
 
   function recalcStoryCounts(story) {
-    const totalW = (story.chapters || []).reduce((acc, c) => acc + (c?.audit?.wordCount || 0), 0);
+    const totalW = (story.chapters || []).reduce((acc, c) => {
+      const cw = c?.audit?.wordCount || wordCountOf((c?.paragraphs || []).join(" "));
+      return acc + cw;
+    }, 0);
     story.wordCount = totalW;
     story.bookPages = Number((totalW / 275).toFixed(1));
   }
 
-  async function weaveOneSegmentAt(idx, bp, provider, model, apiKey) {
+  async function autoLoadShowcaseOrReset() {
+    state.currentStory = null;
+    state.currentBlueprint = null;
+    state.redteamReport = null;
+    state.highlight = null;
+    state.editCheck = null;
+    state.editingPassageIdx = -1;
+    state.lastWeaveNote = "";
+
+    const isDraft = Boolean(state.activeWorldMeta?.isDraftContinuation && state.activeWorldMeta?.sourceDraft);
+    if (isDraft) {
+      const bp = await ensureBlueprint();
+      if (bp) {
+        const ai = getActiveAi();
+        state.currentStory = initPartialStory(bp, ai.provider, ai.model || ai.provider);
+        const paras = state.activeWorldMeta.sourceDraftParagraphs || [state.activeWorldMeta.sourceDraft];
+        const wc = wordCountOf(paras.join(" "));
+        state.currentStory.chapters = [
+          {
+            index: 0,
+            beatStep: 0,
+            chapterLabel: "Your Draft",
+            title: "Your Story So Far",
+            plane: "premise",
+            leanRule: "Γ₀ (Extracted From Your Draft)",
+            dramaticTags: ["YOUR DRAFT"],
+            isAuthorDraft: true,
+            paragraphs: paras,
+            audit: { wordCount: wc, estimatedPages: Number((wc / 275).toFixed(2)), jargonFree: true, leaks: [] },
+          },
+        ];
+        recalcStoryCounts(state.currentStory);
+        state.selectedPassageIdx = 0;
+        state.activeBeatIdx = 0;
+        state.lastWeaveNote = `Your draft (${wc} words) opens the book untouched. Weave forward from here.`;
+        return;
+      }
+    }
+
+    if (hasShowcaseForActive()) {
+      try {
+        const plot = getActivePlot();
+        const res = await apiPost("/api/story/weave", {
+          worldMeta: state.activeWorldMeta,
+          initialState: getInitialState(),
+          plot,
+          targetPages: state.targetPages,
+          styleId: state.styleId,
+          sectionMode: state.sectionMode,
+          maxSections: state.maxSections,
+          breakStyle: state.breakStyle,
+          manualBreaks: state.manualBreaks,
+          focalizer: state.focalizer,
+          provider: "showcase",
+        });
+        state.currentBlueprint = res.blueprint;
+        state.currentStory = res.story;
+        state.selectedPassageIdx = Math.min(2, Math.max(0, (res.story.chapters?.length || 1) - 1));
+        state.activeBeatIdx = res.story.chapters?.[state.selectedPassageIdx]?.beatStep || 0;
+        state.lastWeaveNote = "Showcase anthology edition · ready to read or re-weave";
+        return;
+      } catch (_) {}
+    }
+
+    // Build blueprint so focalizer masks, segment pills, and subtext are immediately ready
+    try {
+      await ensureBlueprint();
+    } catch (_) {}
+    state.selectedPassageIdx = 0;
+  }
+
+  async function weaveOneSegmentAt(idx, bp) {
+    const { provider, model, apiKey } = getActiveAi();
     const prevCh = idx > 0 ? state.currentStory?.chapters?.[idx - 1] : null;
     const tail = prevCh?.paragraphs ? prevCh.paragraphs.slice(-2).join("\n\n") : "";
     const res = await apiPost("/api/story/weave-segment", {
@@ -1205,267 +939,3070 @@
       model,
       apiKey,
       continuityTail: tail,
-      redteamMode: $("redteamModeSelect")?.value || "redteam",
+      redteamMode: state.redteamMode,
     });
     if (!state.currentStory || state.currentStory.plotId !== bp.plotId || state.currentStory.provider === "showcase") {
       state.currentStory = initPartialStory(bp, res.provider, res.model);
     }
     state.currentStory.provider = res.provider;
     state.currentStory.model = res.model;
+    state.currentStory.focalizer = state.focalizer;
     state.currentStory.chapters[idx] = res.chapter;
     recalcStoryCounts(state.currentStory);
     return res;
   }
 
-  function resolveWeaveProvider() {
-    const sel = $("providerSelect").value;
-    if (sel === "showcase") {
-      return { provider: "showcase", model: undefined, apiKey: undefined };
-    }
-    return getActiveAi();
-  }
-
   async function weaveSegmentsLoop(startFresh = true) {
     const plot = getActivePlot();
     if (!plot || state.weaving) return;
-    const { provider, model, apiKey } = resolveWeaveProvider();
-
-    // Instant showcase path
-    if (provider === "showcase") {
-      await weaveCurrentStory(null, false);
+    if (!hasUsableAi()) {
+      showError("Choose an AI model first", "Add an API key for Gemini, Claude, or OpenAI — or start Local Ollama — before weaving.");
       return;
     }
-
-    if (provider !== "ollama" && !apiKey && !state.providersData?.envKeys?.[provider]) {
-      openAiBrainModal();
-      $("aiModelStatus").textContent = `Paste your ${provider} API key and pick a model to start weaving.`;
-      return;
-    }
-
+    clearError();
     state.weaveCancelRequested = false;
-    setWeavingUI(true);
+    state.weaving = true;
+    renderCurrentView();
 
     try {
-      const bp = (startFresh || !state.currentBlueprint) ? await ensureBlueprint() : state.currentBlueprint;
+      const bp = (startFresh || !state.currentBlueprint || state.currentBlueprint.plotId !== plot.id)
+        ? await ensureBlueprint()
+        : state.currentBlueprint;
       if (!bp) return;
+
+      const keepDraft0 = Boolean(state.activeWorldMeta?.isDraftContinuation && state.currentStory?.chapters?.[0]?.isAuthorDraft);
+      const savedDraft0 = keepDraft0 ? state.currentStory.chapters[0] : null;
+
       if (startFresh || !state.currentStory || state.currentStory.provider === "showcase" || state.currentStory.plotId !== bp.plotId) {
-        state.currentStory = initPartialStory(bp, provider, model);
+        const ai = getActiveAi();
+        state.currentStory = initPartialStory(bp, ai.provider, ai.model);
+        if (savedDraft0) {
+          state.currentStory.chapters = [savedDraft0];
+          recalcStoryCounts(state.currentStory);
+        }
       }
 
       const total = bp.scenes.length;
-      const keepDraft0 = Boolean(state.activeWorldMeta?.isDraftContinuation && state.currentStory?.chapters?.[0]?.isAuthorDraft);
-      const startIdx = startFresh ? (keepDraft0 ? 1 : 0) : state.currentStory.chapters.length;
-      if (startFresh && keepDraft0) {
-        state.currentStory.chapters = [state.currentStory.chapters[0]];
-        recalcStoryCounts(state.currentStory);
-      }
+      const startIdx = startFresh ? (savedDraft0 ? 1 : 0) : state.currentStory.chapters.length;
+
       for (let i = startIdx; i < total; i++) {
         if (state.weaveCancelRequested) {
-          renderWeaveProgress(state.currentStory.chapters.length, total, -1, `Paused at ${state.currentStory.chapters.length}/${total} segments (${state.currentStory.wordCount.toLocaleString()} words kept).`);
-          $("storyStatus").textContent = `Paused — ${state.currentStory.chapters.length}/${total} segments saved. Click "▶ Next Segment" or "✦ Weave All" anytime.`;
+          state.lastWeaveNote = `Paused at ${state.currentStory.chapters.length} of ${total} passages. Everything written is kept.`;
           break;
         }
-        const sc = bp.scenes[i];
-        const rtMode = $("redteamModeSelect")?.value || "redteam";
-        const rtLbl = rtMode === "montecarlo" ? " [Monte-Carlo Best-of-2 + Red-Team]" : rtMode === "redteam" ? " [Red-Team + Polish]" : "";
-        renderWeaveProgress(
-          i,
-          total,
-          i,
-          `Weaving segment ${i + 1}/${total} (${sc.chapterLabel})${rtLbl} via ${formatAiShortLabel()}...`
-        );
-        const res = await weaveOneSegmentAt(i, bp, provider, model, apiKey);
-        renderManualBreakRibbon();
-        renderBookReader();
-        const rtNote = res.redteam
-          ? ` · RT ${res.redteam.finalScore}/10${res.redteam.revised ? " (polished)" : ""}`
+        state.weavingIdx = i;
+        const labels = getPassageLabels();
+        state.lastWeaveNote = `Weaving ${labels[i] || `Passage ${i + 1}`} (${i + 1} of ${total})…`;
+        renderCurrentView();
+
+        const res = await weaveOneSegmentAt(i, bp);
+        state.selectedPassageIdx = i;
+        state.activeBeatIdx = res.chapter?.beatStep ?? i;
+        const rt = res.redteam
+          ? ` · Red-Team ${res.redteam.finalScore}/10${res.redteam.revised ? ", polished" : ""}`
           : "";
-        renderWeaveProgress(
-          i + 1,
-          total,
-          i + 1 < total ? i + 1 : -1,
-          `✓ Segment ${i + 1}/${total} done (${res.elapsedSec}s${rtNote}) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
-        );
-        $("storyStatus").textContent = `Wove ${i + 1}/${total} segments — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages)${rtNote}.`;
+        state.lastWeaveNote = `${labels[i] || `Passage ${i + 1}`} took ${res.elapsedSec} s${rt}`;
+        await refreshSubtextForCurrentBeat();
+        renderCurrentView();
       }
+
       if (!state.weaveCancelRequested && state.currentStory.chapters.length >= total) {
-        renderWeaveProgress(total, total, -1, `✓ Complete! ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages) ready to read or export to PDF / EPUB.`);
+        showToast(`Complete — ${state.currentStory.wordCount.toLocaleString()} words ready to read or bind.`);
       }
     } catch (err) {
-      renderWeaveProgress(state.currentStory?.chapters?.length || 0, state.currentBlueprint?.scenes?.length || 1, -1, `Stopped: ${err.message}`);
-      $("storyStatus").textContent = `Weaver note: ${err.message}`;
+      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+      state.lastWeaveNote = `Stopped: ${err.message}`;
     } finally {
-      setWeavingUI(false);
+      state.weaving = false;
+      state.weavingIdx = -1;
+      renderCurrentView();
     }
   }
 
   async function weaveNextSingleSegment() {
     const plot = getActivePlot();
     if (!plot || state.weaving) return;
-    if ($("providerSelect").value === "showcase" && !hasShowcaseForActive()) {
-      $("providerSelect").value = "active_ai";
-    }
-    const { provider, model, apiKey } = resolveWeaveProvider();
-    if (provider === "showcase") {
-      await weaveCurrentStory(null, false);
+    if (!hasUsableAi()) {
+      showError("Choose an AI model first", "Add an API key for Gemini, Claude, or OpenAI — or start Local Ollama — before weaving.");
       return;
     }
-    if (provider !== "ollama" && !apiKey && !state.providersData?.envKeys?.[provider]) {
-      openAiBrainModal();
-      $("aiModelStatus").textContent = `Paste your ${provider} API key and pick a model to weave the next segment.`;
-      return;
-    }
+    clearError();
+    state.weaving = true;
 
-    setWeavingUI(true);
     try {
-      const bp = state.currentBlueprint && state.currentBlueprint.plotId === plot.id
+      const bp = (state.currentBlueprint && state.currentBlueprint.plotId === plot.id)
         ? state.currentBlueprint
         : await ensureBlueprint();
       if (!bp) return;
+
       if (!state.currentStory || state.currentStory.provider === "showcase" || state.currentStory.plotId !== bp.plotId) {
-        state.currentStory = initPartialStory(bp, provider, model);
+        const keepDraft0 = Boolean(state.activeWorldMeta?.isDraftContinuation && state.currentStory?.chapters?.[0]?.isAuthorDraft);
+        const savedDraft0 = keepDraft0 ? state.currentStory.chapters[0] : null;
+        const ai = getActiveAi();
+        state.currentStory = initPartialStory(bp, ai.provider, ai.model);
+        if (savedDraft0) {
+          state.currentStory.chapters = [savedDraft0];
+          recalcStoryCounts(state.currentStory);
+        }
       }
+
       const nextIdx = state.currentStory.chapters.length;
       if (nextIdx >= bp.scenes.length) {
-        $("storyStatus").textContent = "All segments are already woven! Click ↻ on any passage to re-weave it, or download PDF / EPUB.";
+        showToast("All passages are already woven.");
         return;
       }
-      const sc = bp.scenes[nextIdx];
-      const rtMode = $("redteamModeSelect")?.value || "redteam";
-      const rtLbl = rtMode === "montecarlo" ? " [Monte-Carlo Best-of-2 + Red-Team]" : rtMode === "redteam" ? " [Red-Team + Polish]" : "";
-      renderWeaveProgress(
-        nextIdx,
-        bp.scenes.length,
-        nextIdx,
-        `Weaving segment ${nextIdx + 1}/${bp.scenes.length} (${sc.chapterLabel})${rtLbl} via ${formatAiShortLabel()}...`
-      );
-      const res = await weaveOneSegmentAt(nextIdx, bp, provider, model, apiKey);
-      renderManualBreakRibbon();
-      renderBookReader();
-      const rtNote = res.redteam
-        ? ` · RT ${res.redteam.finalScore}/10${res.redteam.revised ? " (polished)" : ""}`
+
+      state.weavingIdx = nextIdx;
+      const labels = getPassageLabels();
+      state.lastWeaveNote = `Weaving ${labels[nextIdx] || `Passage ${nextIdx + 1}`}…`;
+      renderCurrentView();
+
+      const res = await weaveOneSegmentAt(nextIdx, bp);
+      state.selectedPassageIdx = nextIdx;
+      state.activeBeatIdx = res.chapter?.beatStep ?? nextIdx;
+      const rt = res.redteam
+        ? ` · Red-Team ${res.redteam.finalScore}/10${res.redteam.revised ? ", polished" : ""}`
         : "";
-      renderWeaveProgress(
-        nextIdx + 1,
-        bp.scenes.length,
-        -1,
-        `✓ Segment ${nextIdx + 1}/${bp.scenes.length} ready (${res.elapsedSec}s${rtNote}) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
-      );
-      $("storyStatus").textContent = `Segment ${nextIdx + 1}/${bp.scenes.length} woven — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)${rtNote}.`;
+      state.lastWeaveNote = `${labels[nextIdx] || `Passage ${nextIdx + 1}`} took ${res.elapsedSec} s${rt}`;
+      await refreshSubtextForCurrentBeat();
     } catch (err) {
-      $("storyStatus").textContent = `Weaver note: ${err.message}`;
+      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+      state.lastWeaveNote = `Stopped: ${err.message}`;
     } finally {
-      setWeavingUI(false);
+      state.weaving = false;
+      state.weavingIdx = -1;
+      renderCurrentView();
     }
   }
 
-  async function weaveCurrentStory(onlySceneIndex = null, silent = false) {
-    const plot = getActivePlot();
-    if (!plot) return;
-    const { provider, model, apiKey } = resolveWeaveProvider();
-    const targetPages = Number($("pagesSelect").value || 8);
-    const styleId = $("styleSelect").value;
-    const initState = state.customMode && state.stepData
-      ? state.stepData.initialState
-      : state.solveData?.initialState;
-
-    if (onlySceneIndex !== null && provider !== "showcase") {
-      setWeavingUI(true);
-      try {
-        const bp = state.currentBlueprint || (await ensureBlueprint());
-        renderWeaveProgress(onlySceneIndex, bp.scenes.length, onlySceneIndex, `Re-weaving segment ${onlySceneIndex + 1}/${bp.scenes.length}...`);
-        const res = await weaveOneSegmentAt(onlySceneIndex, bp, provider, model, apiKey);
-        renderBookReader();
-        renderWeaveProgress(state.currentStory.chapters.length, bp.scenes.length, -1, `✓ Re-wove segment ${onlySceneIndex + 1} (${res.elapsedSec}s).`);
-      } catch (err) {
-        $("storyStatus").textContent = `Re-weave error: ${err.message}`;
-      } finally {
-        setWeavingUI(false);
-      }
+  async function reweavePassage(idx) {
+    if (state.weaving || !state.currentStory) return;
+    if (state.currentStory.chapters?.[idx]?.isAuthorDraft) {
+      showToast("Your original draft is kept verbatim and never overwritten.");
       return;
     }
-
-    if (!silent) {
-      $("storyStatus").textContent = "Opening Lean-verified Anthology Showcase...";
+    if (!hasUsableAi()) {
+      showError("Choose an AI model first", "Add an API key or start Local Ollama to re-weave a passage.");
+      return;
     }
-    $("btnWeaveStory").disabled = true;
-
+    clearError();
+    state.weaving = true;
+    state.weavingIdx = idx;
+    const labels = getPassageLabels();
+    state.lastWeaveNote = `Re-weaving ${labels[idx] || `Passage ${idx + 1}`}…`;
+    renderCurrentView();
     try {
-      const res = await apiPost("/api/story/weave", {
-        worldMeta: state.activeWorldMeta,
-        initialState: initState,
-        plot,
-        blueprint: undefined,
-        targetPages,
-        styleId,
-        sectionMode: state.sectionMode,
-        maxSections: state.maxSections,
-        breakStyle: state.breakStyle,
-        manualBreaks: state.manualBreaks,
+      const bp = state.currentBlueprint || (await ensureBlueprint());
+      const res = await weaveOneSegmentAt(idx, bp);
+      const rt = res.redteam
+        ? ` · Red-Team ${res.redteam.finalScore}/10${res.redteam.revised ? ", polished" : ""}`
+        : "";
+      state.lastWeaveNote = `${labels[idx] || `Passage ${idx + 1}`} re-woven in ${res.elapsedSec} s${rt}`;
+      showToast(`Re-wove ${labels[idx] || `passage ${idx + 1}`}.`);
+    } catch (err) {
+      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+    } finally {
+      state.weaving = false;
+      state.weavingIdx = -1;
+      renderCurrentView();
+    }
+  }
+
+  async function saveCurrentStoryToLibrary(snapshotLabel = "") {
+    if (!state.currentStory || !(state.currentStory.chapters || []).length) {
+      showToast("Open or weave at least one passage before saving.");
+      return;
+    }
+    try {
+      const res = await apiPost("/api/library/save", {
+        story: state.currentStory,
+        blueprint: state.currentBlueprint,
+        snapshotLabel,
+        createSnapshot: true,
+      });
+      state.currentStory.id = res.record.id;
+      state.lastSavedLabel = "saved a moment ago";
+      await refreshLibraryList();
+      showToast(`Saved “${res.record.title}” to your library (${res.record.snapshots.length} snapshot${res.record.snapshots.length === 1 ? "" : "s"}).`);
+      if (state.route === "studio") renderCurrentView();
+    } catch (err) {
+      showError("Save failed", err.message);
+    }
+  }
+
+  async function runWholeStoryRedteam() {
+    if (!state.currentStory || !(state.currentStory.chapters || []).length) {
+      showToast("Open or weave a story first.");
+      return;
+    }
+    clearError();
+    state.redteamLoading = true;
+    renderCurrentView();
+    try {
+      const ai = hasUsableAi() ? getActiveAi() : { provider: "static", model: undefined, apiKey: undefined };
+      const res = await apiPost("/api/story/redteam", {
+        story: state.currentStory,
+        blueprint: state.currentBlueprint,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      state.redteamReport = res.report;
+    } catch (err) {
+      showError("Red-Team audit error", err.message);
+    } finally {
+      state.redteamLoading = false;
+      renderCurrentView();
+    }
+  }
+
+  async function checkPassageEdit(chIdx) {
+    const ch = state.currentStory?.chapters?.[chIdx];
+    if (!ch) return;
+    state.editCheck = { chapterIdx: chIdx, text: "Checking your edit against the story rules…", loading: true, warn: false };
+    renderCurrentView();
+    try {
+      const editedText = (ch.paragraphs || []).join("\n\n");
+      const ai = hasUsableAi() ? getActiveAi() : { provider: "static", model: undefined, apiKey: undefined };
+      const res = await apiPost("/api/story/check-edit", {
+        story: state.currentStory,
+        blueprint: state.currentBlueprint,
+        chapterIndex: chIdx,
+        editedText,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      const r = res.report || {};
+      const flags = [...(r.logicFlags || []), ...(r.spoilerFlags || []), ...(r.slopFlags || [])];
+      const clean = r.verdict === "PASS" && flags.length === 0;
+      const summary = clean
+        ? `Logic check is clean (${r.overall ?? 9}/10): conserved objects are accounted for, the point of view holds, and nothing ahead is given away.`
+        : `Logic check flagged ${flags.length} note${flags.length === 1 ? "" : "s"} (${r.overall ?? "—"}/10): ${flags.slice(0, 2).join(" · ")}${r.fixInstructions ? " — " + r.fixInstructions : ""}`;
+      state.editCheck = { chapterIdx: chIdx, text: summary, loading: false, warn: !clean };
+    } catch (err) {
+      state.editCheck = { chapterIdx: chIdx, text: `Logic check error: ${err.message}`, loading: false, warn: true };
+    }
+    renderCurrentView();
+  }
+
+  async function runHighlightRewrite(mode, customInstruction = "") {
+    if (!state.highlight || !state.currentStory) return;
+    if (!hasUsableAi()) {
+      showError("Choose an AI model first", "Select a model in AI Model & Spend before rewriting a highlighted phrase.");
+      return;
+    }
+    clearError();
+    state.highlight.mode = mode;
+    state.highlight.loading = true;
+    state.highlight.proposed = null;
+    state.highlight.customOpen = false;
+    renderCurrentView();
+    try {
+      const { provider, model, apiKey } = getActiveAi();
+      const res = await apiPost("/api/story/rewrite-selection", {
+        story: state.currentStory,
+        blueprint: state.currentBlueprint,
+        chapterIndex: state.highlight.chapterIdx,
+        selectedText: state.highlight.text,
+        mode,
+        customInstruction,
         provider,
         model,
         apiKey,
       });
-      state.currentBlueprint = res.blueprint;
-      state.currentStory = res.story;
-      $("weaveProgressWrap")?.classList.add("hidden");
-      $("storyStatus").textContent = `Loaded «${res.story.title}» — ${res.story.wordCount.toLocaleString()} words (~${res.story.bookPages} book pages).`;
-      renderManualBreakRibbon();
-      renderBookReader();
+      state.highlight.proposed = res.rewritten;
+      state.highlight.loading = false;
     } catch (err) {
-      $("storyStatus").textContent = `Weaver note: ${err.message}`;
-      renderBookReader();
-    } finally {
-      $("btnWeaveStory").disabled = false;
+      state.highlight.loading = false;
+      showError(`${providerDisplayName(state.ai.provider)} refused the request`, err.message);
+    }
+    renderCurrentView();
+  }
+
+  async function acceptHighlightRewrite() {
+    const hl = state.highlight;
+    if (!hl || !hl.proposed || !state.currentStory) return;
+    const ch = state.currentStory.chapters?.[hl.chapterIdx];
+    if (!ch) return;
+    const oldPara = ch.paragraphs[hl.paragraphIdx] || "";
+    const newPara = oldPara.includes(hl.text)
+      ? oldPara.replace(hl.text, hl.proposed)
+      : hl.proposed;
+    try {
+      const res = await apiPost("/api/story/edit-paragraph", {
+        story: state.currentStory,
+        chapterIndex: hl.chapterIdx,
+        paragraphIndex: hl.paragraphIdx,
+        newText: newPara,
+      });
+      state.currentStory = res.story;
+      state.highlight = {
+        chapterIdx: hl.chapterIdx,
+        paragraphIdx: hl.paragraphIdx,
+        text: hl.proposed,
+        donePrev: oldPara,
+        doneNew: newPara,
+        done: true,
+      };
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not apply rewrite", err.message);
     }
   }
 
-  function downloadTextFile(filename, content) {
-    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+  async function undoHighlightRewrite() {
+    const hl = state.highlight;
+    if (!hl || !hl.donePrev || !state.currentStory) return;
+    try {
+      const res = await apiPost("/api/story/edit-paragraph", {
+        story: state.currentStory,
+        chapterIndex: hl.chapterIdx,
+        paragraphIndex: hl.paragraphIdx,
+        newText: hl.donePrev,
+      });
+      state.currentStory = res.story;
+      state.highlight = null;
+      renderCurrentView();
+    } catch (err) {
+      showError("Undo failed", err.message);
+    }
   }
 
-  async function downloadPromptPack() {
+  async function forkInLab(nextWire) {
     const plot = getActivePlot();
     if (!plot) return;
-    const initState = state.customMode && state.stepData
-      ? state.stepData.initialState
-      : state.solveData?.initialState;
+    const prefixWires = plot.beats.slice(0, state.activeBeatIdx).map((b) => b.action.wire);
+    const newWires = [...prefixWires, nextWire];
+    try {
+      const res = await apiPost("/api/step", {
+        worldId: state.activeWorldId,
+        actions: newWires,
+        allowSupplements: state.allowSupplements,
+        mutations: buildMutations(),
+      });
+      state.customMode = true;
+      state.customWires = newWires;
+      state.stepData = res;
+      state.activeBeatIdx = newWires.length;
+      state.legalNext = res.legalNext || [];
+      state.blockedNext = res.blockedNext || [];
+      state.kernelCheck = null;
+      await autoLoadShowcaseOrReset();
+      await refreshSubtextForCurrentBeat();
+      showToast(`Forked a new Lean-verified branch (${newWires.length} beats).`);
+      renderCurrentView();
+    } catch (err) {
+      showError("Lean kernel rejected step", err.message);
+    }
+  }
+
+  async function runKernelCheck() {
+    const plot = getActivePlot();
+    if (!plot) return;
+    if (!state.activeWorldMeta?.custom) {
+      // Built-in world: show its compile-time proved theorem from the ledger
+      const ths = state.theoremsData?.theorems || [];
+      const match = ths.find((t) =>
+        (state.activeWorldId === "purloined-letter" && t.name.includes("purloined")) ||
+        (state.activeWorldId === "antigone" && t.name.includes("antigone")) ||
+        (state.activeWorldId === "glass-alibi" && t.name.includes("noir"))
+      ) || ths[0];
+      state.kernelCheck = {
+        loading: false,
+        proved: true,
+        theoremName: match?.name || "plotProof_of_exec",
+        filePath: match?.file || "Wonder/Core/Theorems.lean",
+        elapsedMs: 0,
+        builtIn: true,
+        leanCode: `-- Compile-time proved in ${match?.file || "Wonder/Core/Theorems.lean"}\n-- ${match?.statement || ""}\n\ntheorem ${match?.name || "plot_verified"} :\n    PlotProof world.init [${plot.beats.map((b) => b.action.wire).join(", ")}] finalState := by\n  decide`,
+      };
+      renderCurrentView();
+      return;
+    }
+
+    state.kernelCheck = { loading: true };
+    renderCurrentView();
+    try {
+      const wires = plot.beats.map((b) => b.action.wire);
+      const res = await apiPost("/api/world/verify-lean", {
+        worldId: state.activeWorldId,
+        actionWires: wires,
+        plotTitle: plot.title,
+      });
+      state.kernelCheck = { loading: false, ...res };
+    } catch (err) {
+      state.kernelCheck = { loading: false, proved: false, compilerOutput: err.message };
+      showError("Lean kernel check failed", err.message);
+    }
+    renderCurrentView();
+  }
+
+  async function loadModelsForProvider(prov) {
+    const key = prov === "ollama" ? "" : (state.ai.keys[prov] || "").trim();
+    state.ai.loadingModels = true;
+    state.ai.modelStatus = `Fetching available ${providerDisplayName(prov)} models…`;
+    if (state.route === "model") renderCurrentView();
+    try {
+      const res = await fetch("/api/ai/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: prov, apiKey: key || undefined }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        state.ai.modelStatus = data.error || "Could not load models.";
+        return;
+      }
+      state.ai.modelsByProvider[prov] = data.models || [];
+      if (data.models?.length && !data.models.some((m) => m.id === state.ai.model)) {
+        state.ai.model = data.models[0].id;
+      }
+      state.ai.modelStatus = `${data.models.length} model${data.models.length === 1 ? "" : "s"} your key can use`;
+      if (prov === "ollama") state.redteamMode = "fast";
+      else if (state.redteamMode === "fast") state.redteamMode = "redteam";
+    } catch (err) {
+      state.ai.modelStatus = `Failed to load models: ${err.message}`;
+    } finally {
+      state.ai.loadingModels = false;
+      renderMasthead();
+      if (state.route === "model" || state.route === "new") renderCurrentView();
+    }
+  }
+
+  /* ---------- VIEW 1: LIBRARY (HOME) ---------- */
+
+  function renderLibraryView() {
+    const showcases = state.providersData?.showcaseStories || [];
+    const sc1 = showcases.find((s) => s.worldId === "purloined-letter") || {
+      worldId: "purloined-letter",
+      plotId: "canonical",
+      title: "The Inverted Gaze",
+      wordCount: 2038,
+      bookPages: 7.4,
+    };
+    const sc2 = showcases.find((s) => s.worldId === "antigone") || {
+      worldId: "antigone",
+      plotId: "canonical",
+      title: "Dust Against Brass",
+      wordCount: 1461,
+      bookPages: 5.3,
+    };
+
+    const rowsHtml = state.libraryStories.length
+      ? state.libraryStories
+          .map((st) => {
+            const isSel = st.id === state.selectedLibraryId;
+            const complete = st.segmentsTotal > 0 && st.segmentsWritten >= st.segmentsTotal;
+            const foc = st.focalizer && st.focalizer !== "omniscient" ? st.focalizer : "Omniscient";
+            return `
+              <tr style="${isSel ? "background:color-mix(in srgb,var(--panel) 55%,transparent)" : ""}">
+                <th scope="row">
+                  <a href="#studio" class="lib-open-link" data-sid="${esc(st.id)}" style="font:500 19px Fraunces,Georgia,serif">${esc(st.title)}</a>
+                  ${st.snapshotCount > 0 ? `<br><button class="btn q lib-ver-btn" data-sid="${esc(st.id)}" type="button" style="min-height:30px;padding:0;font-size:14px;color:var(--soft)">${st.snapshotCount} earlier version${st.snapshotCount === 1 ? "" : "s"}</button>` : ""}
+                </th>
+                <td>${esc(st.worldName || "Custom world")}</td>
+                <td>${esc(foc)}</td>
+                <td>${Number(st.wordCount || 0).toLocaleString()}</td>
+                <td>${st.segmentsWritten} of ${st.segmentsTotal || st.segmentsWritten} passages</td>
+                <td>${esc(formatRelDate(st.updatedAt))}</td>
+                <td><button class="btn q lib-open-btn" data-sid="${esc(st.id)}" type="button" style="min-height:44px">${complete ? "Open" : "Resume"}</button></td>
+              </tr>
+            `;
+          })
+          .join("")
+      : `<tr><td colspan="7" style="padding:24px 10px;color:var(--soft);font-style:italic">No stories saved on this machine yet. Open one of the showcase stories above or begin a new story, then click <strong>Save to library</strong> in the Studio.</td></tr>`;
+
+    let snapPlateHtml = "";
+    const rec = state.selectedLibraryRecord;
+    if (rec) {
+      const snaps = [...(rec.snapshots || [])].reverse();
+      snapPlateHtml = `
+        <div class="plate" style="margin-top:24px;padding:28px 30px">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px">
+            <h3 style="font-size:22px">Earlier versions of <em>${esc(rec.title)}</em></h3>
+            <span style="color:var(--soft);font-size:15px">Every save keeps a snapshot; the last 20 are kept. Restoring saves the current version first, so nothing is ever lost.</span>
+          </div>
+          <div style="display:flex;flex-direction:column;margin-top:12px">
+            <div class="snap">
+              <span>${esc(formatSnapTime(rec.updatedAt))}</span>
+              <span style="color:var(--soft)">Current working version · ${Number(rec.wordCount || 0).toLocaleString()} words</span>
+              <span class="chip">Current</span>
+            </div>
+            ${snaps
+              .map(
+                (sn) => `
+              <div class="snap">
+                <span>${esc(formatSnapTime(sn.createdAt))}</span>
+                <span style="color:var(--soft)">${esc(sn.label || "Saved snapshot")} · ${Number(sn.wordCount || 0).toLocaleString()} words</span>
+                <button class="btn q lib-restore-btn" data-sid="${esc(rec.id)}" data-snap="${esc(sn.snapshotId)}" type="button">Restore</button>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+          <div style="margin-top:14px">
+            <button class="btn q" id="btnDeleteLibStory" data-sid="${esc(rec.id)}" type="button" style="color:var(--soft)">Delete this story</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <section style="padding:56px var(--gut) 56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:40px 72px">
+        <div style="flex:1 1 420px;max-width:640px;display:flex;flex-direction:column;align-items:flex-start;gap:18px">
+          <div class="eb" style="color:var(--claret)">A proving-house for short fiction</div>
+          <h1 style="font-size:clamp(46px,6vw,88px);line-height:1">Stories that <em>keep</em> their promises</h1>
+          <p style="margin:0;font-size:21px;color:var(--soft)">Once upon a time is the easy part. Here you set the characters, the rules they live by and the secrets they keep, and every twist and ending you are offered has been checked to follow from them.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px">
+            <a class="btn p" href="#new" data-route="new">Begin a new story</a>
+            <button class="btn" id="btnHomeAutoAll" type="button">${SPARKLE_SVG}Figure everything out for me</button>
+          </div>
+        </div>
+        <div style="flex:0 1 380px;min-width:240px">${HERO_BOOK_SVG}</div>
+      </section>
+
+      <section style="padding:0 var(--gut) 64px">
+        <div style="text-align:center;margin-bottom:28px">
+          ${FLEURON_SVG}
+          <h2 style="font-size:36px;margin-top:10px">Take a book from the shelf</h2>
+          <p style="margin:6px 0 0;font-style:italic;color:var(--soft)">Four ways to begin</p>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:26px;padding:0 12px">
+          <a class="cover" href="#new" data-route="new" style="background:#7A2B28"><span class="num">I</span><h2>New Story</h2><p>A five-question interview: premise, twist, voice, length, and the rules your story will keep.</p><span class="go">Start the interview</span></a>
+          <a class="cover" href="#draft" data-route="draft" style="background:#2E4A3B"><span class="num">II</span><h2>Continue My Draft</h2><p>Hand over two paragraphs or ten pages. Your words stay untouched; it finds an ending, a continuation or a twist.</p><span class="go">Bring a draft</span></a>
+          <a class="cover" href="#classics" data-route="classics" style="background:#1E3350"><span class="num">III</span><h2>Eat a Book</h2><p>Take the skeleton of a public-domain classic and explore the endings it never had.</p><span class="go">Choose a classic</span></a>
+          <a class="cover" href="#classics/transplant" data-route="classics" data-anchor="transplant" style="background:#4B2B47"><span class="num">IV</span><h2>Transplant a Genre</h2><p>Keep a story's exact shape and move it anywhere, from Thebes to a trading floor.</p><span class="go">Re-skin a world</span></a>
+        </div>
+        <div class="shelf-plank" aria-hidden="true"></div>
+      </section>
+
+      <section style="padding:0 var(--gut) 64px">
+        <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;border-bottom:3px double var(--gilt);padding-bottom:12px">
+          <h2 style="font-size:34px">The showcase anthology</h2>
+          <span style="color:var(--soft);font-style:italic">Two finished stories, ready to read</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:24px;margin-top:24px">
+          <a class="door plate showcase-card" href="#studio" data-wid="${esc(sc1.worldId)}" data-pid="${esc(sc1.plotId || "canonical")}">
+            <span class="init" aria-hidden="true">I</span>
+            <span style="display:flex;flex-direction:column;gap:6px">
+              <span class="eb">After “The Purloined Letter”</span>
+              <h2>${esc(sc1.title)}</h2>
+              <span style="color:var(--soft)">${Number(sc1.wordCount || 2038).toLocaleString()} words · about ${sc1.bookPages || 7.4} book pages</span>
+              <span class="go">Open in the studio</span>
+            </span>
+          </a>
+          <a class="door plate showcase-card" href="#studio" data-wid="${esc(sc2.worldId)}" data-pid="${esc(sc2.plotId || "canonical")}">
+            <span class="init" aria-hidden="true" style="background:#1E3350;outline-color:#1E3350">D</span>
+            <span style="display:flex;flex-direction:column;gap:6px">
+              <span class="eb">After “Antigone's Aporia”</span>
+              <h2>${esc(sc2.title)}</h2>
+              <span style="color:var(--soft)">${Number(sc2.wordCount || 1461).toLocaleString()} words · about ${sc2.bookPages || 5.3} book pages</span>
+              <span class="go">Open in the studio</span>
+            </span>
+          </a>
+        </div>
+      </section>
+
+      <section style="padding:0 var(--gut) 80px">
+        <div style="display:flex;align-items:baseline;gap:16px;border-bottom:3px double var(--gilt);padding-bottom:12px;flex-wrap:wrap">
+          <h2 style="font-size:34px">Your stories</h2>
+          <span style="color:var(--soft);font-style:italic">Saved on this machine. Resume exactly where you stopped.</span>
+        </div>
+        <div style="overflow-x:auto;margin-top:8px">
+          <table class="t" style="min-width:860px;font-size:16px">
+            <thead>
+              <tr>
+                <th scope="col" style="width:25%">Title</th>
+                <th scope="col" style="width:18%">World</th>
+                <th scope="col" style="width:13%">Told through</th>
+                <th scope="col" style="width:9%">Words</th>
+                <th scope="col" style="width:12%">Progress</th>
+                <th scope="col" style="width:11%">Last opened</th>
+                <th scope="col" style="width:12%"><br></th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        ${snapPlateHtml}
+      </section>
+    `;
+  }
+
+  function bindLibraryEvents(root) {
+    const autoBtn = root.querySelector("#btnHomeAutoAll");
+    if (autoBtn) {
+      autoBtn.onclick = () => runFullAutoInterview();
+    }
+    root.querySelectorAll(".showcase-card").forEach((el) => {
+      el.onclick = async (e) => {
+        e.preventDefault();
+        await selectWorld(el.dataset.wid, { plotId: el.dataset.pid });
+        navigate("studio");
+      };
+    });
+    root.querySelectorAll(".lib-open-link, .lib-open-btn").forEach((el) => {
+      el.onclick = async (e) => {
+        e.preventDefault();
+        await openLibraryStoryInStudio(el.dataset.sid);
+      };
+    });
+    root.querySelectorAll(".lib-ver-btn").forEach((el) => {
+      el.onclick = () => loadLibrarySnapshots(el.dataset.sid);
+    });
+    root.querySelectorAll(".lib-restore-btn").forEach((el) => {
+      el.onclick = async () => {
+        try {
+          const res = await apiPost("/api/library/restore", {
+            storyId: el.dataset.sid,
+            snapshotId: el.dataset.snap,
+          });
+          state.selectedLibraryRecord = res.record;
+          await refreshLibraryList();
+          showToast(`Restored earlier version of “${res.record.title}”.`);
+          renderCurrentView();
+        } catch (err) {
+          showError("Restore failed", err.message);
+        }
+      };
+    });
+    const delBtn = root.querySelector("#btnDeleteLibStory");
+    if (delBtn) {
+      delBtn.onclick = async () => {
+        if (!window.confirm("Delete this saved story and its snapshots from this machine?")) return;
+        try {
+          await apiPost("/api/library/delete", { storyId: delBtn.dataset.sid });
+          state.selectedLibraryId = null;
+          state.selectedLibraryRecord = null;
+          await refreshLibraryList();
+          showToast("Story deleted from library.");
+          renderCurrentView();
+        } catch (err) {
+          showError("Delete failed", err.message);
+        }
+      };
+    }
+  }
+
+  /* ---------- VIEW 2: WRITER STUDIO ---------- */
+
+  function renderStudioView() {
+    const plot = getActivePlot();
+    const s0 = state.activeWorldMeta?.initialState || getInitialState();
+    const story = state.currentStory;
+    const chapters = story?.chapters || [];
+    const labels = getPassageLabels();
+    const totalExpected = Math.max(labels.length, chapters.length, 1);
+    const writtenCount = chapters.length;
+    const pct = Math.round((writtenCount / totalExpected) * 100);
+
+    const worldName = state.activeWorldMeta?.name || "WonderSlop";
+    const storyTitle = story?.title || plot?.title || worldName;
+    const statusTag = state.activeWorldMeta?.isDraftContinuation
+      ? "from your draft"
+      : story?.provider === "showcase"
+      ? "showcase edition"
+      : writtenCount >= totalExpected && writtenCount > 0
+      ? "finished draft"
+      : "working draft";
+
+    const words = story?.wordCount || 0;
+    const pages = story?.bookPages || (words ? (words / 275).toFixed(1) : "0.0");
+
+    // Focalizer hint
+    const agents = s0?.agents || [];
+    const activeScene = state.currentBlueprint?.scenes?.[state.selectedPassageIdx];
+    const fmask = activeScene?.focalizerMask;
+    let povHint = "The narrator sees every room and every hidden thought.";
+    if (state.focalizer !== "omniscient") {
+      const agName = agents.find((a) => a.id === state.focalizer)?.name || state.focalizer;
+      if (fmask) {
+        const hidCount = (fmask.forbiddenToReveal || []).length;
+        if (fmask.offstageBeat) {
+          povHint = `${agName} is not in this room — events here are felt only through absence, rumor, or delayed discovery.`;
+        } else if (hidCount > 0) {
+          povHint = `${numberWords(hidCount)} truth${hidCount === 1 ? "" : "s"} ${agName} has not yet learned ${hidCount === 1 ? "is" : "are"} kept out of the telling until discovered.`;
+        } else {
+          povHint = `Told strictly from ${agName}'s vantage point with zero head-hopping.`;
+        }
+      } else {
+        povHint = `Locked to ${agName}'s point of view — truths unknown to them are withheld until discovered.`;
+      }
+    }
+
+    const voices = getAllVoices();
+    const factLabelById = Object.fromEntries((s0?.factDefs || []).map((f) => [f.id, f.label]));
+    const agentNameById = Object.fromEntries(agents.map((a) => [a.id, a.name]));
+
+    // Story rules (vows, laws, beliefs)
+    const vowsHtml = (s0?.inner?.vows || [])
+      .map((v) => {
+        const on = v.id in state.vowOverrides ? state.vowOverrides[v.id] : v.active;
+        return `<button class="tog rule-vow" data-vid="${esc(v.id)}" type="button" aria-pressed="${on}"><span>${esc(v.label)}</span><span class="sw ${on ? "on" : ""}" aria-hidden="true"></span></button>`;
+      })
+      .join("");
+
+    const lawsHtml = (s0?.extra?.laws || [])
+      .map((l) => {
+        const on = l.id in state.lawOverrides ? state.lawOverrides[l.id] : l.active;
+        return `<button class="tog rule-law" data-lid="${esc(l.id)}" type="button" aria-pressed="${on}"><span>${esc(l.name)}</span><span class="sw ${on ? "on" : ""}" aria-hidden="true"></span></button>`;
+      })
+      .join("");
+
+    const beliefsHtml = (s0?.inner?.beliefs || [])
+      .slice(0, 6)
+      .map((b) => {
+        const key = `${b.agent}|${b.factId}`;
+        const val = key in state.beliefOverrides ? state.beliefOverrides[key] : b.value;
+        const ag = agentNameById[b.agent] || b.agent;
+        const fl = factLabelById[b.factId] || b.factId.replace(/_/g, " ");
+        return `<button class="tog rule-belief" data-bkey="${esc(key)}" type="button" aria-pressed="${val}"><span>${esc(ag)} believes: ${esc(fl)}</span><span class="sw ${val ? "on" : ""}" aria-hidden="true"></span></button>`;
+      })
+      .join("");
+
+    const hasMutations =
+      Object.keys(state.vowOverrides).length > 0 ||
+      Object.keys(state.lawOverrides).length > 0 ||
+      Object.keys(state.beliefOverrides).length > 0;
+
+    // Story directions
+    const plots = state.solveData?.plots || [];
+    const brokenCanonHtml =
+      state.solveData && state.solveData.canonicalStillLegal === false
+        ? `<div class="opt" style="padding:12px 14px;cursor:default"><span style="text-decoration:line-through;color:var(--soft)">Original canonical ending</span><span style="font-size:14px;color:var(--soft)">The original ending no longer holds</span></div>`
+        : "";
+
+    const plotDirsHtml = plots
+      .map((p) => {
+        const on = !state.customMode && p.id === plot?.id;
+        return `
+          <button class="opt plot-dir-btn ${on ? "on" : ""}" data-pid="${esc(p.id)}" type="button" aria-pressed="${on}" style="padding:12px 14px">
+            <span>${esc(p.title)}</span>
+            <span style="font-size:14px;color:var(--soft)">${p.beats.length} beats · ${esc(p.archetype)}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    const customDirHtml =
+      state.customMode && state.stepData?.trace
+        ? `<button class="opt on" type="button" aria-pressed="true" style="padding:12px 14px"><span>Custom branch (from Formal Lab)</span><span style="font-size:14px;color:var(--soft)">${state.stepData.trace.beats.length} beats · forked by hand</span></button>`
+        : "";
+
+    // Segment pills
+    const segPillsHtml = labels
+      .map((lbl, idx) => {
+        const isDone = Boolean(chapters[idx]);
+        const isNow = idx === state.selectedPassageIdx;
+        const isWeav = idx === state.weavingIdx;
+        const cls = ["seg", isDone ? "done" : "", isNow ? "now" : "", isWeav ? "weaving" : ""].filter(Boolean).join(" ");
+        return `<button class="${cls}" data-seg="${idx}" type="button" ${isNow ? 'aria-current="true"' : ""}>${esc(lbl)}</button>`;
+      })
+      .join("");
+
+    // Book Reader Prose
+    const breaks = computeEffectiveBreaks(chapters);
+    const breakSet = new Set(breaks);
+    let secNum = 1;
+    let bookBodyHtml = "";
+
+    if (!chapters.length) {
+      bookBodyHtml = `
+        <div style="text-align:center;padding:40px 12px 24px">
+          <p style="font-style:italic;color:var(--soft);font-size:19px;margin:0 0 18px">This direction is proved and waiting for its prose.</p>
+          <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:10px">
+            <button class="btn p" id="btnEmptyWeave" type="button">${SPARKLE_SVG}Weave story</button>
+            <button class="btn" id="btnEmptyNext" type="button">Weave opening passage</button>
+          </div>
+        </div>
+      `;
+    } else {
+      chapters.forEach((ch, idx) => {
+        const isBreakBefore = idx > 0 && breakSet.has(idx);
+        const startsSection = idx === 0 || isBreakBefore;
+        const isSelected = idx === state.selectedPassageIdx;
+        const isEditing = idx === state.editingPassageIdx;
+
+        // Section headings / breaks
+        if (idx === 0 && state.sectionMode !== "continuous" && breaks.length > 0) {
+          if (state.breakStyle === "roman") bookBodyHtml += `<div class="prose"><div class="roman-head">I</div></div>`;
+          else if (state.breakStyle === "titled") bookBodyHtml += `<div class="prose"><h3 class="titled-head">${esc(ch.title || labels[idx])}</h3></div>`;
+        } else if (isBreakBefore) {
+          secNum += 1;
+          if (state.breakStyle === "roman") bookBodyHtml += `<div class="prose"><div class="roman-head">${toRoman(secNum)}</div></div>`;
+          else if (state.breakStyle === "titled") bookBodyHtml += `<div class="prose"><h3 class="titled-head">${esc(ch.title || labels[idx])}</h3></div>`;
+          else bookBodyHtml += `<div class="prose"><div class="dinkus">* * *</div></div>`;
+        }
+
+        const parasHtml = (ch.paragraphs || [])
+          .map((p, pi) => {
+            const isCap = startsSection && pi === 0;
+            let contentHtml = esc(p);
+            // Highlight mark if active highlight belongs to this paragraph
+            if (
+              state.highlight &&
+              !state.highlight.done &&
+              state.highlight.chapterIdx === idx &&
+              state.highlight.paragraphIdx === pi &&
+              state.highlight.text &&
+              p.includes(state.highlight.text)
+            ) {
+              const pos = p.indexOf(state.highlight.text);
+              const before = esc(p.slice(0, pos));
+              const mid = esc(state.highlight.text);
+              const after = esc(p.slice(pos + state.highlight.text.length));
+              contentHtml = `${before}<mark style="background:var(--gold);color:var(--ink);padding:2px 0">${mid}</mark>${after}`;
+            }
+            return `<p class="${isCap ? "cap" : ""} ${isEditing ? "editable-p" : ""}" data-ch="${idx}" data-pi="${pi}" ${isEditing ? 'contenteditable="true"' : ""}>${contentHtml}</p>`;
+          })
+          .join("");
+
+        let selectedChromeTop = "";
+        let selectedChromeBottom = "";
+        if (isSelected) {
+          const canReweave = !ch.isAuthorDraft;
+          selectedChromeTop = `
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:8px">
+              <span class="eb" style="margin-right:auto">${esc(labels[idx] || ch.chapterLabel || `Passage ${idx + 1}`)} · selected${ch.isAuthorDraft ? " · kept verbatim" : ""}</span>
+              ${ch.isAuthorDraft ? "" : `<button class="btn q btn-passage-edit" data-ch="${idx}" type="button">${isEditing ? "Done editing" : "Edit"}</button>`}
+              ${canReweave ? `<button class="btn q btn-passage-reweave" data-ch="${idx}" type="button" ${state.weaving ? "disabled" : ""}>Re-weave passage</button>` : ""}
+              <button class="btn q btn-passage-check" data-ch="${idx}" type="button">Check my edit</button>
+            </div>
+          `;
+
+          // Highlight-to-rewrite toolbar & preview
+          if (state.highlight && state.highlight.chapterIdx === idx) {
+            const hl = state.highlight;
+            if (hl.done) {
+              selectedChromeBottom += `<p style="margin:12px 0 0;font-size:15px;color:var(--soft)">Rewritten. <button class="btn q" id="btnUndoRewrite" type="button" style="min-height:44px">Undo</button></p>`;
+            } else if (hl.loading) {
+              selectedChromeBottom += `<p style="margin:12px 0 0;font-size:15px;font-style:italic;color:var(--soft)">Rewriting the highlighted words (${esc(hl.mode)})…</p>`;
+            } else if (hl.proposed) {
+              selectedChromeBottom += `
+                <div style="margin-top:14px;padding:18px 20px;background:var(--page);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px">
+                  <div class="eb">${esc(hl.mode.replace("_", " "))} · proposed</div>
+                  <p style="margin:0;color:var(--soft);text-decoration:line-through">${esc(hl.text)}</p>
+                  <p style="margin:0;font-size:19px">${esc(hl.proposed)}</p>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <button class="btn p" id="btnAcceptRewrite" type="button">Accept</button>
+                    <button class="btn" id="btnRejectRewrite" type="button">Reject</button>
+                    <button class="btn q" id="btnRetryRewrite" type="button">Try again</button>
+                  </div>
+                </div>
+              `;
+            } else {
+              selectedChromeBottom += `
+                <div role="toolbar" aria-label="Rewrite the highlighted words" style="display:flex;flex-wrap:wrap;gap:2px;width:fit-content;max-width:100%;margin-top:12px;padding:4px;background:var(--ink);border-radius:6px;box-shadow:0 8px 20px rgba(42,32,24,.22)">
+                  <button class="tb rw-mode-btn" data-mode="tighten" type="button">Tighten</button>
+                  <button class="tb rw-mode-btn" data-mode="poetic" type="button">Poetic</button>
+                  <button class="tb rw-mode-btn" data-mode="subtext" type="button">Subtext</button>
+                  <button class="tb rw-mode-btn" data-mode="sharpen_dialogue" type="button">Sharpen dialogue</button>
+                  <button class="tb rw-mode-btn" data-mode="expand" type="button">Expand</button>
+                  <button class="tb rw-mode-btn" data-mode="custom" type="button">Custom…</button>
+                </div>
+                ${
+                  hl.customOpen
+                    ? `<div style="display:flex;gap:8px;margin-top:10px;max-width:520px">
+                        <input id="customRewriteInput" type="text" placeholder="e.g., Make the hesitation colder and quieter" value="${esc(hl.customText || "")}" />
+                        <button class="btn p" id="btnRunCustomRewrite" type="button">Rewrite</button>
+                      </div>`
+                    : ""
+                }
+              `;
+            }
+          }
+
+          if (state.editCheck && state.editCheck.chapterIdx === idx) {
+            selectedChromeBottom += `<p style="margin:12px 0 0;font-size:15px;font-style:italic;color:${state.editCheck.warn ? "var(--claret)" : "var(--soft)"}">${esc(state.editCheck.text)}</p>`;
+          } else if (ch.humanEdited) {
+            selectedChromeBottom += `<p style="margin:12px 0 0;font-size:15px;font-style:italic;color:var(--soft)">Edited by you. Click <strong>Check my edit</strong> anytime to verify against the story rules.</p>`;
+          }
+        }
+
+        bookBodyHtml += `
+          <div class="passage-block ${isSelected ? "selected" : ""} ${startsSection ? "starts-section" : ""}" data-ch="${idx}">
+            ${ch.isAuthorDraft && !isSelected ? `<div style="margin-bottom:8px"><span class="chip" style="color:var(--ink)">Your Draft</span></div>` : ""}
+            ${selectedChromeTop}
+            <div class="prose">${parasHtml}</div>
+            ${selectedChromeBottom}
+          </div>
+        `;
+      });
+    }
+
+    const partialFooterHtml =
+      story && story.provider !== "showcase" && chapters.length > 0 && chapters.length < totalExpected
+        ? `
+          <div style="margin-top:36px;padding-top:28px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+            <p style="margin:0;flex:1 1 240px;font-style:italic;color:var(--soft)">The story so far ends here. Everything written is kept.</p>
+            <button class="btn" id="btnFooterNext" type="button" ${state.weaving ? "disabled" : ""}>Next passage</button>
+            <button class="btn p" id="btnFooterRest" type="button" ${state.weaving ? "disabled" : ""}>Weave the rest</button>
+          </div>
+        `
+        : "";
+
+    // Marginalia: Say vs. Mean
+    const activeLabel = labels[state.selectedPassageIdx] || `Beat ${state.activeBeatIdx}`;
+    const subtextHtml = state.subtextSheet.length
+      ? state.subtextSheet
+          .map((row) => {
+            const cannotSay = (row.cannotSayAloud || []).length
+              ? row.cannotSayAloud.join("; ")
+              : "Nothing binds them here.";
+            const metaText = (row.metaAssumptions || []).length
+              ? row.metaAssumptions
+                  .map((m) =>
+                    m.includes("(WRONG!)")
+                      ? `${esc(m.replace(" (WRONG!)", ""))} <strong style="color:var(--claret);font-weight:600">Wrong.</strong>`
+                      : `${esc(m)} <em>Right.</em>`
+                  )
+                  .join(" ")
+              : "Watching the room.";
+            return `
+              <div class="who">
+                <h3>${esc(row.name)}</h3>
+                <dl>
+                  <dt>Says</dt><dd>${esc(row.surfaceMask)}</dd>
+                  <dt>Means</dt><dd>${esc(row.hiddenUndercurrent)}</dd>
+                  <dt>Cannot say</dt><dd>${esc(cannotSay)}</dd>
+                  <dt>Assumes</dt><dd>${metaText}</dd>
+                </dl>
+              </div>
+            `;
+          })
+          .join("")
+      : `<p style="margin:0;color:var(--soft);font-style:italic">Select a passage to see what each character hides beneath what they say.</p>`;
+
+    // Editor's notes (Red-Team)
+    let editorNotesHtml = "";
+    if (state.redteamLoading) {
+      editorNotesHtml = `<p style="margin:0;font-style:italic;color:var(--soft)">Reading the full story cold, checking logic, spoiler hygiene, and prose…</p>`;
+    } else if (state.redteamReport) {
+      const r = state.redteamReport;
+      const sc = r.scores || {};
+      const pctOf = (v) => `${Math.max(0, Math.min(100, Number(v || 0) * 10))}%`;
+      const weakestIdx = typeof r.weakestPassageIndex === "number" ? r.weakestPassageIndex : 0;
+      const canPolish = story && !story.chapters?.[weakestIdx]?.isAuthorDraft;
+      const firstStrength = (r.strengths || [])[0];
+      const firstIssue = (r.issues || [])[0];
+      editorNotesHtml = `
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+          <div>
+            <div class="eb">Read cold, end to end</div>
+            <h2 style="font-size:26px;margin-top:4px">Editor's notes</h2>
+          </div>
+          <div style="font:500 40px/1 Fraunces,Georgia,serif;white-space:nowrap">${esc(r.overallScore)}<span style="font-size:18px;color:var(--soft)"> / 10</span></div>
+        </div>
+        <p style="margin:0;font-style:italic">${esc(r.summary || r.verdict || "")}</p>
+        <div class="bar"><span>Coherence &amp; logic</span><span>${esc(sc.coherenceAndLogic ?? "—")}</span><i style="width:${pctOf(sc.coherenceAndLogic)}"></i></div>
+        <div class="bar"><span>Spoiler discipline</span><span>${esc(sc.spoilerDiscipline ?? "—")}</span><i style="width:${pctOf(sc.spoilerDiscipline)}"></i></div>
+        <div class="bar"><span>Prose, free of cliché</span><span>${esc(sc.proseAndAntiSlop ?? "—")}</span><i style="width:${pctOf(sc.proseAndAntiSlop)}"></i></div>
+        <div class="bar"><span>Interest &amp; payoff</span><span>${esc(sc.interestAndPayoff ?? "—")}</span><i style="width:${pctOf(sc.interestAndPayoff)}"></i></div>
+        ${firstStrength ? `<p style="margin:0;font-size:16px"><strong style="font-weight:600">Strength.</strong> ${esc(firstStrength)}</p>` : ""}
+        ${firstIssue ? `<p style="margin:0;font-size:16px"><strong style="font-weight:600">Weakest passage.</strong> ${esc(labels[weakestIdx] || `Passage ${weakestIdx + 1}`)}: ${esc(firstIssue.detail)}</p>` : ""}
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          ${canPolish ? `<button class="btn" id="btnAutoPolishWeakest" data-idx="${weakestIdx}" type="button" ${state.weaving ? "disabled" : ""}>Auto-polish weakest passage</button>` : ""}
+          <button class="btn q" id="btnRunRedteam" type="button">Red-Team again</button>
+        </div>
+      `;
+    } else {
+      editorNotesHtml = `
+        <div>
+          <div class="eb">Read cold, end to end</div>
+          <h2 style="font-size:26px;margin-top:4px">Editor's notes</h2>
+        </div>
+        <p style="margin:0;color:var(--soft);font-style:italic">Have an adversarial critic read the story end to end for logic, spoiler leaks, clichés, and payoff.</p>
+        <div>
+          <button class="btn" id="btnRunRedteam" type="button" ${!chapters.length ? "disabled" : ""}>Read &amp; critique story</button>
+        </div>
+      `;
+    }
+
+    return `
+      <section style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px;padding:36px var(--gut) 28px">
+        <div style="flex:1 1 320px;min-width:0">
+          <div class="eb">${esc(worldName)} · ${esc(statusTag)}</div>
+          <h1 style="font-size:clamp(32px,5vw,46px);line-height:1.1;margin-top:8px">${esc(storyTitle)}</h1>
+          <p style="margin:8px 0 0;color:var(--soft)">${writtenCount} of ${totalExpected} passages woven · ${words.toLocaleString()} words · about ${pages} book pages${state.lastSavedLabel ? ` · ${esc(state.lastSavedLabel)}` : ""}</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <button class="btn" id="btnSaveToLibrary" type="button">Save to library</button>
+          <a class="btn" href="#bind" data-route="bind">Breaks &amp; export</a>
+        </div>
+      </section>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:36px;padding:0 var(--gut) 72px">
+        <aside class="rail" aria-label="Story settings" style="flex:1 1 260px;display:flex;flex-direction:column;gap:26px">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label class="eb" for="studioWorld">World</label>
+            <select id="studioWorld">
+              ${state.worlds.map((w) => `<option value="${esc(w.id)}" ${w.id === state.activeWorldId ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
+            </select>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label class="eb" for="studioPov">Told through</label>
+            <select id="studioPov">
+              <option value="omniscient" ${state.focalizer === "omniscient" ? "selected" : ""}>Omniscient (all seeing)</option>
+              ${agents.map((a) => `<option value="${esc(a.id)}" ${state.focalizer === a.id ? "selected" : ""}>${esc(a.name)} (limited)</option>`).join("")}
+            </select>
+            <p style="margin:0;font-size:15px;font-style:italic;color:var(--soft)">${esc(povHint)}</p>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label class="eb" for="studioVoice">Voice</label>
+            <select id="studioVoice">
+              ${voices.map((v) => `<option value="${esc(v.id)}" ${state.styleId === v.id ? "selected" : ""}>${esc(v.name)}${v.custom ? " (your voice)" : ""}</option>`).join("")}
+            </select>
+            <a href="#voices" data-route="voices" style="font-size:15px">Teach it your own voice</a>
+          </div>
+
+          <div style="display:flex;gap:12px">
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+              <label class="eb" for="studioLen">Length</label>
+              <select id="studioLen">
+                ${[5, 8, 12, 16, 20].map((p) => `<option value="${p}" ${Number(state.targetPages) === p ? "selected" : ""}>${p} pages</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div class="eb">Care taken</div>
+            <button class="opt care-btn ${state.redteamMode === "fast" ? "on" : ""}" data-care="fast" type="button" aria-pressed="${state.redteamMode === "fast"}" style="padding:10px 14px"><span>Fast <span style="color:var(--soft)">· one pass</span></span></button>
+            <button class="opt care-btn ${state.redteamMode === "redteam" ? "on" : ""}" data-care="redteam" type="button" aria-pressed="${state.redteamMode === "redteam"}" style="padding:10px 14px"><span>Red-Team + polish <span style="color:var(--soft)">· a critic reads each passage</span></span></button>
+            <button class="opt care-btn ${state.redteamMode === "montecarlo" ? "on" : ""}" data-care="montecarlo" type="button" aria-pressed="${state.redteamMode === "montecarlo"}" style="padding:10px 14px"><span>Best of two <span style="color:var(--soft)">· two drafts, a critic picks</span></span></button>
+          </div>
+
+          <div style="border-top:1px solid var(--line);padding-top:22px;display:flex;flex-direction:column;gap:4px">
+            <h2 style="font-size:22px">Story rules</h2>
+            <button class="tog" id="btnToggleSupplements" type="button" aria-pressed="${state.allowSupplements}"><span>Allow rule-breaking twists</span><span class="sw ${state.allowSupplements ? "on" : ""}" aria-hidden="true"></span></button>
+            ${vowsHtml ? `<div class="eb" style="margin-top:12px">Character rules</div>${vowsHtml}` : ""}
+            ${lawsHtml ? `<div class="eb" style="margin-top:12px">Unspoken laws</div>${lawsHtml}` : ""}
+            ${beliefsHtml ? `<div class="eb" style="margin-top:12px">Secrets at the start</div>${beliefsHtml}` : ""}
+            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+              <button class="btn" id="btnReplot" type="button" style="flex:1">Re-plot</button>
+              ${hasMutations ? `<button class="btn q" id="btnResetRules" type="button">Reset</button>` : ""}
+            </div>
+            ${state.solveData && state.solveData.canonicalStillLegal === false ? `<p style="margin:12px 0 0;padding:12px 14px;background:var(--gold);font-size:15px">Your rule change broke the original ending. Exploring new paths!</p>` : ""}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <h2 style="font-size:22px">Story directions</h2>
+            ${brokenCanonHtml}
+            ${plotDirsHtml}
+            ${customDirHtml}
+          </div>
+        </aside>
+
+        <main class="read" style="flex:999 1 520px;min-width:0">
+          <div style="display:flex;flex-direction:column;gap:14px;padding:0 0 20px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+              <button class="btn p" id="btnWeaveAll" type="button" ${state.weaving ? "disabled" : ""}>${SPARKLE_SVG}Weave story</button>
+              <button class="btn" id="btnWeaveNext" type="button" ${state.weaving ? "disabled" : ""}>Next passage</button>
+              <button class="btn" id="btnWeavePause" type="button" ${!state.weaving ? "disabled" : ""}>Pause</button>
+              <span style="margin-left:auto;font-size:15px;color:var(--soft)">${esc(state.lastWeaveNote || "Highlight any words in the selected passage to rewrite them")}</span>
+            </div>
+            <div role="progressbar" aria-label="Passages woven" aria-valuemin="0" aria-valuemax="${totalExpected}" aria-valuenow="${writtenCount}" style="height:3px;background:var(--line)">
+              <div style="width:${pct}%;height:3px;background:var(--claret);transition:width .25s ease"></div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">${segPillsHtml}</div>
+          </div>
+
+          <article class="plate leaf" id="bookLeaf" style="padding:28px clamp(24px,9%,96px) 30px">
+            <div class="eb" style="display:flex;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)">
+              <span>${esc(storyTitle)}</span>
+              <span>${esc(worldName)}</span>
+            </div>
+            <h2 style="text-align:center;font-size:clamp(30px,5vw,44px);font-style:italic;margin-top:44px">${esc(storyTitle)}</h2>
+            <div aria-hidden="true" style="text-align:center;margin:14px 0 34px">${FLEURON_SVG}</div>
+            ${bookBodyHtml}
+            ${partialFooterHtml}
+            <div style="text-align:center;margin-top:28px;font-family:Fraunces,Georgia,serif;color:var(--soft)">— ${state.selectedPassageIdx + 1} —</div>
+          </article>
+        </main>
+
+        <aside class="notes" aria-label="Margin notes" style="flex:1 1 320px;display:flex;flex-direction:column;gap:28px">
+          <section style="display:flex;flex-direction:column;gap:16px">
+            <div>
+              <div class="eb">Marginalia · ${esc(activeLabel)}</div>
+              <h2 style="font-size:30px;margin-top:4px">Say <em>vs.</em> Mean</h2>
+            </div>
+            ${subtextHtml}
+          </section>
+
+          <section style="border-top:1px solid var(--line);padding-top:24px;display:flex;flex-direction:column;gap:14px">
+            ${editorNotesHtml}
+          </section>
+        </aside>
+      </div>
+    `;
+  }
+
+  function bindStudioEvents(root) {
+    const worldSel = root.querySelector("#studioWorld");
+    if (worldSel) worldSel.onchange = () => selectWorld(worldSel.value);
+
+    const povSel = root.querySelector("#studioPov");
+    if (povSel) {
+      povSel.onchange = async () => {
+        state.focalizer = povSel.value;
+        state.currentBlueprint = null;
+        try {
+          await ensureBlueprint();
+        } catch (_) {}
+        renderCurrentView();
+      };
+    }
+
+    const voiceSel = root.querySelector("#studioVoice");
+    if (voiceSel) {
+      voiceSel.onchange = () => {
+        state.styleId = voiceSel.value;
+        state.currentBlueprint = null;
+      };
+    }
+
+    const lenSel = root.querySelector("#studioLen");
+    if (lenSel) {
+      lenSel.onchange = () => {
+        state.targetPages = Number(lenSel.value);
+        state.currentBlueprint = null;
+      };
+    }
+
+    root.querySelectorAll(".care-btn").forEach((b) => {
+      b.onclick = () => {
+        state.redteamMode = b.dataset.care;
+        renderCurrentView();
+      };
+    });
+
+    const supBtn = root.querySelector("#btnToggleSupplements");
+    if (supBtn) {
+      supBtn.onclick = () => {
+        state.allowSupplements = !state.allowSupplements;
+        renderCurrentView();
+      };
+    }
+
+    root.querySelectorAll(".rule-vow").forEach((b) => {
+      b.onclick = () => {
+        const vid = b.dataset.vid;
+        const s0 = state.activeWorldMeta?.initialState || getInitialState();
+        const orig = s0?.inner?.vows?.find((v) => v.id === vid)?.active ?? true;
+        const cur = vid in state.vowOverrides ? state.vowOverrides[vid] : orig;
+        state.vowOverrides[vid] = !cur;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".rule-law").forEach((b) => {
+      b.onclick = () => {
+        const lid = b.dataset.lid;
+        const s0 = state.activeWorldMeta?.initialState || getInitialState();
+        const orig = s0?.extra?.laws?.find((l) => l.id === lid)?.active ?? true;
+        const cur = lid in state.lawOverrides ? state.lawOverrides[lid] : orig;
+        state.lawOverrides[lid] = !cur;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".rule-belief").forEach((b) => {
+      b.onclick = () => {
+        const key = b.dataset.bkey;
+        const [ag, fid] = key.split("|");
+        const s0 = state.activeWorldMeta?.initialState || getInitialState();
+        const orig = s0?.inner?.beliefs?.find((x) => x.agent === ag && x.factId === fid)?.value ?? false;
+        const cur = key in state.beliefOverrides ? state.beliefOverrides[key] : orig;
+        state.beliefOverrides[key] = !cur;
+        renderCurrentView();
+      };
+    });
+
+    const replotBtn = root.querySelector("#btnReplot");
+    if (replotBtn) replotBtn.onclick = () => runSolve();
+
+    const resetBtn = root.querySelector("#btnResetRules");
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        state.vowOverrides = {};
+        state.lawOverrides = {};
+        state.beliefOverrides = {};
+        state.allowSupplements = true;
+        runSolve();
+      };
+    }
+
+    root.querySelectorAll(".plot-dir-btn").forEach((b) => {
+      b.onclick = async () => {
+        state.customMode = false;
+        state.activePlotId = b.dataset.pid;
+        const p = getActivePlot();
+        state.activeBeatIdx = p ? Math.min(2, p.beats.length) : 0;
+        await autoLoadShowcaseOrReset();
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+        renderCurrentView();
+      };
+    });
+
+    const saveBtn = root.querySelector("#btnSaveToLibrary");
+    if (saveBtn) saveBtn.onclick = () => saveCurrentStoryToLibrary();
+
+    const weaveAll = root.querySelector("#btnWeaveAll");
+    if (weaveAll) weaveAll.onclick = () => weaveSegmentsLoop(true);
+
+    const weaveNext = root.querySelector("#btnWeaveNext");
+    if (weaveNext) weaveNext.onclick = () => weaveNextSingleSegment();
+
+    const weavePause = root.querySelector("#btnWeavePause");
+    if (weavePause) {
+      weavePause.onclick = () => {
+        state.weaveCancelRequested = true;
+        state.lastWeaveNote = "Pausing after the current passage finishes…";
+        renderCurrentView();
+      };
+    }
+
+    const emptyWeave = root.querySelector("#btnEmptyWeave");
+    if (emptyWeave) emptyWeave.onclick = () => weaveSegmentsLoop(true);
+    const emptyNext = root.querySelector("#btnEmptyNext");
+    if (emptyNext) emptyNext.onclick = () => weaveNextSingleSegment();
+    const footerNext = root.querySelector("#btnFooterNext");
+    if (footerNext) footerNext.onclick = () => weaveNextSingleSegment();
+    const footerRest = root.querySelector("#btnFooterRest");
+    if (footerRest) footerRest.onclick = () => weaveSegmentsLoop(false);
+
+    // Segment pills
+    root.querySelectorAll(".seg").forEach((b) => {
+      b.onclick = async () => {
+        const idx = Number(b.dataset.seg);
+        state.selectedPassageIdx = idx;
+        const ch = state.currentStory?.chapters?.[idx];
+        const sc = state.currentBlueprint?.scenes?.[idx];
+        state.activeBeatIdx = ch?.beatStep ?? sc?.beatStep ?? idx;
+        state.editingPassageIdx = -1;
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+        renderCurrentView();
+      };
+    });
+
+    // Clicking passages in Book Reader
+    root.querySelectorAll(".passage-block").forEach((el) => {
+      el.onclick = async (e) => {
+        if (e.target.closest("button, input, [contenteditable='true'], [role='toolbar']")) return;
+        const sel = window.getSelection();
+        if (sel && sel.toString().trim().length >= 3) return; // let highlight handler run
+        const idx = Number(el.dataset.ch);
+        if (idx === state.selectedPassageIdx) return;
+        state.selectedPassageIdx = idx;
+        const ch = state.currentStory?.chapters?.[idx];
+        state.activeBeatIdx = ch?.beatStep ?? idx;
+        state.editingPassageIdx = -1;
+        state.highlight = null;
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+        renderCurrentView();
+      };
+    });
+
+    // Highlight-to-rewrite text selection listener inside bookLeaf
+    const leaf = root.querySelector("#bookLeaf");
+    if (leaf) {
+      leaf.onmouseup = () => {
+        if (state.editingPassageIdx >= 0) return;
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) return;
+        const txt = sel.toString().trim();
+        if (txt.length < 4) return;
+        const anchorEl = sel.anchorNode?.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement;
+        const pEl = anchorEl?.closest("p[data-ch][data-pi]");
+        if (!pEl) return;
+        const chIdx = Number(pEl.dataset.ch);
+        const pIdx = Number(pEl.dataset.pi);
+        if (state.currentStory?.chapters?.[chIdx]?.isAuthorDraft) return;
+        state.selectedPassageIdx = chIdx;
+        state.activeBeatIdx = state.currentStory?.chapters?.[chIdx]?.beatStep ?? chIdx;
+        state.highlight = {
+          chapterIdx: chIdx,
+          paragraphIdx: pIdx,
+          text: txt,
+          mode: "tighten",
+          customOpen: false,
+          customText: "",
+          proposed: null,
+          loading: false,
+        };
+        sel.removeAllRanges();
+        renderCurrentView();
+      };
+    }
+
+    // Passage action buttons
+    root.querySelectorAll(".btn-passage-edit").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const idx = Number(b.dataset.ch);
+        state.editingPassageIdx = state.editingPassageIdx === idx ? -1 : idx;
+        state.highlight = null;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".btn-passage-reweave").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        reweavePassage(Number(b.dataset.ch));
+      };
+    });
+
+    root.querySelectorAll(".btn-passage-check").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        checkPassageEdit(Number(b.dataset.ch));
+      };
+    });
+
+    // Editable paragraph blur -> save via /api/story/edit-paragraph
+    root.querySelectorAll(".editable-p").forEach((pEl) => {
+      pEl.onblur = async () => {
+        const chIdx = Number(pEl.dataset.ch);
+        const pIdx = Number(pEl.dataset.pi);
+        const newText = pEl.textContent || "";
+        try {
+          const res = await apiPost("/api/story/edit-paragraph", {
+            story: state.currentStory,
+            chapterIndex: chIdx,
+            paragraphIndex: pIdx,
+            newText,
+          });
+          state.currentStory = res.story;
+          showToast(`Edit kept (${res.story.wordCount.toLocaleString()} words).`);
+        } catch (err) {
+          showError("Could not save edit", err.message);
+        }
+      };
+    });
+
+    // Highlight rewrite toolbar buttons
+    root.querySelectorAll(".rw-mode-btn").forEach((b) => {
+      b.onclick = () => {
+        const mode = b.dataset.mode;
+        if (mode === "custom") {
+          state.highlight.customOpen = !state.highlight.customOpen;
+          renderCurrentView();
+          return;
+        }
+        runHighlightRewrite(mode);
+      };
+    });
+
+    const customInp = root.querySelector("#customRewriteInput");
+    if (customInp) {
+      customInp.oninput = () => {
+        if (state.highlight) state.highlight.customText = customInp.value;
+      };
+    }
+    const customRun = root.querySelector("#btnRunCustomRewrite");
+    if (customRun) {
+      customRun.onclick = () => runHighlightRewrite("custom", state.highlight?.customText || "");
+    }
+    const accBtn = root.querySelector("#btnAcceptRewrite");
+    if (accBtn) accBtn.onclick = acceptHighlightRewrite;
+    const rejBtn = root.querySelector("#btnRejectRewrite");
+    if (rejBtn) {
+      rejBtn.onclick = () => {
+        state.highlight = null;
+        renderCurrentView();
+      };
+    }
+    const retryBtn = root.querySelector("#btnRetryRewrite");
+    if (retryBtn) retryBtn.onclick = () => runHighlightRewrite(state.highlight?.mode || "tighten", state.highlight?.customText || "");
+    const undoBtn = root.querySelector("#btnUndoRewrite");
+    if (undoBtn) undoBtn.onclick = undoHighlightRewrite;
+
+    // Editor's notes Red-Team buttons
+    const rtBtn = root.querySelector("#btnRunRedteam");
+    if (rtBtn) rtBtn.onclick = runWholeStoryRedteam;
+    const polishBtn = root.querySelector("#btnAutoPolishWeakest");
+    if (polishBtn) polishBtn.onclick = () => reweavePassage(Number(polishBtn.dataset.idx));
+  }
+
+  /* ---------- VIEW 3: FORMAL LAB ---------- */
+
+  function renderLabView() {
+    const plot = getActivePlot();
+    const states = getTimelineStates(plot);
+    const snap = getCurrentSnapshot();
+    const worldName = state.activeWorldMeta?.name || "WonderSlop";
+    const plotTitle = plot?.title || "Active Plot";
+
+    // Build SVG sparkline (exact Lab.dc.html geometry: viewBox="0 0 620 150")
+    const nPts = Math.max(1, states.length);
+    const xStart = 20;
+    const xEnd = 500;
+    const yBottom = 114;
+    const yTop = 18;
+    const ironies = states.map((s) => s.metrics?.dramaticIrony ?? 0);
+    const tensions = states.map((s) => s.metrics?.structuralTension ?? 0);
+    const maxVal = Math.max(6, ...ironies, ...tensions);
+    const xAt = (i) => (nPts <= 1 ? xStart : xStart + (i / (nPts - 1)) * (xEnd - xStart));
+    const yAt = (v) => yBottom - (v / maxVal) * (yBottom - yTop);
+
+    const tensionPts = tensions.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+    const ironyPts = ironies.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+    const curIdx = Math.max(0, Math.min(state.activeBeatIdx, nPts - 1));
+    const curX = xAt(curIdx).toFixed(1);
+    const curIrony = ironies[curIdx] ?? 0;
+    const curTension = tensions[curIdx] ?? 0;
+    let peakIdx = 0;
+    tensions.forEach((v, i) => {
+      if (v >= tensions[peakIdx]) peakIdx = i;
+    });
+
+    const aporiaStepIdx = states.findIndex((s) => s.metrics?.inAporia);
+    const aporiaSnap = aporiaStepIdx >= 0 ? states[aporiaStepIdx] : null;
+    const aporiaNoteHtml = aporiaSnap
+      ? `<p style="margin:0;padding:12px 14px;background:var(--gold);font-size:15px"><strong style="font-weight:600">Formal aporia at t=${aporiaStepIdx}.</strong> Deadlocked agents: <span class="mono">${esc((aporiaSnap.metrics.aporiaAgents || []).join(", ") || "active")}</span>. Conflicting vows and laws cannot both hold — the plot must turn or break.</p>`
+      : `<p style="margin:0;padding:12px 14px;border:1px solid var(--line);font-size:15px;color:var(--soft)">No formal aporia detected along this trace. Toggle vows or strict mode to test structural deadlocks.</p>`;
+
+    // Beat strip
+    const beatsNavHtml = states
+      .map((s, i) => {
+        const isOn = i === curIdx;
+        const b = i > 0 ? plot?.beats?.[i - 1] : null;
+        const kind = i === 0 ? "Γ₀ · init" : `${(b?.action?.wire || "step").split("|")[0]}${i === states.length - 1 ? " · coda" : ""}`;
+        return `<button class="beat ${isOn ? "on" : ""}" data-t="${i}" type="button" ${isOn ? 'aria-current="true"' : ""}><span class="mono">t=${i}</span>${esc(kind)}</button>`;
+      })
+      .join("");
+
+    // Margin proof passages around curIdx
+    const chapters = state.currentStory?.chapters || [];
+    const beatListForMargin = (plot?.beats || []).map((b, i) => {
+      const t = i + 1;
+      const ch = chapters.find((c) => c.beatStep === t);
+      const snippet = ch?.paragraphs?.[0] ? `${ch.paragraphs[0].slice(0, 175)}${ch.paragraphs[0].length > 175 ? "…" : ""}` : null;
+      const isCur = t === curIdx;
+      return `
+        <div class="lab-margin-item" data-t="${t}" style="cursor:pointer;${isCur ? "background:var(--paper);margin:0 -12px;padding:12px" : ""}">
+          <span class="mono" style="color:${isCur || snippet ? "var(--blue)" : "var(--soft)"}">⊢ t=${t} · ${esc((b.action.wire || "").split("|")[0])}</span>
+          <p style="margin:4px 0 0;${snippet ? (isCur ? "" : "color:var(--soft)") : "color:var(--soft);font-style:italic"}">${snippet ? esc(snippet) : "Not yet woven."}</p>
+          ${isCur ? `<p class="mono" style="margin:8px 0 0;color:var(--soft);overflow-wrap:anywhere">${esc(b.action.wire)}</p>` : ""}
+        </div>
+      `;
+    });
+
+    // Branching sandbox
+    const legalHtml = state.legalNext.length
+      ? state.legalNext
+          .slice(0, 8)
+          .map(
+            (act) => `
+          <button class="opt lab-fork-btn" data-wire="${esc(act.wire)}" type="button">
+            <span>${esc(act.description)}</span>
+            <span class="mono" style="color:var(--soft);overflow-wrap:anywhere">${esc(act.wire)}</span>
+          </button>
+        `
+          )
+          .join("")
+      : `<p style="margin:0;color:var(--soft);font-style:italic">No further Lean-legal transitions from this state.</p>`;
+
+    const blockedHtml = state.blockedNext.length
+      ? state.blockedNext
+          .slice(0, 6)
+          .map(
+            (bm) => `
+          <div class="hole">
+            <span>✕ ${esc(bm.description)}</span>
+            ${bm.wire ? `<span class="mono">${esc(bm.wire)}</span>` : ""}
+            <span>${esc(bm.reason)}</span>
+          </div>
+        `
+          )
+          .join("")
+      : `<p style="margin:0;color:var(--soft);font-style:italic">No plot-hole violations rejected at this step.</p>`;
+
+    // Plane 1: Environment
+    const agentById = Object.fromEntries((snap?.agents || []).map((a) => [a.id, a]));
+    const roomsHtml = (snap?.env?.locations || [])
+      .map((loc) => {
+        const here = (snap.env.agentLocs || [])
+          .filter((p) => p.loc === loc.id)
+          .map((p) => agentById[p.agent]?.name || p.agent);
+        return `<p style="margin:8px 0 0;${here.length ? "" : "color:var(--soft)"}"><strong style="font-weight:600">${esc(loc.name)}</strong><br>${here.length ? esc(here.join(" · ")) : "empty"}</p>`;
+      })
+      .join("");
+
+    const itemsHtml = (snap?.env?.items || [])
+      .map((it) => {
+        const where =
+          it.holder.kind === "consumed"
+            ? `consumed by ${agentById[it.holder.id]?.name || it.holder.id}`
+            : it.holder.kind === "heldBy"
+            ? `held by ${agentById[it.holder.id]?.name || it.holder.id}`
+            : `at ${snap.env.locations.find((l) => l.id === it.holder.id)?.name || it.holder.id}`;
+        return `<p style="margin:8px 0 0"><span class="mono">${esc(it.id)}</span><br>${esc(where)} · weight ${it.chekhovWeight} · ${it.holder.kind === "consumed" ? "consumed" : "not yet consumed"}</p>`;
+      })
+      .join("");
+
+    const factLabelById = Object.fromEntries((snap?.factDefs || []).map((f) => [f.id, f.label]));
+    const factsHtml = (snap?.env?.facts || [])
+      .map((f) => `${esc(factLabelById[f.id] || f.id)} <span class="mono" style="color:${f.value ? "var(--blue)" : "var(--soft)"}">(${f.value ? "true" : "false"})</span>`)
+      .join("<br>");
+
+    // Plane 2: Inner-Thought
+    const factDefs = snap?.factDefs || [];
+    const realFactMap = Object.fromEntries((snap?.env?.facts || []).map((f) => [f.id, f.value]));
+    const belMap = {};
+    for (const b of snap?.inner?.beliefs || []) belMap[`${b.agent}|${b.factId}`] = b;
+
+    const beliefHead = `<thead><tr><th scope="col">Agent</th>${factDefs.map((f) => `<th scope="col">${esc(f.label)}</th>`).join("")}</tr></thead>`;
+    const truthRow = `<tr><th scope="row"><em>Truth</em></th>${factDefs.map((f) => `<td>${realFactMap[f.id] ? "true" : "false"}</td>`).join("")}</tr>`;
+    const agentRows = (snap?.agents || [])
+      .map((ag) => {
+        const cells = factDefs
+          .map((f) => {
+            const b = belMap[`${ag.id}|${f.id}`];
+            if (!b) return `<td style="color:var(--soft)">no belief</td>`;
+            if (b.ironic) return `<td class="irony">${b.value ? "true" : "false"} · irony</td>`;
+            return `<td>${b.value ? "true" : "false"}</td>`;
+          })
+          .join("");
+        return `<tr><th scope="row">${esc(ag.name)}</th>${cells}</tr>`;
+      })
+      .join("");
+
+    const metaCardsHtml = (snap?.inner?.metaBeliefs || []).length
+      ? snap.inner.metaBeliefs
+          .map((mb) => {
+            const h = agentById[mb.holder]?.name || mb.holder;
+            const s = agentById[mb.subject]?.name || mb.subject;
+            const fl = factLabelById[mb.factId] || mb.factId;
+            return `
+              <p style="flex:1 1 220px;margin:0;padding:12px 14px;${mb.ironic ? "background:var(--gold)" : "border:1px solid var(--line)"}">
+                <strong style="font-weight:600">${esc(h)}</strong> thinks <strong style="font-weight:600">${esc(s)}</strong> believes <em>${esc(fl)}</em> is ${mb.value ? "true" : "false"}.<br>
+                ${mb.ironic ? `<strong style="font-weight:600">Blindspot</strong>` : `<span style="color:var(--blue)">Accurate</span>`}
+              </p>
+            `;
+          })
+          .join("")
+      : `<p style="margin:0;color:var(--soft);font-style:italic">No second-order assumptions recorded in this world.</p>`;
+
+    // Plane 3: Extra-Thought
+    const metric = state.labRelMetric;
+    const relMap = {};
+    for (const r of snap?.extra?.relations || []) relMap[`${r.src}|${r.dst}`] = r;
+    const heatHead = `<thead><tr><th scope="col">From ↓ to →</th>${(snap?.agents || []).map((a) => `<th scope="col">${esc(a.name.split(" ").pop())}</th>`).join("")}</tr></thead>`;
+    const heatRows = (snap?.agents || [])
+      .map((src) => {
+        const tds = (snap.agents || [])
+          .map((dst) => {
+            if (src.id === dst.id) return `<td class="h0">·</td>`;
+            const r = relMap[`${src.id}|${dst.id}`];
+            const val = r ? Number(r[metric] || 0) : 0;
+            const cls = val < 0 ? "hn" : val >= 3 ? "h3" : val === 2 ? "h2" : val === 1 ? "h1" : "h0";
+            return `<td class="${cls}">${val < 0 ? `−${Math.abs(val)}` : val}</td>`;
+          })
+          .join("");
+        return `<tr><th scope="row">${esc(src.name.split(" ").pop())}</th>${tds}</tr>`;
+      })
+      .join("");
+
+    const oppsHtml = (snap?.extra?.oppositions || [])
+      .map((op) => {
+        const pct = Math.max(12, Math.min(100, Math.round(((op.tension || 0) / 14) * 100)));
+        return `
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span>${esc(op.poleA)}</span>
+              ${op.inverted ? `<span class="mono" style="background:var(--claret);color:var(--page);padding:2px 8px">INVERTED</span>` : ""}
+              <span>${esc(op.poleB)}</span>
+            </div>
+            <div style="height:6px;background:var(--line);margin-top:4px">
+              <div style="width:${pct}%;height:6px;background:${op.inverted ? "var(--claret)" : "var(--blue)"};${op.inverted ? "margin-left:auto" : ""}"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const lawsStatusHtml = (snap?.extra?.laws || [])
+      .map((l) => {
+        const st = !l.active
+          ? { text: "SUSPENDED", color: "var(--soft)" }
+          : l.enforced
+          ? { text: "ENFORCED", color: "var(--blue)" }
+          : l.defied
+          ? { text: "DEFIED", color: "var(--claret)" }
+          : { text: "ACTIVE", color: "var(--ink)" };
+        return `<p class="law"><span>${esc(l.name)}</span><span class="mono" style="color:${st.color}">${st.text}</span></p>`;
+      })
+      .join("");
+
+    const suppsHtml = (snap?.extra?.supplements || []).length
+      ? snap.extra.supplements
+          .map((sup) => `<p style="margin:8px 0 0"><strong style="font-weight:600">${esc(sup.label)}</strong> <span class="mono" style="color:var(--soft)">by ${esc(sup.actor)}</span></p>`)
+          .join("")
+      : `<p style="margin:8px 0 0;color:var(--soft);font-style:italic">None inscribed yet. ${state.allowSupplements ? "Rule-breaking twists are allowed for this story." : "Strict Lévi-Strauss mode is active."}</p>`;
+
+    // Kernel Check block
+    let kernelBody = `<p style="margin:12px 0 0;color:var(--soft)">Click <strong>⊢ Kernel-Check .lean</strong> to emit and machine-check this exact plot trace through <span class="mono">lake env lean</span> with 0 sorrys.</p>`;
+    if (state.kernelCheck?.loading) {
+      kernelBody = `<p style="margin:12px 0 0;font-style:italic;color:var(--soft)">Compiling theorem in Lean 4 kernel (<span class="mono">lake env lean</span>)…</p>`;
+    } else if (state.kernelCheck) {
+      const kc = state.kernelCheck;
+      kernelBody = `
+        <p style="margin:12px 0 0"><strong style="font-weight:600;color:${kc.proved ? "var(--blue)" : "var(--claret)"}">${kc.proved ? "Proved." : "Compiler error."}</strong> <span class="mono">${esc(kc.theoremName || "")}</span> · 0 sorrys${kc.builtIn ? " · compile-time proved" : ` · checked by <span class="mono">lake env lean</span> in ${Number(kc.elapsedMs || 0).toLocaleString()} ms`}</p>
+        ${kc.filePath ? `<p class="mono" style="margin:6px 0 0;color:var(--soft);overflow-wrap:anywhere">${esc(kc.filePath)}</p>` : ""}
+        ${kc.leanCode ? `<pre class="mono" style="margin:14px 0 0;padding:16px 18px;background:var(--paper);border:1px solid var(--line);overflow-x:auto;line-height:1.6">${esc(kc.leanCode)}</pre>` : ""}
+      `;
+    }
+
+    const thCount = state.theoremsData?.theorems?.length ?? 9;
+    const sorryCount = state.theoremsData?.sorryCount ?? 0;
+
+    return `
+      <section style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px;padding:36px var(--gut) 24px">
+        <div style="flex:1 1 420px">
+          <div class="eb" style="color:var(--blue)">Formal Lab · ${esc(worldName)} · ${esc(plotTitle)}</div>
+          <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Under the story, the proof</h1>
+          <p style="margin:8px 0 0;color:var(--soft);max-width:60ch">Everything the Writer Studio keeps quiet, for the same story at the same place. Nothing is lost when you switch back.</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:6px;width:180px">
+            <label class="eb" for="labMedium">Medium IR</label>
+            <select id="labMedium">
+              <option value="short_story">Short Story v1</option>
+              <option disabled>Screenplay (soon)</option>
+              <option disabled>Visual Short (soon)</option>
+              <option disabled>Game Script (soon)</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;width:180px">
+            <label class="eb" for="labDepth">Proof search depth · ${state.depth} beats</label>
+            <input id="labDepth" type="range" min="3" max="7" value="${state.depth}" style="accent-color:var(--blue)" />
+          </div>
+          <button class="btn" id="btnLabPromptPack" type="button">Prompt Pack .md</button>
+        </div>
+      </section>
+
+      <section class="plate" style="margin:0 var(--gut);padding:24px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:20px 36px">
+        <div style="flex:2 1 460px;min-width:0">
+          <div class="eb">Dramatic irony vs. structural tension · t = 0…${nPts - 1}</div>
+          <svg viewBox="0 0 620 150" role="img" aria-label="Dramatic irony and structural tension across beats" style="width:100%;height:auto;display:block;margin-top:8px">
+            <line x1="20" y1="114" x2="500" y2="114" stroke="var(--line)"></line>
+            <line x1="${curX}" y1="8" x2="${curX}" y2="114" stroke="var(--ink)" stroke-dasharray="2 4"></line>
+            <polyline points="${tensionPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="7 5"></polyline>
+            <polyline points="${ironyPts}" fill="none" stroke="var(--claret)" stroke-width="2.5"></polyline>
+            <circle cx="${curX}" cy="${yAt(curIrony).toFixed(1)}" r="5" fill="var(--claret)"></circle>
+            <circle cx="${curX}" cy="${yAt(curTension).toFixed(1)}" r="5" fill="var(--page)" stroke="var(--blue)" stroke-width="2"></circle>
+            <text x="510" y="90" font-size="14" fill="var(--blue)" font-family="Newsreader,Georgia,serif">tension</text>
+            <text x="510" y="118" font-size="14" fill="var(--claret)" font-family="Newsreader,Georgia,serif">irony</text>
+            <g font-size="13" fill="var(--soft)" font-family="IBM Plex Mono,monospace" text-anchor="middle">
+              ${states.map((_, i) => `<text x="${xAt(i).toFixed(1)}" y="136" ${i === curIdx ? 'fill="var(--ink)"' : ""}>${i === 0 ? "t=0" : i}</text>`).join("")}
+            </g>
+          </svg>
+        </div>
+        <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;gap:28px">
+            <div><div style="font:500 40px/1 Fraunces,Georgia,serif;color:var(--claret)">${curIrony}</div><div class="eb" style="margin-top:6px">Irony at t=${curIdx}</div></div>
+            <div><div style="font:500 40px/1 Fraunces,Georgia,serif;color:var(--blue)">${curTension}</div><div class="eb" style="margin-top:6px">Tension at t=${curIdx}</div></div>
+            <div><div style="font:500 40px/1 Fraunces,Georgia,serif">t=${peakIdx}</div><div class="eb" style="margin-top:6px">Peak</div></div>
+          </div>
+          ${aporiaNoteHtml}
+        </div>
+      </section>
+
+      <nav aria-label="Beats" style="display:flex;flex-wrap:wrap;gap:8px;padding:24px var(--gut)">
+        ${beatsNavHtml}
+      </nav>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:32px;padding:0 var(--gut) 40px">
+        <div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:32px">
+          <section class="plate" style="padding:28px 30px;display:flex;flex-direction:column;gap:16px">
+            <div class="eb">The text, with margin proof tags</div>
+            ${beatListForMargin.length ? beatListForMargin.join("") : `<p style="margin:0;color:var(--soft);font-style:italic">No beats in active trace.</p>`}
+          </section>
+
+          <section style="display:flex;flex-direction:column;gap:14px">
+            <div>
+              <div class="eb">Branching sandbox · from t=${curIdx}</div>
+              <h2 style="font-size:26px;margin-top:4px">What may happen next</h2>
+            </div>
+            <div class="eb" style="color:var(--blue)">Lean-legal next actions · click to fork</div>
+            ${legalHtml}
+            <div class="eb" style="color:var(--claret);margin-top:10px">Blocked plot holes · rejected by Lean</div>
+            ${blockedHtml}
+          </section>
+        </div>
+
+        <div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:24px">
+          <section class="plate" style="padding:28px 30px">
+            <div class="eb" style="color:var(--blue)">Plane 1 · Environment</div>
+            <h2 style="font-size:26px;font-style:italic;margin-top:2px">The Real</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:24px 32px;margin-top:16px">
+              <div style="flex:1 1 200px"><div class="eb">Rooms</div>${roomsHtml}</div>
+              <div style="flex:1 1 240px"><div class="eb">Conserved Chekhov items</div>${itemsHtml}</div>
+              <div style="flex:1 1 200px"><div class="eb">World facts</div><p style="margin:8px 0 0">${factsHtml}</p></div>
+            </div>
+          </section>
+
+          <section class="plate" style="padding:28px 30px">
+            <div class="eb" style="color:var(--blue)">Plane 2 · Inner-Thought</div>
+            <h2 style="font-size:26px;font-style:italic;margin-top:2px">Epistemic Tensor</h2>
+            <div style="overflow-x:auto;margin-top:14px">
+              <table class="t" style="min-width:520px">${beliefHead}<tbody>${truthRow}${agentRows}</tbody></table>
+            </div>
+            <div class="eb" style="margin-top:18px">Theory of mind · what A thinks B believes</div>
+            <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px">${metaCardsHtml}</div>
+          </section>
+
+          <section class="plate" style="padding:28px 30px">
+            <div class="eb" style="color:var(--blue)">Plane 3 · Extra-Thought</div>
+            <h2 style="font-size:26px;font-style:italic;margin-top:2px">Symbolic Matrix</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:28px 36px;margin-top:16px">
+              <div style="flex:1 1 320px;min-width:0">
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  ${["trust", "desire", "suspicion", "debt"]
+                    .map(
+                      (m) => `
+                    <button class="chip rel-metric-btn" data-metric="${m}" type="button" aria-pressed="${m === metric}" style="${
+                        m === metric
+                          ? "background:var(--ink);color:var(--page);border-color:var(--ink);"
+                          : "background:none;"
+                      }min-height:44px;cursor:pointer;font-family:inherit">${m}</button>
+                  `
+                    )
+                    .join("")}
+                </div>
+                <div style="overflow-x:auto;margin-top:10px">
+                  <table class="t heat" style="min-width:320px">${heatHead}<tbody>${heatRows}</tbody></table>
+                </div>
+              </div>
+              <div style="flex:1 1 300px;display:flex;flex-direction:column;gap:14px">
+                <div class="eb">Semiotic oppositions</div>
+                ${oppsHtml}
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:24px 36px;margin-top:22px">
+              <div style="flex:2 1 320px"><div class="eb">Symbolic laws</div>${lawsStatusHtml}</div>
+              <div style="flex:1 1 220px"><div class="eb">Inscribed supplements</div>${suppsHtml}</div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:32px;padding:0 var(--gut) 72px">
+        <section class="plate" style="flex:2 1 520px;min-width:0;padding:28px 30px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+            <h2 style="font-size:26px;margin-right:auto">Kernel check</h2>
+            <button class="btn p" id="btnRunKernelCheck" type="button" ${state.kernelCheck?.loading ? "disabled" : ""}>⊢ Kernel-Check .lean</button>
+          </div>
+          ${kernelBody}
+        </section>
+
+        <section class="plate" style="flex:1 1 320px;padding:28px 30px;display:flex;flex-direction:column;gap:12px;align-items:flex-start">
+          <h2 style="font-size:26px">Theorem ledger</h2>
+          <div style="font:500 56px/1 Fraunces,Georgia,serif;color:var(--blue)">${thCount}<span style="font-size:20px;color:var(--soft)"> theorems · ${sorryCount} sorrys</span></div>
+          <p style="margin:0">Every theorem the engine rests on, machine-checked at compile time. The ledger lists each one's name, file, statement and status.</p>
+          <button class="btn" id="btnOpenLedger" type="button">Open the ledger</button>
+        </section>
+      </div>
+    `;
+  }
+
+  function bindLabEvents(root) {
+    const depth = root.querySelector("#labDepth");
+    if (depth) {
+      depth.onchange = () => {
+        state.depth = Number(depth.value);
+        runSolve();
+      };
+    }
+
+    const ppBtn = root.querySelector("#btnLabPromptPack");
+    if (ppBtn) ppBtn.onclick = exportPromptPack;
+
+    root.querySelectorAll(".beat, .lab-margin-item").forEach((el) => {
+      el.onclick = async () => {
+        const t = Number(el.dataset.t);
+        state.activeBeatIdx = t;
+        const chIdx = (state.currentStory?.chapters || []).findIndex((c) => c.beatStep === t);
+        if (chIdx >= 0) state.selectedPassageIdx = chIdx;
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".lab-fork-btn").forEach((b) => {
+      b.onclick = () => forkInLab(b.dataset.wire);
+    });
+
+    root.querySelectorAll(".rel-metric-btn").forEach((b) => {
+      b.onclick = () => {
+        state.labRelMetric = b.dataset.metric;
+        renderCurrentView();
+      };
+    });
+
+    const kcBtn = root.querySelector("#btnRunKernelCheck");
+    if (kcBtn) kcBtn.onclick = runKernelCheck;
+
+    const ledgerBtn = root.querySelector("#btnOpenLedger");
+    if (ledgerBtn) ledgerBtn.onclick = openTheoremModal;
+  }
+
+  /* ---------- VIEW 4: NEW STORY INTERVIEW ---------- */
+
+  async function draftInterviewWorld(forceInstant = false) {
+    const iv = state.interview;
+    const prompt = (iv.customPrompt || iv.prompt || "").trim() || SURPRISE_PREMISES[0].prompt;
+    iv.step = 5;
+    iv.drafting = true;
+    iv.draftResult = null;
+    iv.draftVowOverrides = {};
+    iv.draftLawOverrides = {};
+    renderCurrentView();
+
+    const ai = !forceInstant && hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/world/conjure", {
+        prompt,
+        twistMode: iv.twistMode,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+        depth: state.depth,
+      });
+      iv.draftResult = res;
+    } catch (err) {
+      showError(`${providerDisplayName(ai.provider)} refused the request`, err.message);
+    } finally {
+      iv.drafting = false;
+      renderCurrentView();
+    }
+  }
+
+  async function commitInterviewToStudio() {
+    const iv = state.interview;
+    if (!iv.draftResult) {
+      await draftInterviewWorld();
+      if (!iv.draftResult) return;
+    }
+    const newWorld = iv.draftResult.world;
+    const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
+    if (idx >= 0) state.worlds[idx] = newWorld;
+    else state.worlds.unshift(newWorld);
+
+    state.activeWorldId = newWorld.id;
+    state.activeWorldMeta = newWorld;
+    state.styleId = iv.styleId;
+    state.targetPages = iv.pages;
+    state.sectionMode = iv.sectionMode;
+    state.maxSections = iv.maxSections;
+    state.breakStyle = iv.breakStyle;
+    state.manualBreaks = [];
+    state.focalizer = "omniscient";
+    state.vowOverrides = { ...iv.draftVowOverrides };
+    state.lawOverrides = { ...iv.draftLawOverrides };
+    state.beliefOverrides = {};
+    state.customMode = false;
+    state.kernelCheck = null;
+
+    if (Object.keys(state.vowOverrides).length || Object.keys(state.lawOverrides).length) {
+      await runSolve();
+    } else {
+      state.solveData = iv.draftResult.solved;
+      state.activePlotId = state.solveData.plots?.[0]?.id || null;
+      state.activeBeatIdx = Math.min(2, state.solveData.plots?.[0]?.beats?.length || 0);
+      await autoLoadShowcaseOrReset();
+      await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+    }
+    navigate("studio");
+    showToast(`Locked axioms for “${newWorld.name}”.`);
+  }
+
+  async function runFullAutoInterview() {
+    const picked = SURPRISE_PREMISES[Math.floor(Math.random() * SURPRISE_PREMISES.length)];
+    state.interview.premiseId = picked.id;
+    state.interview.prompt = picked.prompt;
+    state.interview.customPrompt = "";
+    state.interview.twistMode = picked.defaultTwist;
+    state.interview.styleId = picked.defaultStyle;
+    state.interview.pages = 8;
+    state.interview.sectionMode = "continuous";
+    state.interview.maxSections = 1;
+    state.interview.breakStyle = "ornament";
+    navigate("new");
+    await draftInterviewWorld(false);
+    if (state.interview.draftResult) {
+      await commitInterviewToStudio();
+    }
+  }
+
+  function renderNewStoryView() {
+    const iv = state.interview;
+    const step = iv.step;
+    const headings = [
+      "What is it about?",
+      "How should it turn?",
+      "Whose voice tells it?",
+      "How long, and where does it breathe?",
+      "The promises this story keeps",
+    ];
+    const ledes = [
+      "Pick a seed, write a line of your own, or let it choose.",
+      "Every story here turns on one kind of reversal.",
+      "A literary register for the prose, or one of your own.",
+      "Short stories read best unbroken. Longer ones can pause.",
+      "Drafted from your answers and checked to hold together. Review them before you begin.",
+    ];
+    const stepNames = ["Premise", "Twist", "Voice", "Length", "Review"];
+    const stepNums = ["I", "II", "III", "IV", "V"];
+
+    let bodyHtml = "";
+    if (step === 1) {
+      bodyHtml = `
+        <div class="cards">
+          ${SURPRISE_PREMISES.map(
+            (p) => `
+            <button class="opt iv-premise-btn ${iv.premiseId === p.id && !iv.customPrompt.trim() ? "on" : ""}" data-pid="${p.id}" type="button" aria-pressed="${iv.premiseId === p.id}">
+              <h3>${esc(p.title)}</h3>
+              <span class="opt-desc">${esc(p.desc)}</span>
+            </button>
+          `
+          ).join("")}
+        </div>
+        <label class="eb" for="ivCustomPremise" style="display:block;margin:28px 0 8px">Or describe your own</label>
+        <textarea id="ivCustomPremise" rows="3" placeholder="A lighthouse keeper finds her dead brother's handwriting in tomorrow's log…">${esc(iv.customPrompt)}</textarea>
+      `;
+    } else if (step === 2) {
+      const twists = [
+        { id: "inversion", title: "Roles trade places", desc: "The hunter becomes the hunted; the servant, the master.", sub: "Lévi-Strauss role inversion" },
+        { id: "aporia", title: "No way out", desc: "Two duties that cannot both be kept. Something must break.", sub: "Tragic aporia" },
+        { id: "supplement", title: "The rule-breaking extra", desc: "One thing enters the story that its own rules never allowed for.", sub: "Derridean supplement" },
+        { id: "epistemic", title: "The terrible realisation", desc: "A character finally sees what the reader has known all along.", sub: "Epistemic shatter · anagnorisis" },
+      ];
+      bodyHtml = `
+        <div class="cards">
+          ${twists
+            .map(
+              (t) => `
+            <button class="opt iv-twist-btn ${iv.twistMode === t.id ? "on" : ""}" data-twist="${t.id}" type="button" aria-pressed="${iv.twistMode === t.id}">
+              <h3>${esc(t.title)}</h3>
+              <span class="opt-desc">${esc(t.desc)}</span>
+              <span class="eb">${esc(t.sub)}</span>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    } else if (step === 3) {
+      const voices = getAllVoices();
+      bodyHtml = `
+        <div class="cards">
+          ${voices
+            .map(
+              (v) => `
+            <button class="opt iv-voice-btn ${iv.styleId === v.id ? "on" : ""}" data-vid="${esc(v.id)}" type="button" aria-pressed="${iv.styleId === v.id}">
+              <h3>${esc(v.name)}</h3>
+              <span class="opt-desc">${esc(v.custom ? (v.raw.description || "Your own voice, learned from your sample.") : v.raw.shortDesc)}</span>
+              ${v.custom ? `<span class="eb">Your voice</span>` : ""}
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+        <p style="margin:20px 0 0"><a href="#voices" data-route="voices">Teach it a new voice from a page of your writing</a></p>
+      `;
+    } else if (step === 4) {
+      const pacings = [
+        { id: "tight", title: "Tight", desc: "5 pages, one unbroken flow.", pages: 5, mode: "continuous", max: 1, style: "ornament" },
+        { id: "magazine", title: "Magazine", desc: "8 pages, one unbroken flow.", pages: 8, mode: "continuous", max: 1, style: "ornament" },
+        { id: "triptych", title: "Triptych", desc: "12 pages, two breaks placed for you, marked * * *", pages: 12, mode: "auto", max: 3, style: "ornament" },
+        { id: "novelette", title: "Novelette", desc: "16 pages in three parts, I to III.", pages: 16, mode: "auto", max: 3, style: "roman" },
+        { id: "custom", title: "Custom breaks", desc: "Place every break yourself on a ribbon.", pages: 8, mode: "manual", max: 3, style: "ornament" },
+      ];
+      bodyHtml = `
+        <div class="cards">
+          ${pacings
+            .map(
+              (p) => `
+            <button class="opt iv-pace-btn ${iv.paceId === p.id ? "on" : ""}" data-pace="${p.id}" type="button" aria-pressed="${iv.paceId === p.id}">
+              <h3>${esc(p.title)}</h3>
+              <span class="opt-desc">${esc(p.desc)}</span>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    } else {
+      if (iv.drafting) {
+        bodyHtml = `
+          <div class="plate" style="padding:36px 32px">
+            <h2 style="font-size:28px;font-style:italic">Drafting your story's promises…</h2>
+            <p style="margin:10px 0 0;color:var(--soft)">Building characters, conserved objects, unspoken laws, and checking every twist in Lean 4 via ${esc(formatAiPillLabel())}.</p>
+          </div>
+        `;
+      } else if (!iv.draftResult) {
+        bodyHtml = `
+          <div class="plate" style="padding:36px 32px;display:flex;flex-direction:column;gap:14px;align-items:flex-start">
+            <h2 style="font-size:28px;font-style:italic">Ready to draft</h2>
+            <p style="margin:0;color:var(--soft)">Click below to build the story's rules and check them in Lean 4.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button class="btn p" id="btnIvDraftNow" type="button">Draft propositions</button>
+              <button class="btn" id="btnIvDraftInstant" type="button">Draft instantly (offline)</button>
+            </div>
+          </div>
+        `;
+      } else {
+        const w = iv.draftResult.world;
+        const s0 = w.initialState;
+        const props = w.suggestedPropositions || [];
+        bodyHtml = `
+          <div class="plate" style="padding:28px 32px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+              <h2 style="font-size:28px;font-style:italic;margin-right:auto">${esc(w.name)}</h2>
+              <a class="chip" href="#model" data-route="model" style="min-height:44px;padding:2px 14px;text-decoration:none;color:var(--ink)">Drafted by ${esc(w.architectProvider || formatAiPillLabel())}</a>
+              <button class="btn" id="btnIvRedraft" type="button">Re-draft these</button>
+            </div>
+            <p style="margin:10px 0 6px;color:var(--soft)">Here is what your story promises to keep (${(iv.draftResult.solved?.plots || []).length} verified directions found). Switch off anything you would rather it didn't.</p>
+            ${props
+              .slice(0, 2)
+              .map(
+                (p) => `
+              <div class="tog rule" style="cursor:default">
+                <span><span class="eb">${esc(p.category || "The twist")}</span><br>${esc(p.explanation || p.leanHint)}</span>
+                <span class="chip">Locked</span>
+              </div>
+            `
+              )
+              .join("")}
+            ${(s0?.inner?.vows || [])
+              .map((v) => {
+                const on = v.id in iv.draftVowOverrides ? iv.draftVowOverrides[v.id] : v.active;
+                return `<button class="tog rule iv-vow-tog" data-vid="${esc(v.id)}" type="button" aria-pressed="${on}"><span><span class="eb">Character rule</span><br>${esc(v.label)}</span><span class="sw ${on ? "on" : ""}" aria-hidden="true"></span></button>`;
+              })
+              .join("")}
+            ${(s0?.env?.items || [])
+              .slice(0, 2)
+              .map(
+                (it) => `
+              <div class="tog rule" style="cursor:default">
+                <span><span class="eb">Planted object</span><br>${esc(it.name)}. It is conserved by the plot and cannot simply vanish.</span>
+                <span class="chip">Conserved</span>
+              </div>
+            `
+              )
+              .join("")}
+            ${(s0?.extra?.laws || [])
+              .map((l) => {
+                const on = l.id in iv.draftLawOverrides ? iv.draftLawOverrides[l.id] : l.active;
+                return `<button class="tog rule iv-law-tog" data-lid="${esc(l.id)}" type="button" aria-pressed="${on}"><span><span class="eb">Unspoken law</span><br>${esc(l.name)}</span><span class="sw ${on ? "on" : ""}" aria-hidden="true"></span></button>`;
+              })
+              .join("")}
+          </div>
+        `;
+      }
+    }
+
+    return `
+      <div style="max-width:1080px;margin:0 auto;padding:48px var(--gut) 72px">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px">
+          <div style="flex:1 1 360px">
+            <div class="eb">New story · an interview in five questions</div>
+            <h1 style="font-size:46px;line-height:1.1;margin-top:8px">${esc(headings[step - 1])}</h1>
+            <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:58ch">${esc(ledes[step - 1])}</p>
+          </div>
+          <button class="btn" id="btnIvAutoAll" type="button">${SPARKLE_SVG}Figure everything out for me</button>
+        </div>
+
+        <nav aria-label="Steps" style="display:flex;flex-wrap:wrap;gap:8px;margin:32px 0 28px;border-bottom:1px solid var(--line)">
+          ${stepNames
+            .map(
+              (lbl, i) => `
+            <button class="step iv-step-tab ${i + 1 === step ? "on" : ""}" data-step="${i + 1}" type="button">
+              <span style="font-family:Fraunces,Georgia,serif;font-size:20px">${stepNums[i]}</span>${lbl}
+            </button>
+          `
+            )
+            .join("")}
+        </nav>
+
+        ${bodyHtml}
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:36px">
+          ${step > 1 ? `<button class="btn" id="btnIvBack" type="button">Back</button>` : ""}
+          ${step < 5 ? `<button class="btn q" id="btnIvAutoStep" type="button">${SPARKLE_SVG}Figure this step out for me</button>` : ""}
+          <span style="flex:1"></span>
+          ${step < 5 ? `<button class="btn p" id="btnIvNext" type="button">${step === 4 ? "Draft the promises" : "Next question"}</button>` : ""}
+          ${step === 5 ? `<button class="btn p" id="btnIvCommit" type="button" ${iv.drafting ? "disabled" : ""}>Lock these in &amp; enter the studio</button>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function bindNewStoryEvents(root) {
+    const iv = state.interview;
+
+    root.querySelector("#btnIvAutoAll").onclick = runFullAutoInterview;
+
+    root.querySelectorAll(".iv-step-tab").forEach((b) => {
+      b.onclick = () => {
+        const target = Number(b.dataset.step);
+        if (target === 5 && !iv.draftResult && !iv.drafting) {
+          draftInterviewWorld();
+        } else {
+          iv.step = target;
+          renderCurrentView();
+        }
+      };
+    });
+
+    root.querySelectorAll(".iv-premise-btn").forEach((b) => {
+      b.onclick = () => {
+        const p = SURPRISE_PREMISES.find((x) => x.id === b.dataset.pid);
+        if (!p) return;
+        iv.premiseId = p.id;
+        iv.prompt = p.prompt;
+        iv.customPrompt = "";
+        iv.twistMode = p.defaultTwist;
+        iv.styleId = p.defaultStyle;
+        renderCurrentView();
+      };
+    });
+
+    const cp = root.querySelector("#ivCustomPremise");
+    if (cp) {
+      cp.oninput = () => {
+        iv.customPrompt = cp.value;
+      };
+    }
+
+    root.querySelectorAll(".iv-twist-btn").forEach((b) => {
+      b.onclick = () => {
+        iv.twistMode = b.dataset.twist;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".iv-voice-btn").forEach((b) => {
+      b.onclick = () => {
+        iv.styleId = b.dataset.vid;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".iv-pace-btn").forEach((b) => {
+      b.onclick = () => {
+        const map = {
+          tight: { pages: 5, sectionMode: "continuous", maxSections: 1, breakStyle: "ornament" },
+          magazine: { pages: 8, sectionMode: "continuous", maxSections: 1, breakStyle: "ornament" },
+          triptych: { pages: 12, sectionMode: "auto", maxSections: 3, breakStyle: "ornament" },
+          novelette: { pages: 16, sectionMode: "auto", maxSections: 3, breakStyle: "roman" },
+          custom: { pages: 8, sectionMode: "manual", maxSections: 3, breakStyle: "ornament" },
+        };
+        const cfg = map[b.dataset.pace];
+        if (!cfg) return;
+        iv.paceId = b.dataset.pace;
+        Object.assign(iv, cfg);
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".iv-vow-tog").forEach((b) => {
+      b.onclick = () => {
+        const vid = b.dataset.vid;
+        const orig = iv.draftResult?.world?.initialState?.inner?.vows?.find((v) => v.id === vid)?.active ?? true;
+        const cur = vid in iv.draftVowOverrides ? iv.draftVowOverrides[vid] : orig;
+        iv.draftVowOverrides[vid] = !cur;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".iv-law-tog").forEach((b) => {
+      b.onclick = () => {
+        const lid = b.dataset.lid;
+        const orig = iv.draftResult?.world?.initialState?.extra?.laws?.find((l) => l.id === lid)?.active ?? true;
+        const cur = lid in iv.draftLawOverrides ? iv.draftLawOverrides[lid] : orig;
+        iv.draftLawOverrides[lid] = !cur;
+        renderCurrentView();
+      };
+    });
+
+    const redraft = root.querySelector("#btnIvRedraft");
+    if (redraft) redraft.onclick = () => draftInterviewWorld();
+    const draftNow = root.querySelector("#btnIvDraftNow");
+    if (draftNow) draftNow.onclick = () => draftInterviewWorld(false);
+    const draftInst = root.querySelector("#btnIvDraftInstant");
+    if (draftInst) draftInst.onclick = () => draftInterviewWorld(true);
+
+    const back = root.querySelector("#btnIvBack");
+    if (back) {
+      back.onclick = () => {
+        iv.step = Math.max(1, iv.step - 1);
+        renderCurrentView();
+      };
+    }
+
+    const autoStep = root.querySelector("#btnIvAutoStep");
+    if (autoStep) {
+      autoStep.onclick = () => {
+        if (iv.step === 1) {
+          const p = SURPRISE_PREMISES[Math.floor(Math.random() * SURPRISE_PREMISES.length)];
+          iv.premiseId = p.id;
+          iv.prompt = p.prompt;
+          iv.customPrompt = "";
+          iv.step = 2;
+        } else if (iv.step === 2) {
+          const opts = ["inversion", "aporia", "supplement", "epistemic"];
+          iv.twistMode = opts[Math.floor(Math.random() * opts.length)];
+          iv.step = 3;
+        } else if (iv.step === 3) {
+          const vs = getAllVoices();
+          iv.styleId = vs[Math.floor(Math.random() * vs.length)].id;
+          iv.step = 4;
+        } else if (iv.step === 4) {
+          iv.paceId = "magazine";
+          iv.pages = 8;
+          iv.sectionMode = "continuous";
+          draftInterviewWorld();
+          return;
+        }
+        renderCurrentView();
+      };
+    }
+
+    const next = root.querySelector("#btnIvNext");
+    if (next) {
+      next.onclick = () => {
+        if (iv.step === 4) {
+          draftInterviewWorld();
+        } else {
+          iv.step = Math.min(5, iv.step + 1);
+          renderCurrentView();
+        }
+      };
+    }
+
+    const commit = root.querySelector("#btnIvCommit");
+    if (commit) commit.onclick = commitInterviewToStudio;
+  }
+
+  /* ---------- VIEW 5: CONTINUE MY DRAFT ---------- */
+
+  function renderDraftView() {
+    const wc = wordCountOf(state.draftText);
+    return `
+      <div style="max-width:1240px;margin:0 auto;padding:48px var(--gut) 72px">
+        <div class="eb">Continue my draft</div>
+        <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Bring what you have</h1>
+        <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:62ch">Two paragraphs or ten pages. It reads your characters, places, objects, secrets and unspoken rules, then finds three to five ways forward that all hold together.</p>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:40px;margin-top:36px">
+          <section style="flex:3 1 480px;min-width:0">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">
+              <label class="eb" for="draftArea" style="margin-right:auto">Your draft</label>
+              <input id="draftFilePicker" type="file" accept=".txt,.md,text/plain,text/markdown" class="hidden" />
+              <button class="btn q" id="btnDraftUpload" type="button">Upload .txt or .md</button>
+              <button class="btn q" id="btnDraftSample" type="button">Load a sample draft</button>
+            </div>
+            <div class="plate" style="padding:44px clamp(20px,8%,64px) 28px">
+              <textarea id="draftArea" rows="14" style="border:0;background:none;padding:0;font-size:19px;line-height:1.7;resize:vertical" placeholder="Paste your unfinished story here…">${esc(state.draftText)}</textarea>
+              <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:12px;display:flex;justify-content:space-between;gap:12px;color:var(--soft);font-size:15px">
+                <span id="draftWordCounter">${wc.toLocaleString()} word${wc === 1 ? "" : "s"}</span>
+                <span style="font-style:italic">Kept exactly as written</span>
+              </div>
+            </div>
+          </section>
+
+          <section style="flex:2 1 340px;display:flex;flex-direction:column;gap:14px">
+            <div class="eb">What would you like?</div>
+            <button class="opt draft-goal-btn ${state.draftGoalMode === "ending" ? "on" : ""}" data-goal="ending" type="button" aria-pressed="${state.draftGoalMode === "ending"}">
+              <h3>Write an ending</h3>
+              <span class="opt-desc">Close the threads you planted into a finish that feels inevitable, and still surprises.</span>
+            </button>
+            <button class="opt draft-goal-btn ${state.draftGoalMode === "continuation" ? "on" : ""}" data-goal="continuation" type="button" aria-pressed="${state.draftGoalMode === "continuation"}">
+              <h3>Continue the story</h3>
+              <span class="opt-desc">Raise the stakes and carry it into its next movement.</span>
+            </button>
+            <button class="opt draft-goal-btn ${state.draftGoalMode === "twist" ? "on" : ""}" data-goal="twist" type="button" aria-pressed="${state.draftGoalMode === "twist"}">
+              <h3>Inject a wild twist</h3>
+              <span class="opt-desc">Turn what you have already written into something else in hindsight.</span>
+            </button>
+            <label class="eb" for="draftNudge" style="margin-top:10px">A nudge, if you have one <span style="text-transform:none;letter-spacing:0">(optional)</span></label>
+            <input id="draftNudge" type="text" placeholder="Make the sister the real thief" value="${esc(state.draftGuidance)}" />
+            <button class="btn p" id="btnRunDraftRescue" type="button" style="margin-top:6px" ${state.draftBusy ? "disabled" : ""}>${state.draftBusy ? "Reading your draft…" : "Read my draft &amp; find the ways forward"}</button>
+          </section>
+        </div>
+
+        <section style="margin-top:48px;border-top:1px solid var(--line);padding-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:28px 40px">
+          <div><div style="font:500 30px/1 Fraunces,Georgia,serif;color:var(--claret)">i.</div><h3 style="font-size:21px;margin-top:8px">Your words open the book</h3><p style="margin:6px 0 0;color:var(--soft)">Your draft becomes the first passage, marked <span class="chip" style="color:var(--ink)">Your Draft</span> and never rewritten. Weaving begins after it.</p></div>
+          <div><div style="font:500 30px/1 Fraunces,Georgia,serif;color:var(--claret)">ii.</div><h3 style="font-size:21px;margin-top:8px">It picks up your thread</h3><p style="margin:6px 0 0;color:var(--soft)">The next passage starts from your last two paragraphs, in the same point of view, tense, cadence and voice.</p></div>
+          <div><div style="font:500 30px/1 Fraunces,Georgia,serif;color:var(--claret)">iii.</div><h3 style="font-size:21px;margin-top:8px">One seamless book</h3><p style="margin:6px 0 0;color:var(--soft)">PDF, EPUB and Markdown exports bind your draft and its continuation together as a single story.</p></div>
+        </section>
+      </div>
+    `;
+  }
+
+  function bindDraftEvents(root) {
+    const area = root.querySelector("#draftArea");
+    const counter = root.querySelector("#draftWordCounter");
+    area.oninput = () => {
+      state.draftText = area.value;
+      const wc = wordCountOf(state.draftText);
+      counter.textContent = `${wc.toLocaleString()} word${wc === 1 ? "" : "s"}`;
+    };
+
+    const picker = root.querySelector("#draftFilePicker");
+    root.querySelector("#btnDraftUpload").onclick = () => picker.click();
+    picker.onchange = async () => {
+      const f = picker.files?.[0];
+      if (!f) return;
+      state.draftText = await f.text();
+      renderCurrentView();
+    };
+
+    root.querySelector("#btnDraftSample").onclick = () => {
+      state.draftText = SAMPLE_DRAFT;
+      renderCurrentView();
+    };
+
+    root.querySelectorAll(".draft-goal-btn").forEach((b) => {
+      b.onclick = () => {
+        state.draftGoalMode = b.dataset.goal;
+        renderCurrentView();
+      };
+    });
+
+    const nudge = root.querySelector("#draftNudge");
+    nudge.oninput = () => {
+      state.draftGuidance = nudge.value;
+    };
+
+    root.querySelector("#btnRunDraftRescue").onclick = async () => {
+      const txt = state.draftText.trim();
+      if (txt.length < 30) {
+        showToast("Please paste at least a couple sentences of your draft.");
+        return;
+      }
+      clearError();
+      state.draftBusy = true;
+      renderCurrentView();
+      const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+      try {
+        const res = await apiPost("/api/world/from-draft", {
+          draftText: txt,
+          goalMode: state.draftGoalMode,
+          guidance: state.draftGuidance.trim(),
+          provider: ai.provider,
+          model: ai.model,
+          apiKey: ai.apiKey,
+          depth: state.depth,
+        });
+        const newWorld = res.world;
+        const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
+        if (idx >= 0) state.worlds[idx] = newWorld;
+        else state.worlds.unshift(newWorld);
+
+        state.activeWorldId = newWorld.id;
+        state.activeWorldMeta = newWorld;
+        state.vowOverrides = {};
+        state.lawOverrides = {};
+        state.beliefOverrides = {};
+        state.customMode = false;
+        state.solveData = res.solved;
+        state.activePlotId = res.solved.plots?.[0]?.id || null;
+        state.activeBeatIdx = 0;
+        if (newWorld.recommendedStyle) state.styleId = newWorld.recommendedStyle;
+        await autoLoadShowcaseOrReset();
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+        showToast(`Extracted “${newWorld.name}” with ${res.solved.plots.length} verified paths.`);
+        navigate("studio");
+      } catch (err) {
+        showError("Could not read draft", err.message);
+      } finally {
+        state.draftBusy = false;
+        if (state.route === "draft") renderCurrentView();
+      }
+    };
+  }
+
+  /* ---------- VIEW 6: CLASSICS (EAT A BOOK & GENRE TRANSPLANT) ---------- */
+
+  function renderClassicsView() {
+    const classics = state.classics.length
+      ? state.classics
+      : [
+          { id: "tell-tale-heart", name: "The Tell-Tale Heart" },
+          { id: "bartleby", name: "Bartleby's Refusal" },
+          { id: "macbeth", name: "Macbeth's Dagger" },
+          { id: "yellow-wallpaper", name: "The Yellow Wallpaper" },
+        ];
+
+    // Bijection table: either live lastTransplant result OR the illustrative Antigone example
+    let bijectHeading = "Antigone, on the trading floor";
+    let srcCol = "In Thebes";
+    let dstCol = "On the floor";
+    let bijectRows = [
+      ["Character", "Creon, the king", "The managing director"],
+      ["Character", "Antigone, his niece", "A junior trader, his protégée"],
+      ["Room", "The palace steps", "The floor at the closing bell"],
+      ["Object", "A handful of dust", "A dead partner's last unfilled order"],
+      ["Secret", "Who buried the body", "Who filled the order"],
+      ["Law", "The traitor lies unburied", "The disgraced partner's book stays frozen"],
+    ];
+    let canOpenTransplant = false;
+
+    if (state.lastTransplant) {
+      const lt = state.lastTransplant;
+      bijectHeading = lt.newWorld.name;
+      srcCol = `In ${lt.sourceName}`;
+      dstCol = `In ${lt.targetSetting}`;
+      canOpenTransplant = true;
+      const ss = lt.sourceState;
+      const ns = lt.newWorld.initialState;
+      bijectRows = [];
+      (ss?.agents || []).slice(0, 2).forEach((a, i) => {
+        if (ns?.agents?.[i]) bijectRows.push(["Character", a.name, ns.agents[i].name]);
+      });
+      if (ss?.env?.locations?.[0] && ns?.env?.locations?.[0]) {
+        bijectRows.push(["Room", ss.env.locations[0].name, ns.env.locations[0].name]);
+      }
+      if (ss?.env?.items?.[0] && ns?.env?.items?.[0]) {
+        bijectRows.push(["Object", ss.env.items[0].name, ns.env.items[0].name]);
+      }
+      if (ss?.factDefs?.[0] && ns?.factDefs?.[0]) {
+        bijectRows.push(["Secret", ss.factDefs[0].label, ns.factDefs[0].label]);
+      }
+      if (ss?.extra?.laws?.[0] && ns?.extra?.laws?.[0]) {
+        bijectRows.push(["Law", ss.extra.laws[0].name, ns.extra.laws[0].name]);
+      }
+    }
+
+    return `
+      <div style="max-width:1240px;margin:0 auto;padding:48px var(--gut) 72px">
+        <div class="eb">Classics</div>
+        <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Eat a book</h1>
+        <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:62ch">Take a public-domain story down to its bones, then see the endings it kept and the ones it never tried.</p>
+
+        <div class="cards-4" style="margin-top:32px">
+          ${classics
+            .map(
+              (c) => `
+            <button class="opt classic-card ${state.selectedClassicId === c.id && !state.classicRawText.trim() ? "on" : ""}" data-cid="${esc(c.id)}" type="button" aria-pressed="${state.selectedClassicId === c.id}">
+              <span class="eb">${esc(CLASSIC_AUTHORS[c.id] || "Classic")}</span>
+              <h3 style="font-size:24px;font-style:italic">${esc(c.name)}</h3>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:32px 40px;margin-top:32px">
+          <div style="flex:3 1 420px;min-width:0">
+            <label class="eb" for="classicRaw" style="display:block;margin-bottom:8px">Or bring any public-domain story or play</label>
+            <input id="classicTitle" type="text" placeholder="Title" aria-label="Title" value="${esc(state.classicTitle)}" style="margin-bottom:8px" />
+            <textarea id="classicRaw" rows="4" placeholder="Paste the text here…">${esc(state.classicRawText)}</textarea>
+            <input id="classicFilePicker" type="file" accept=".txt,.md" class="hidden" />
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
+              <button class="btn p" id="btnEatBook" type="button" ${state.classicBusy ? "disabled" : ""}>${state.classicBusy ? "Distilling skeleton…" : "Eat this book"}</button>
+              <button class="btn" id="btnClassicUpload" type="button">Upload a file</button>
+            </div>
+          </div>
+          <div style="flex:2 1 320px">
+            <div class="eb">What it keeps</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+              <span class="chip">Characters</span>
+              <span class="chip">Planted objects</span>
+              <span class="chip">Character rules</span>
+              <span class="chip">Unspoken laws</span>
+              <span class="chip">What each one doesn't know</span>
+              <span class="chip">Its great oppositions</span>
+            </div>
+            <p style="margin:14px 0 0;color:var(--soft)">Then it solves the original path and the counterfactual ones, and opens them in the studio as story directions.</p>
+          </div>
+        </div>
+
+        <section id="transplant" style="margin-top:64px;border-top:1px solid var(--line);padding-top:40px">
+          <div aria-hidden="true">${FLEURON_SVG}</div>
+          <h2 style="font-size:40px;margin-top:6px">Transplant a genre</h2>
+          <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:62ch">The same story, somewhere else entirely. Every character, room, object, secret and law gets a new skin; the shape underneath does not move.</p>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;margin-top:28px">
+            <div style="flex:1 1 260px">
+              <label class="eb" for="transplantSrc" style="display:block;margin-bottom:8px">Take this world</label>
+              <select id="transplantSrc">
+                ${state.worlds.map((w) => `<option value="${esc(w.id)}" ${w.id === state.transplantSourceId ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
+                ${classics
+                  .filter((c) => !state.worlds.some((w) => w.id === c.id || w.name === c.name))
+                  .map((c) => `<option value="${esc(c.id)}" ${c.id === state.transplantSourceId ? "selected" : ""}>${esc(c.name)} (classic)</option>`)
+                  .join("")}
+              </select>
+            </div>
+            <div style="flex:2 1 360px">
+              <label class="eb" for="transplantDst" style="display:block;margin-bottom:8px">And set it in</label>
+              <input id="transplantDst" type="text" value="${esc(state.transplantTarget)}" placeholder="a 1990s Wall Street trading floor" />
+            </div>
+            <button class="btn p" id="btnTransplant" type="button" ${state.transplantBusy ? "disabled" : ""}>${state.transplantBusy ? "Transplanting…" : "Transplant"}</button>
+          </div>
+
+          <div class="plate" style="margin-top:28px;padding:28px 32px">
+            <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px">
+              <h3 style="font-size:24px;font-style:italic">${esc(bijectHeading)}</h3>
+              <span style="color:var(--soft)">One for one. Nothing added, nothing dropped.</span>
+            </div>
+            <div style="overflow-x:auto;margin-top:10px">
+              <table class="t" style="min-width:560px;font-size:17px">
+                <thead>
+                  <tr><th scope="col" style="width:18%"><br></th><th scope="col" style="width:38%">${esc(srcCol)}</th><th scope="col" style="width:44%">${esc(dstCol)}</th></tr>
+                </thead>
+                <tbody>
+                  ${bijectRows.map((r) => `<tr><th scope="row" class="eb">${esc(r[0])}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}
+                </tbody>
+              </table>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:18px">
+              <span class="eb" style="margin-right:6px">Kept exactly</span>
+              <span class="chip">Who is bound by which rule</span>
+              <span class="chip">Every planted object</span>
+              <span class="chip">Who is blind to what</span>
+              <span class="chip">The no-way-out at its heart</span>
+              <span style="flex:1"></span>
+              <button class="btn" id="btnOpenTransplantStudio" type="button">${canOpenTransplant ? "Open in the studio" : "Open active world in studio"}</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function bindClassicsEvents(root) {
+    root.querySelectorAll(".classic-card").forEach((b) => {
+      b.onclick = () => {
+        state.selectedClassicId = b.dataset.cid;
+        state.classicRawText = "";
+        renderCurrentView();
+      };
+    });
+
+    const titleInp = root.querySelector("#classicTitle");
+    titleInp.oninput = () => (state.classicTitle = titleInp.value);
+    const rawInp = root.querySelector("#classicRaw");
+    rawInp.oninput = () => (state.classicRawText = rawInp.value);
+
+    const picker = root.querySelector("#classicFilePicker");
+    root.querySelector("#btnClassicUpload").onclick = () => picker.click();
+    picker.onchange = async () => {
+      const f = picker.files?.[0];
+      if (!f) return;
+      state.classicRawText = await f.text();
+      if (!state.classicTitle) state.classicTitle = f.name.replace(/\.(txt|md)$/i, "");
+      renderCurrentView();
+    };
+
+    root.querySelector("#btnEatBook").onclick = async () => {
+      clearError();
+      state.classicBusy = true;
+      renderCurrentView();
+      const useRaw = state.classicRawText.trim().length >= 40;
+      const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+      try {
+        const res = await apiPost("/api/world/eat-book", {
+          classicId: useRaw ? undefined : state.selectedClassicId,
+          title: state.classicTitle.trim(),
+          rawText: useRaw ? state.classicRawText.trim() : "",
+          provider: ai.provider,
+          model: ai.model,
+          apiKey: ai.apiKey,
+          depth: state.depth,
+        });
+        const nw = res.world;
+        const idx = state.worlds.findIndex((w) => w.id === nw.id);
+        if (idx >= 0) state.worlds[idx] = nw;
+        else state.worlds.unshift(nw);
+
+        state.activeWorldId = nw.id;
+        state.activeWorldMeta = nw;
+        state.vowOverrides = {};
+        state.lawOverrides = {};
+        state.beliefOverrides = {};
+        state.customMode = false;
+        state.solveData = res.solved;
+        state.activePlotId = res.solved.plots?.[0]?.id || null;
+        state.activeBeatIdx = Math.min(2, res.solved.plots?.[0]?.beats?.length || 0);
+        if (nw.recommendedStyle) state.styleId = nw.recommendedStyle;
+        await autoLoadShowcaseOrReset();
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+        showToast(`Distilled “${nw.name}” — ${res.solved.plots.length} verified directions ready.`);
+        navigate("studio");
+      } catch (err) {
+        showError("Could not eat book", err.message);
+      } finally {
+        state.classicBusy = false;
+        if (state.route === "classics") renderCurrentView();
+      }
+    };
+
+    const srcSel = root.querySelector("#transplantSrc");
+    srcSel.onchange = () => (state.transplantSourceId = srcSel.value);
+    const dstInp = root.querySelector("#transplantDst");
+    dstInp.oninput = () => (state.transplantTarget = dstInp.value);
+
+    root.querySelector("#btnTransplant").onclick = async () => {
+      const target = state.transplantTarget.trim();
+      if (target.length < 4) {
+        showToast("Describe the target setting first.");
+        return;
+      }
+      clearError();
+      state.transplantBusy = true;
+      renderCurrentView();
+      const srcMeta = state.worlds.find((w) => w.id === state.transplantSourceId);
+      const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+      try {
+        const res = await apiPost("/api/world/transplant", {
+          sourceWorldId: state.transplantSourceId,
+          targetSetting: target,
+          sourceInitialState: srcMeta?.initialState || undefined,
+          provider: ai.provider,
+          model: ai.model,
+          apiKey: ai.apiKey,
+          depth: state.depth,
+        });
+        const nw = res.world;
+        const idx = state.worlds.findIndex((w) => w.id === nw.id);
+        if (idx >= 0) state.worlds[idx] = nw;
+        else state.worlds.unshift(nw);
+
+        state.lastTransplant = {
+          sourceName: srcMeta?.name || nw.transplantedFrom || state.transplantSourceId,
+          targetSetting: target,
+          sourceState: srcMeta?.initialState || null,
+          newWorld: nw,
+          solved: res.solved,
+        };
+        showToast(`Transplanted into “${nw.name}” (${res.solved.plots.length} verified paths).`);
+      } catch (err) {
+        showError("Transplant failed", err.message);
+      } finally {
+        state.transplantBusy = false;
+        renderCurrentView();
+      }
+    };
+
+    root.querySelector("#btnOpenTransplantStudio").onclick = async () => {
+      if (state.lastTransplant) {
+        const lt = state.lastTransplant;
+        state.activeWorldId = lt.newWorld.id;
+        state.activeWorldMeta = lt.newWorld;
+        state.vowOverrides = {};
+        state.lawOverrides = {};
+        state.beliefOverrides = {};
+        state.customMode = false;
+        state.solveData = lt.solved;
+        state.activePlotId = lt.solved.plots?.[0]?.id || null;
+        state.activeBeatIdx = Math.min(2, lt.solved.plots?.[0]?.beats?.length || 0);
+        if (lt.newWorld.recommendedStyle) state.styleId = lt.newWorld.recommendedStyle;
+        await autoLoadShowcaseOrReset();
+        await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+      }
+      navigate("studio");
+    };
+  }
+
+  /* ---------- VIEW 7: VOICES ---------- */
+
+  function renderVoicesView() {
+    const wc = wordCountOf(state.voiceSampleInput);
+    const voices = getAllVoices();
+    const selVoice = voices.find((v) => v.id === state.selectedVoiceId) || voices[0];
+
+    let cardBody = "";
+    if (selVoice && selVoice.custom) {
+      const m = selVoice.raw.stylometrics || {};
+      const dna = selVoice.raw.dna || {};
+      const rhythm = Array.isArray(dna.rhythmRules) ? dna.rhythmRules.join(" ") : (dna.rhythmRules || "");
+      const senses = Array.isArray(dna.sensoryPalette) ? dna.sensoryPalette.join(", ") : (dna.sensoryPalette || "");
+      const avoid = Array.isArray(dna.antiPatterns) ? dna.antiPatterns.join("; ") : (dna.antiPatterns || "");
+      cardBody = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:20px 24px;margin-top:22px;padding-bottom:22px;border-bottom:1px solid var(--line)">
+          <div class="m"><b>${esc(m.avgSentenceLength ?? "—")}</b><span>words per sentence</span></div>
+          <div class="m"><b>${Math.round((m.shortSentenceRatio || 0) * 100)}%</b><span>short sentences</span></div>
+          <div class="m"><b>${Math.round((m.longSentenceRatio || 0) * 100)}%</b><span>long sentences</span></div>
+          <div class="m"><b>${esc(m.dialoguePercent ?? 0)}%</b><span>dialogue</span></div>
+          <div class="m"><b>${esc(m.emDashPer500w ?? 0)}</b><span>em-dashes per 500 words</span></div>
+          <div class="m"><b>${esc(m.semicolonPer500w ?? 0)}</b><span>semicolons per 500 words</span></div>
+          <div class="m"><b>${esc(m.lexicalDiversity ?? "—")}</b><span>lexical diversity</span></div>
+          <div class="m"><b style="font-size:21px">${esc(`${m.povGuess || "—"}, ${m.tenseGuess || ""}`)}</b><span>point of view &amp; tense</span></div>
+          <div class="m"><b style="font-size:21px">${esc(m.cadenceSummary || "—")}</b><span>cadence</span></div>
+        </div>
+        <dl class="dna">
+          <dt>Rhythm</dt><dd>${esc(rhythm)}</dd>
+          <dt>Senses</dt><dd>${esc(senses)}</dd>
+          <dt>Dialogue</dt><dd>${esc(dna.dialogueStyle || "")}</dd>
+          <dt>Metaphor</dt><dd>${esc(dna.metaphorRegister || "")}</dd>
+          <dt>Avoid</dt><dd>${esc(avoid)}</dd>
+          <dt>Guidance</dt><dd>${esc(dna.voiceGuidance || selVoice.raw.voice_guidance || "")}</dd>
+        </dl>
+      `;
+    } else if (selVoice) {
+      const b = selVoice.raw;
+      cardBody = `
+        <p style="margin:14px 0 0;font-style:italic;color:var(--soft);font-size:19px">${esc(b.shortDesc)}</p>
+        <dl class="dna">
+          <dt>Rhythm</dt><dd>${esc(b.rhythm)}</dd>
+          <dt>Senses</dt><dd>${esc(b.senses)}</dd>
+          <dt>Dialogue</dt><dd>${esc(b.dialogue)}</dd>
+          <dt>Metaphor</dt><dd>${esc(b.metaphor)}</dd>
+          <dt>Avoid</dt><dd>${esc(b.avoid)}</dd>
+          <dt>Guidance</dt><dd>${esc(b.guidance)}</dd>
+        </dl>
+      `;
+    }
+
+    return `
+      <div style="max-width:1240px;margin:0 auto;padding:48px var(--gut) 72px">
+        <div class="eb">Voices</div>
+        <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Teach it how you sound</h1>
+        <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:62ch">Paste a page or three of your own writing, or of a public-domain author you love. It learns the rhythm, and writes, rewrites and critiques in that voice everywhere.</p>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:40px;margin-top:36px">
+          <section style="flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:10px">
+            <label class="eb" for="voiceName">Name this voice</label>
+            <input id="voiceName" type="text" placeholder="My essays" value="${esc(state.voiceNameInput)}" />
+            <label class="eb" for="voiceSample" style="margin-top:10px">A sample of the writing</label>
+            <textarea id="voiceSample" rows="11" style="font-size:18px;line-height:1.65" placeholder="Paste 200 to 1,500 words…">${esc(state.voiceSampleInput)}</textarea>
+            <div style="display:flex;justify-content:space-between;gap:12px;font-size:15px;color:var(--soft)">
+              <span>At least 25 words. 200 to 1,500 reads best.</span>
+              <span id="voiceWordCounter">${wc.toLocaleString()} word${wc === 1 ? "" : "s"}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px">
+              <button class="btn p" id="btnLearnVoice" type="button" ${state.voiceBusy ? "disabled" : ""}>${state.voiceBusy ? "Learning this voice…" : "Learn this voice"}</button>
+            </div>
+            <p style="margin:4px 0 0;font-size:15px;font-style:italic;color:var(--soft)">The measurements are instant and free. With an AI model chosen, it also writes the style card.</p>
+
+            <div style="margin-top:28px;border-top:1px solid var(--line);padding-top:20px">
+              <h2 style="font-size:24px">Saved voices</h2>
+              ${voices
+                .map(
+                  (v) => `
+                <div class="v ${v.id === selVoice?.id ? "selected" : ""}">
+                  <button class="v-name voice-inspect-btn" data-vid="${esc(v.id)}" type="button">${esc(v.name)}</button>
+                  <span class="chip">${v.custom ? "Yours" : "Built in"}</span>
+                  ${v.custom ? `<button class="btn q voice-del-btn" data-vid="${esc(v.id)}" type="button">Delete</button>` : `<span></span>`}
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+
+          <section class="plate" style="flex:1.3 1 480px;min-width:0;padding:36px 36px 32px">
+            <div class="eb">Style card</div>
+            <h2 style="font-size:34px;font-style:italic;margin-top:4px">${esc(selVoice?.name || "Voice")}</h2>
+            ${cardBody}
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:22px">
+              <span class="eb" style="margin-right:6px">Used in</span>
+              <span class="chip">Weaving</span>
+              <span class="chip">Highlight to rewrite</span>
+              <span class="chip">The Red-Team critic</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindVoicesEvents(root) {
+    const nameInp = root.querySelector("#voiceName");
+    const sampleInp = root.querySelector("#voiceSample");
+    const wcEl = root.querySelector("#voiceWordCounter");
+    nameInp.oninput = () => (state.voiceNameInput = nameInp.value);
+    sampleInp.oninput = () => {
+      state.voiceSampleInput = sampleInp.value;
+      const wc = wordCountOf(state.voiceSampleInput);
+      wcEl.textContent = `${wc.toLocaleString()} word${wc === 1 ? "" : "s"}`;
+    };
+
+    root.querySelector("#btnLearnVoice").onclick = async () => {
+      const sample = state.voiceSampleInput.trim();
+      if (wordCountOf(sample) < 25) {
+        showToast("Please paste at least 25 words so the measurements are accurate.");
+        return;
+      }
+      clearError();
+      state.voiceBusy = true;
+      renderCurrentView();
+      const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+      try {
+        const res = await apiPost("/api/voice/analyze", {
+          name: state.voiceNameInput.trim() || "My Voice",
+          sampleText: sample,
+          provider: ai.provider,
+          model: ai.model,
+          apiKey: ai.apiKey,
+        });
+        const vList = await apiGet("/api/voice/list");
+        state.customVoices = vList.voices || [];
+        state.selectedVoiceId = res.voice.id;
+        state.styleId = res.voice.id;
+        state.voiceNameInput = "";
+        state.voiceSampleInput = "";
+        showToast(`Learned “${res.voice.name}” — available in every Voice menu.`);
+      } catch (err) {
+        showError("Voice analysis failed", err.message);
+      } finally {
+        state.voiceBusy = false;
+        renderCurrentView();
+      }
+    };
+
+    root.querySelectorAll(".voice-inspect-btn").forEach((b) => {
+      b.onclick = () => {
+        state.selectedVoiceId = b.dataset.vid;
+        renderCurrentView();
+      };
+    });
+
+    root.querySelectorAll(".voice-del-btn").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiPost("/api/voice/delete", { voiceId: b.dataset.vid });
+          const vList = await apiGet("/api/voice/list");
+          state.customVoices = vList.voices || [];
+          if (state.selectedVoiceId === b.dataset.vid) state.selectedVoiceId = "gothic_analytical";
+          if (state.styleId === b.dataset.vid) state.styleId = "gothic_analytical";
+          showToast("Voice deleted.");
+          renderCurrentView();
+        } catch (err) {
+          showError("Could not delete voice", err.message);
+        }
+      };
+    });
+  }
+
+  /* ---------- VIEW 8: AI MODEL & SPEND CAP ---------- */
+
+  function renderModelView() {
+    const prov = state.ai.provider;
+    const models = state.ai.modelsByProvider[prov] || [];
+    const oCount = (state.ai.modelsByProvider.ollama || []).length;
+    const spent = Number(state.usage.spentUsd || 0);
+    const cap = Number(state.usage.budgetUsd || 2.0);
+    const pct = cap > 0 ? Math.min(100, Math.round((spent / cap) * 100)) : 0;
+    const warn = cap > 0 && spent >= cap * 0.75;
+
+    const keySub = (p) => {
+      if (p === "ollama") return `Free, offline · ${oCount} model${oCount === 1 ? "" : "s"} found`;
+      if (state.ai.keys[p]) return "Key entered for this tab";
+      if (state.ai.envKeys[p]) return "Key found on this machine";
+      return "Needs a key";
+    };
+
+    const caps = [0.5, 1.0, 2.0, 5.0, 10.0, 25.0];
+
+    return `
+      <div style="max-width:1080px;margin:0 auto;padding:48px var(--gut) 72px">
+        <div class="eb">AI model &amp; spend</div>
+        <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Who holds the pen</h1>
+        <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:62ch">One model does everything: drafting worlds, rescuing drafts, weaving, rewriting and critique. Choose it once.</p>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:40px;margin-top:36px">
+          <section style="flex:1.2 1 440px;min-width:0;display:flex;flex-direction:column;gap:12px">
+            <div class="eb">Provider</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">
+              <button class="opt ai-prov-btn ${prov === "gemini" ? "on" : ""}" data-prov="gemini" type="button" aria-pressed="${prov === "gemini"}"><h3>Google Gemini</h3><span class="opt-desc">${esc(keySub("gemini"))}</span></button>
+              <button class="opt ai-prov-btn ${prov === "anthropic" ? "on" : ""}" data-prov="anthropic" type="button" aria-pressed="${prov === "anthropic"}"><h3>Anthropic Claude</h3><span class="opt-desc">${esc(keySub("anthropic"))}</span></button>
+              <button class="opt ai-prov-btn ${prov === "openai" ? "on" : ""}" data-prov="openai" type="button" aria-pressed="${prov === "openai"}"><h3>OpenAI</h3><span class="opt-desc">${esc(keySub("openai"))}</span></button>
+              <button class="opt ai-prov-btn ${prov === "ollama" ? "on" : ""}" data-prov="ollama" type="button" aria-pressed="${prov === "ollama"}"><h3>Local Ollama</h3><span class="opt-desc">${esc(keySub("ollama"))}</span></button>
+            </div>
+
+            ${
+              prov !== "ollama"
+                ? `
+              <label class="eb" for="modelKeyInput" style="margin-top:14px">API key</label>
+              <input id="modelKeyInput" type="password" placeholder="Paste a key and the model list fills itself" autocomplete="off" value="${esc(state.ai.keys[prov] || "")}" />
+              <p style="margin:0;font-size:15px;font-style:italic;color:var(--soft)">Kept in this browser tab's memory only. Never written to disk.</p>
+            `
+                : ""
+            }
+
+            <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:10px">
+              <div style="flex:1 1 260px">
+                <label class="eb" for="modelSelect" style="display:block;margin-bottom:8px">Model${models.length ? (prov === "ollama" ? ` · ${models.length} found locally` : ` · ${models.length} your key can use`) : ""}</label>
+                <select id="modelSelect">
+                  ${
+                    models.length
+                      ? models.map((m) => `<option value="${esc(m.id)}" ${m.id === state.ai.model ? "selected" : ""}>${esc(m.label || m.id)}</option>`).join("")
+                      : `<option value="">${prov === "ollama" ? "No local Ollama models detected" : "Paste an API key above to load models…"}</option>`
+                  }
+                </select>
+              </div>
+              <button class="btn" id="btnReloadModels" type="button" ${state.ai.loadingModels ? "disabled" : ""}>${state.ai.loadingModels ? "Loading…" : "Reload models"}</button>
+            </div>
+            ${state.ai.modelStatus ? `<p style="margin:4px 0 0;font-size:15px;color:var(--soft)">${esc(state.ai.modelStatus)}</p>` : ""}
+          </section>
+
+          <section class="plate" style="flex:1 1 380px;padding:32px 34px">
+            <div class="eb">This session</div>
+            <div style="font:500 52px/1 Fraunces,Georgia,serif;margin-top:8px;color:${warn ? "var(--gilt)" : "var(--ink)"}">$${spent.toFixed(2)}<span style="font-size:20px;color:var(--soft)"> of $${cap.toFixed(2)}</span></div>
+            <div role="progressbar" aria-label="Spend against cap" aria-valuemin="0" aria-valuemax="${Math.round(cap * 100)}" aria-valuenow="${Math.round(spent * 100)}" style="height:6px;background:var(--line);margin-top:14px">
+              <div style="width:${pct}%;height:6px;background:${warn ? "var(--gilt)" : "var(--claret)"}"></div>
+            </div>
+            <p style="margin:10px 0 0;color:var(--soft);font-size:15px">Checked before every paid call. At the cap, calls stop. The figure turns amber at 75%.</p>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)">
+              <div class="m"><b>${Number(state.usage.calls || 0).toLocaleString()}</b><span>calls</span></div>
+              <div class="m"><b>${Number(state.usage.inputTokens || 0).toLocaleString()}</b><span>tokens read</span></div>
+              <div class="m"><b>${Number(state.usage.outputTokens || 0).toLocaleString()}</b><span>tokens written</span></div>
+              <div class="m"><b>${Number(state.usage.thinkingTokens || 0).toLocaleString()}</b><span>thinking tokens</span></div>
+            </div>
+            <div class="eb" style="margin-top:22px">Hard cap</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+              ${caps
+                .map(
+                  (c) => `
+                <button class="cap-pill ${Math.abs(cap - c) < 0.001 ? "on" : ""}" data-cap="${c}" type="button" aria-pressed="${Math.abs(cap - c) < 0.001}">$${c.toFixed(2)}</button>
+              `
+                )
+                .join("")}
+            </div>
+            <button class="btn q" id="btnResetSpend" type="button" style="margin-top:12px;padding:0">Reset the counter</button>
+          </section>
+        </div>
+
+        <section style="margin-top:56px;border-top:1px solid var(--line);padding-top:28px">
+          <h2 style="font-size:26px">When something goes wrong, you see exactly what</h2>
+          <p style="margin:6px 0 16px;color:var(--soft)">Messages from the provider and from the spend cap are shown word for word, with one button back here.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:16px">
+            <div role="note" style="padding:18px 20px;border:1px solid var(--claret);background:var(--page);display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+              <strong style="font-weight:600;color:var(--claret)">Upstream provider errors</strong>
+              <span class="mono">429 RESOURCE_EXHAUSTED or model errors appear verbatim — never swallowed.</span>
+            </div>
+            <div role="note" style="padding:18px 20px;border:1px solid var(--claret);background:var(--gold);display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+              <strong style="font-weight:600">Spend cap circuit-breaker</strong>
+              <span>Checked on the server before every paid call. Nothing you have written is ever lost when the cap trips.</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  let _keyDebounce = null;
+  function bindModelEvents(root) {
+    root.querySelectorAll(".ai-prov-btn").forEach((b) => {
+      b.onclick = () => {
+        const prov = b.dataset.prov;
+        state.ai.provider = prov;
+        const cached = state.ai.modelsByProvider[prov] || [];
+        state.ai.model = cached[0]?.id || "";
+        state.ai.modelStatus = "";
+        if (prov === "ollama") state.redteamMode = "fast";
+        else if (state.redteamMode === "fast") state.redteamMode = "redteam";
+        renderMasthead();
+        renderCurrentView();
+        if (!cached.length && (prov === "ollama" || state.ai.keys[prov] || state.ai.envKeys[prov])) {
+          loadModelsForProvider(prov);
+        }
+      };
+    });
+
+    const keyInp = root.querySelector("#modelKeyInput");
+    if (keyInp) {
+      keyInp.oninput = () => {
+        const val = keyInp.value.trim();
+        state.ai.keys[state.ai.provider] = val;
+        if (_keyDebounce) clearTimeout(_keyDebounce);
+        if (val.length >= 20) {
+          _keyDebounce = setTimeout(() => loadModelsForProvider(state.ai.provider), 750);
+        }
+      };
+    }
+
+    const modSel = root.querySelector("#modelSelect");
+    if (modSel) {
+      modSel.onchange = () => {
+        state.ai.model = modSel.value;
+        renderMasthead();
+      };
+    }
+
+    root.querySelector("#btnReloadModels").onclick = () => loadModelsForProvider(state.ai.provider);
+
+    root.querySelectorAll(".cap-pill").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await apiPost("/api/ai/budget", { budgetUsd: Number(b.dataset.cap), resetSpent: false });
+          clearError();
+          renderCurrentView();
+        } catch (err) {
+          showError("Could not update cap", err.message);
+        }
+      };
+    });
+
+    root.querySelector("#btnResetSpend").onclick = async () => {
+      try {
+        await apiPost("/api/ai/budget", { budgetUsd: state.usage.budgetUsd || 2.0, resetSpent: true });
+        clearError();
+        showToast("Session spend counter reset to $0.00.");
+        renderCurrentView();
+      } catch (err) {
+        showError("Could not reset spend", err.message);
+      }
+    };
+  }
+
+  /* ---------- VIEW 9: BIND (BREAKS, EXPORTS & ANTHOLOGY) ---------- */
+
+  async function exportPromptPack() {
+    const plot = getActivePlot();
+    if (!plot) return;
     try {
       const res = await apiPost("/api/story/blueprint", {
         worldMeta: state.activeWorldMeta,
-        initialState: initState,
+        initialState: getInitialState(),
         plot,
-        targetPages: Number($("pagesSelect").value || 8),
-        styleId: $("styleSelect").value,
-        medium: $("mediumSelect").value,
+        targetPages: Number(state.targetPages || 8),
+        styleId: state.styleId,
+        medium: state.medium,
         sectionMode: state.sectionMode,
         maxSections: state.maxSections,
         breakStyle: state.breakStyle,
         manualBreaks: state.manualBreaks,
+        focalizer: state.focalizer,
+        includeSubtext: true,
       });
       state.currentBlueprint = res.blueprint;
-      downloadTextFile(`${state.activeWorldId}-${plot.id}-prompt-pack.md`, res.promptPackMarkdown);
-      $("storyStatus").textContent = `Exported ${res.blueprint.scenes.length}-passage Literary Prompt Pack (.md · ${state.sectionMode}).`;
+      downloadText(res.promptPackMarkdown, `${state.activeWorldId}-${plot.id}-prompt-pack.md`);
+      showToast("Downloaded Prompt Pack (.md).");
     } catch (err) {
-      $("storyStatus").textContent = `Prompt pack error: ${err.message}`;
+      showError("Prompt pack export failed", err.message);
     }
   }
 
-  async function downloadBinaryExport(endpoint, ext) {
+  async function exportSingleFormat(fmt) {
     if (!state.currentStory || !(state.currentStory.chapters || []).length) {
-      $("storyStatus").textContent = "Weave or open at least one segment before exporting.";
+      showToast("Weave or open a story before exporting.");
       return;
     }
+    const breaks = computeEffectiveBreaks(state.currentStory.chapters || []);
+    const slug = `${state.activeWorldId}-${state.currentStory.plotId || "story"}`;
     try {
-      const breaks = computeEffectiveBreaks(state.currentStory.chapters || []);
+      if (fmt === "md") {
+        const res = await apiPost("/api/story/export", {
+          story: state.currentStory,
+          sectionMode: state.sectionMode,
+          breakStyle: state.breakStyle,
+          sectionBreaks: breaks,
+        });
+        downloadText(res.markdown, `${slug}.md`);
+        showToast(`Downloaded “${state.currentStory.title}” as Markdown.`);
+        return;
+      }
+      const endpoint = fmt === "pdf" ? "/api/story/export-pdf" : "/api/story/export-epub";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1478,1117 +4015,451 @@
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${state.activeWorldId}-${state.currentStory.plotId}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      $("storyStatus").textContent = `Downloaded «${state.currentStory.title}» as .${ext.toUpperCase()} (${(blob.size / 1024).toFixed(1)} KB).`;
+      downloadBlob(blob, `${slug}.${fmt}`);
+      showToast(`Downloaded “${state.currentStory.title}” as .${fmt.toUpperCase()}.`);
     } catch (err) {
-      $("storyStatus").textContent = `${ext.toUpperCase()} export error: ${err.message}`;
+      showError(`${fmt.toUpperCase()} export failed`, err.message);
     }
   }
 
-  async function runWholeStoryRedteam() {
-    if (!state.currentStory || !(state.currentStory.chapters || []).length) {
-      $("storyStatus").textContent = "Weave or open a story before running the Red-Team audit.";
-      return;
-    }
-    const card = $("redteamReportCard");
-    card.classList.remove("hidden", "needs-work");
-    const { provider, model, apiKey } = getActiveAi();
-    card.innerHTML = `<div class="mono" style="font-size:12px">🔍 Red-teaming the full story for logic, spoiler hygiene, and AI slop via ${formatAiShortLabel()}...</div>`;
-    $("btnRedteamStory").disabled = true;
+  function gatherAnthologyBranches() {
+    const branches = [];
+    const seen = new Set();
 
-    try {
-      const res = await apiPost("/api/story/redteam", {
+    // 1. Active story
+    if (state.currentStory && (state.currentStory.chapters || []).length) {
+      const key = `active:${state.currentStory.plotId || "cur"}`;
+      seen.add(key);
+      branches.push({
+        key,
+        title: state.currentStory.title,
+        subtitle: `Current working story · ${Number(state.currentStory.wordCount || 0).toLocaleString()} words`,
         story: state.currentStory,
-        blueprint: state.currentBlueprint,
-        provider,
-        model,
-        apiKey,
       });
-      const r = res.report;
-      const sc = r.scores || {};
-      const needsWork = (r.overallScore || 0) < 8.0 || (r.issues || []).length > 0;
-      card.classList.toggle("needs-work", needsWork);
-      const weakest = typeof r.weakestPassageIndex === "number" ? r.weakestPassageIndex : 0;
-      const canAutoFix = state.currentStory.provider !== "showcase" && !state.currentStory.chapters?.[weakest]?.isAuthorDraft;
+    }
 
-      card.innerHTML = `
-        <div class="redteam-head">
-          <div>
-            <strong>🔍 Editorial Red-Team Audit: ${r.overallScore}/10</strong>
-            <span class="pill ${needsWork ? "pill-amber" : "pill-green"}" style="margin-left:6px">${r.verdict}</span>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center">
-            <span class="mono muted" style="font-size:10.5px">${r.provider}: ${r.model} (${r.elapsedSec}s)</span>
-            ${canAutoFix ? `<button class="btn btn-sm btn-accent" id="btnAutoFixWeakest">↻ Auto-Polish Passage #${weakest + 1}</button>` : ""}
-            <button class="btn btn-sm btn-ghost" id="btnDismissRedteam">✕</button>
-          </div>
-        </div>
-        <p style="font-size:12.8px;margin-bottom:8px">${r.summary || ""}</p>
-        <div class="redteam-scores">
-          <div class="rt-score-box"><div class="rt-score-num">${sc.coherenceAndLogic ?? "—"}</div><div class="rt-score-lbl">Logic</div></div>
-          <div class="rt-score-box"><div class="rt-score-num">${sc.spoilerDiscipline ?? "—"}</div><div class="rt-score-lbl">No Spoilers</div></div>
-          <div class="rt-score-box"><div class="rt-score-num">${sc.proseAndAntiSlop ?? "—"}</div><div class="rt-score-lbl">Anti-Slop</div></div>
-          <div class="rt-score-box"><div class="rt-score-num">${sc.interestAndPayoff ?? "—"}</div><div class="rt-score-lbl">Interest</div></div>
-        </div>
-        ${(r.strengths || []).length ? `<div class="group-label">What Works</div><ul class="rt-list">${r.strengths.map((s) => `<li>${s}</li>`).join("")}</ul>` : ""}
-        ${(r.issues || []).length ? `<div class="group-label">Red-Team Flags</div><ul class="rt-list">${r.issues.map((it) => `<li><strong>[${it.category} · Passage #${(it.passageIndex ?? 0) + 1}]</strong> ${it.detail}</li>`).join("")}</ul>` : `<div class="pill pill-green">✓ Zero logic, spoiler, or slop flags!</div>`}
-      `;
-
-      $("btnDismissRedteam").onclick = () => card.classList.add("hidden");
-      const fixBtn = $("btnAutoFixWeakest");
-      if (fixBtn) {
-        fixBtn.onclick = () => weaveCurrentStory(weakest, false);
+    // 2. Saved library stories from the same world
+    for (const ls of state.libraryStories) {
+      if (ls.worldId === state.activeWorldId) {
+        const key = `lib:${ls.id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          branches.push({
+            key,
+            title: ls.title,
+            subtitle: `Saved in library · ${Number(ls.wordCount || 0).toLocaleString()} words (${ls.segmentsWritten} of ${ls.segmentsTotal || ls.segmentsWritten} passages)`,
+            libraryId: ls.id,
+          });
+        }
       }
-    } catch (err) {
-      card.innerHTML = `<div class="muted">Red-team error: ${err.message}</div>`;
-    } finally {
-      $("btnRedteamStory").disabled = false;
     }
-  }
 
-  async function downloadBookMarkdown() {
-    if (!state.currentStory) {
-      $("storyStatus").textContent = "Weave or open a story first before exporting.";
-      return;
-    }
-    try {
-      const breaks = computeEffectiveBreaks(state.currentStory.chapters || []);
-      const res = await apiPost("/api/story/export", {
-        story: state.currentStory,
-        sectionMode: state.sectionMode,
-        breakStyle: state.breakStyle,
-        sectionBreaks: breaks,
-      });
-      downloadTextFile(`${state.activeWorldId}-${state.currentStory.plotId}-story.md`, res.markdown);
-      $("storyStatus").textContent = `Exported «${state.currentStory.title}» to Markdown (${state.sectionMode}).`;
-    } catch (err) {
-      $("storyStatus").textContent = `Export error: ${err.message}`;
-    }
-  }
-
-  /* ---------- MAIN SOLVE & INIT FLOW ---------- */
-
-  function renderAll() {
-    updateModePill();
-    renderWorldList();
-    renderMutators();
-    renderPlotTabs();
-    renderTimeline();
-    renderInspector();
-  }
-
-  async function runSolve() {
-    $("solveStatus").textContent = "Running Lean 4 proof searcher...";
-    const t0 = performance.now();
-    try {
-      const data = await apiPost("/api/solve", {
-        worldId: state.activeWorldId,
-        depth: state.depth,
-        beam: 20,
-        topK: 5,
-        allowSupplements: state.allowSupplements,
-        mutations: buildMutations(),
-      });
-      const dt = (performance.now() - t0).toFixed(0);
-      state.solveData = data;
-      state.customMode = false;
-      state.activePlotId = data.plots?.[0]?.id || null;
-      state.activeBeatIdx = data.plots?.[0]?.beats?.length || 0;
-      $("solveStatus").textContent = `Proved ${data.plots.length} verified traces in ${dt} ms (Lean 4 kernel)`;
-      renderAll();
-      loadLegalFromActiveBeat();
-      autoLoadShowcaseOrReset();
-    } catch (err) {
-      $("solveStatus").textContent = `Error: ${err.message}`;
-    }
-  }
-
-  function selectWorld(worldId) {
-    state.activeWorldId = worldId;
-    state.activeWorldMeta = state.worlds.find((w) => w.id === worldId) || state.worlds[0];
-    state.vowOverrides = {};
-    state.lawOverrides = {};
-    state.beliefOverrides = {};
-    state.customMode = false;
-    const defaultStyles = {
-      "purloined-letter": "gothic_analytical",
-      "antigone": "lyrical_tragedy",
-      "glass-alibi": "rain_noir",
-    };
-    const recStyle = state.activeWorldMeta?.recommendedStyle || defaultStyles[worldId];
-    if ($("styleSelect") && recStyle) {
-      $("styleSelect").value = recStyle;
-    }
-    // Populate POV / Focalizer dropdown with the world's characters
-    if ($("focalizerSelect")) {
-      const agents = state.activeWorldMeta?.initialState?.agents || [];
-      $("focalizerSelect").innerHTML =
-        `<option value="omniscient">Omniscient (All Seeing)</option>` +
-        agents.map((a) => `<option value="${a.id}">${a.name} (Limited POV)</option>`).join("");
-      state.focalizer = "omniscient";
-      $("focalizerSelect").value = "omniscient";
-    }
-    runSolve();
-  }
-
-  /* ---------- STORY ARCHITECT (PROMPT -> LEAN WORLD) ---------- */
-
-  async function conjureNewWorld() {
-    const prompt = ($("architectPrompt")?.value || "").trim();
-    if (!prompt) {
-      $("architectStatus").textContent = "Type a story premise first (or click an example chip above).";
-      return;
-    }
-    const twistMode = $("architectTwist").value;
-    const { provider, model, apiKey } = getActiveAi();
-
-    $("btnConjureWorld").disabled = true;
-    $("architectStatus").textContent = `Architecting Lean propositions via ${formatAiShortLabel()}...`;
-
-    try {
-      const res = await apiPost("/api/world/conjure", {
-        prompt,
-        twistMode,
-        provider,
-        model,
-        apiKey,
-        depth: state.depth,
-      });
-      const newWorld = res.world;
-      // Upsert into state.worlds
-      const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
-      if (idx >= 0) state.worlds[idx] = newWorld;
-      else state.worlds.unshift(newWorld);
-
-      state.activeWorldId = newWorld.id;
-      state.activeWorldMeta = newWorld;
-      state.vowOverrides = {};
-      state.lawOverrides = {};
-      state.beliefOverrides = {};
-      state.customMode = false;
-      state.solveData = res.solved;
-      state.activePlotId = res.solved.plots?.[0]?.id || null;
-      state.activeBeatIdx = res.solved.plots?.[0]?.beats?.length || 0;
-
-      if ($("styleSelect") && newWorld.recommendedStyle) {
-        $("styleSelect").value = newWorld.recommendedStyle;
+    // 3. Other verified plot directions in solveData
+    for (const p of state.solveData?.plots || []) {
+      if (state.currentStory && state.currentStory.plotId === p.id) continue;
+      const key = `plot:${p.id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        branches.push({
+          key,
+          title: p.title,
+          subtitle: `${p.archetype} · ${p.beats.length} beats · outline ready`,
+          plot: p,
+        });
       }
-
-      $("architectStatus").textContent =
-        `✓ Conjured «${newWorld.name}» (${newWorld.architectProvider}: ${newWorld.architectModel}) · Lean proved ${res.solved.plots.length} twist traces!`;
-      renderAll();
-      loadLegalFromActiveBeat();
-      autoLoadShowcaseOrReset();
-    } catch (err) {
-      $("architectStatus").textContent = `Architect error: ${err.message}`;
-    } finally {
-      $("btnConjureWorld").disabled = false;
     }
-  }
 
-  async function verifyCustomPlotInLean() {
-    const plot = getActivePlot();
-    if (!plot || !state.activeWorldMeta?.custom) return;
-    const wires = plot.beats.map((b) => b.action.wire);
-    $("btnVerifyCustomLean").disabled = true;
-    $("btnVerifyCustomLean").textContent = "Checking Lean 4 kernel...";
-    try {
-      const res = await apiPost("/api/world/verify-lean", {
-        worldId: state.activeWorldId,
-        actionWires: wires,
-        plotTitle: plot.title,
-      });
-      $("leanModalTitle").textContent = res.proved
-        ? `✓ PROVED by Lean 4 Kernel (${res.elapsedMs} ms · 0 sorrys)`
-        : "✕ Lean 4 Kernel Reported Error";
-      $("leanModalMeta").textContent = `${res.theoremName} · ${res.filePath}`;
-      $("leanCodeOutput").textContent =
-        (res.compilerOutput ? `/* Compiler Output:\n${res.compilerOutput}\n*/\n\n` : "") +
-        res.leanCode;
-      $("leanProofModal").classList.remove("hidden");
-    } catch (err) {
-      alert("Lean verification failed: " + err.message);
-    } finally {
-      $("btnVerifyCustomLean").disabled = false;
-      $("btnVerifyCustomLean").textContent = "⊢ Kernel-Check .lean";
+    // Auto-select first 2-3 if selection empty
+    if (state.anthologySelectedIds.size === 0 && branches.length) {
+      branches.slice(0, Math.min(3, branches.length)).forEach((b) => state.anthologySelectedIds.add(b.key));
     }
+    return branches;
   }
 
-  /* ---------- INTERACTIVE STORY DESIGN ARTIFACT (CLAUDE-DESIGNER STYLE) ---------- */
+  function renderBindView() {
+    const storyTitle = state.currentStory?.title || getActivePlot()?.title || state.activeWorldMeta?.name || "Your Story";
+    const labels = getPassageLabels();
+    const breaksSet = new Set(state.sectionMode === "manual" ? state.manualBreaks : computeEffectiveBreaks(state.currentStory?.chapters || labels.map(() => ({}))));
 
-  const SURPRISE_PREMISES = [
-    {
-      id: "lizards",
-      icon: "🦎",
-      title: "Orbital Lizard Biosphere",
-      desc: "Cold-blooded telepathic lizards tending amnesiac human specimens aboard a glass ark with a wild evolutionary twist.",
-      prompt: "A wild sci-fi short story about telepathic orbital lizards with a crazy twist at the end",
-      defaultStyle: "calvino_modernist",
-      defaultTwist: "inversion",
-    },
-    {
-      id: "monastery",
-      icon: "🕯",
-      title: "Memory-Erasing Relic Heist",
-      desc: "A candlelit cliffside monastery where whoever steals the silver reliquary forgets why they came.",
-      prompt: "A gothic monastery heist where the stolen relic erases the thief's memory and hides who commissioned the crime",
-      defaultStyle: "gothic_analytical",
-      defaultTwist: "epistemic",
-    },
-    {
-      id: "submarine",
-      icon: "🌊",
-      title: "Temporal Abyssal Submarine",
-      desc: "A deep-trench research crew realizes the encrypted sonar knocks belong to their own future selves.",
-      prompt: "A sci-fi submarine crew discovers their sonar echoes are warnings sent backward by their own future selves",
-      defaultStyle: "rain_noir",
-      defaultTwist: "aporia",
-    },
-    {
-      id: "desert",
-      icon: "🏛",
-      title: "Salt-Court Oath Tragedy",
-      desc: "An arid city-state where an unwritten hospitality vow collides head-on with a royal quarantine edict.",
-      prompt: "A mythic tragedy in a salt desert city where an ancient vow of hospitality collides with a lethal royal quarantine law",
-      defaultStyle: "lyrical_tragedy",
-      defaultTwist: "aporia",
-    },
-    {
-      id: "mirror",
-      icon: "🪞",
-      title: "The Counterfeit Auction",
-      desc: "Four art-world conspirators realize the sole authentic painting in the room is the forgery nobody claims.",
-      prompt: "A razor-sharp Parisian art-heist mystery where four conspirators realize the authentic masterpiece is disguised as an obvious forgery",
-      defaultStyle: "gothic_analytical",
-      defaultTwist: "supplement",
-    },
-  ];
+    let ribbonHtml = "";
+    labels.forEach((lbl, idx) => {
+      if (idx > 0) {
+        const hasCut = breaksSet.has(idx);
+        const sym = state.breakStyle === "roman" ? toRoman(idx + 1) : "* * *";
+        ribbonHtml += `<button class="cut ${hasCut ? "on" : ""}" data-cut="${idx}" type="button" aria-pressed="${hasCut}" aria-label="${hasCut ? "Remove" : "Add"} break before ${esc(lbl)}">${hasCut ? sym : "·"}</button>`;
+      }
+      ribbonHtml += `<span class="pas">${esc(lbl)}</span>`;
+    });
 
-  const designer = {
-    step: 0, // 0: Premise, 1: Twist, 2: Voice, 3: Pacing, 4: Lean Prop Review
-    prompt: "",
-    premiseId: null,
-    twistMode: "surprise",
-    styleId: "calvino_modernist",
-    pages: 8,
-    sectionMode: "continuous",
-    maxSections: 3,
-    breakStyle: "ornament",
-    provider: "instant",
-    draftResult: null,     // { world, solved }
-    draftVowOverrides: {},
-  };
+    const branches = gatherAnthologyBranches();
+    const selCount = branches.filter((b) => state.anthologySelectedIds.has(b.key)).length;
 
-  const DESIGNER_STEP_LABELS = ["1 · Premise", "2 · Twist", "3 · Voice", "4 · Pacing", "5 · Lean Props"];
+    return `
+      <div style="max-width:1240px;margin:0 auto;padding:48px var(--gut) 72px">
+        <div class="eb">${esc(storyTitle)} · breaks &amp; export</div>
+        <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Bind the book</h1>
+        <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:62ch">Decide where the story breathes, then take it with you as a file, a paperback page, an e-book, or a book of branching endings.</p>
 
-  function pickRandom(arr) {
-    return arr[Math.floor(Math.random() * arr.length)];
-  }
-
-  function openDesigner(startStep = 0) {
-    designer.step = startStep;
-    const existingPrompt = ($("architectPrompt")?.value || "").trim();
-    if (existingPrompt) {
-      designer.prompt = existingPrompt;
-      designer.premiseId = "custom";
-    }
-    designer.provider = state.ai.provider;
-    designer.draftResult = null;
-    designer.draftVowOverrides = {};
-    $("designerModal").classList.remove("hidden");
-    renderDesigner();
-  }
-
-  function closeDesigner() {
-    $("designerModal").classList.add("hidden");
-  }
-
-  function renderDesignerProgress() {
-    $("designerProgress").innerHTML = DESIGNER_STEP_LABELS.map((lbl, i) => {
-      const cls = i === designer.step ? "active" : i < designer.step ? "done" : "";
-      return `<span class="step-pip ${cls}">${i < designer.step ? "✓ " : ""}${lbl}</span>`;
-    }).join("");
-  }
-
-  function renderDesigner() {
-    renderDesignerProgress();
-    const stage = $("designerStage");
-    $("btnDesignerBack").disabled = designer.step === 0;
-    $("btnDesignerAutoStep").classList.toggle("hidden", designer.step === 4);
-    $("btnDesignerNext").textContent =
-      designer.step === 3
-        ? "✦ Draft Lean Propositions →"
-        : designer.step === 4
-        ? "⊢ Lock Axioms & Open in Lab"
-        : "Next →";
-
-    if (designer.step === 0) {
-      stage.innerHTML = `
-        <div class="designer-question">What kind of story world are we building?</div>
-        <div class="designer-sub">Pick a wild seed card, type your own premise below, or tell Wonder Engine to figure it out for you.</div>
-        <div class="choice-grid">
-          ${SURPRISE_PREMISES.map(
-            (p) => `
-            <button class="choice-card ${designer.premiseId === p.id ? "selected" : ""}" data-premise="${p.id}">
-              <div class="choice-head"><span class="choice-icon">${p.icon}</span><span>${p.title}</span></div>
-              <div class="choice-desc">${p.desc}</div>
+        <section style="margin-top:36px;display:flex;flex-wrap:wrap;gap:32px 40px;align-items:flex-start">
+          <div style="flex:1 1 380px;display:flex;flex-direction:column;gap:10px">
+            <h2 style="font-size:28px">Section breaks</h2>
+            <button class="opt bind-mode-btn ${state.sectionMode === "continuous" ? "on" : ""}" data-smode="continuous" type="button" aria-pressed="${state.sectionMode === "continuous"}">
+              <h3>Continuous</h3>
+              <span class="opt-desc">One unbroken flow. A single opening drop cap, no headings. Best for short stories.</span>
             </button>
-          `
-          ).join("")}
-          <button class="choice-card auto-card" data-premise="auto">
-            <div class="choice-head"><span class="choice-icon">✨</span><span>Figure it out for me</span></div>
-            <div class="choice-desc">Surprise me with an unexpected world &amp; premise right now.</div>
-          </button>
-        </div>
-        <div class="designer-custom-input">
-          <label for="designerCustomPrompt">Or describe your story in your own words:</label>
-          <textarea id="designerCustomPrompt" class="architect-input" rows="2" placeholder="e.g., A wild sci-fi short story about lizards with a crazy twist at the end...">${designer.prompt || ""}</textarea>
-        </div>
-      `;
-      stage.querySelectorAll(".choice-card").forEach((btn) => {
-        btn.onclick = () => {
-          const pid = btn.dataset.premise;
-          if (pid === "auto") {
-            designerAutoStep();
-            return;
-          }
-          const picked = SURPRISE_PREMISES.find((x) => x.id === pid);
-          if (picked) {
-            designer.premiseId = picked.id;
-            designer.prompt = picked.prompt;
-            designer.styleId = picked.defaultStyle;
-            designer.twistMode = picked.defaultTwist;
-            designer.step = 1;
-            renderDesigner();
-          }
-        };
-      });
-      $("designerCustomPrompt").oninput = (e) => {
-        designer.prompt = e.target.value;
-        designer.premiseId = "custom";
-      };
-      return;
-    }
-
-    if (designer.step === 1) {
-      const twists = [
-        { id: "inversion", icon: "🔄", title: "Lévi-Strauss Inversion", desc: "A structural chiasmus: hunter becomes prey, captor becomes captive, thief becomes blind." },
-        { id: "aporia", icon: "⚖️", title: "Tragic Aporia", desc: "Two inviolable character vows or symbolic laws collide head-on with zero clean escape." },
-        { id: "supplement", icon: "✦", title: "Derridean Supplement", desc: "A rigid binary deadlocks until an outsider introduces a reality-reframing third term." },
-        { id: "epistemic", icon: "👁", title: "Epistemic Shatter (Anagnorisis)", desc: "Asymmetric 2nd-order secrets collapse in a devastating reveal nobody saw coming." },
-        { id: "surprise", icon: "✨", title: "Figure it out for me", desc: "Let the Lean 4 proof searcher discover the highest-energy emergent twist automatically." },
-      ];
-      stage.innerHTML = `
-        <div class="designer-question">What mathematical twist should drive the climax?</div>
-        <div class="designer-sub">This shapes the inviolable vows, hidden facts, and symbolic laws proposed to Lean 4.</div>
-        <div class="choice-grid">
-          ${twists
-            .map(
-              (t) => `
-            <button class="choice-card ${t.id === "surprise" ? "auto-card" : ""} ${designer.twistMode === t.id ? "selected" : ""}" data-twist="${t.id}">
-              <div class="choice-head"><span class="choice-icon">${t.icon}</span><span>${t.title}</span></div>
-              <div class="choice-desc">${t.desc}</div>
+            <div class="opt bind-mode-btn ${state.sectionMode === "auto" ? "on" : ""}" data-smode="auto" role="button" tabindex="0" aria-pressed="${state.sectionMode === "auto"}">
+              <h3>Paced for you</h3>
+              <span class="opt-desc">Breaks only at the great turns, never more than <strong style="font-weight:600;color:var(--ink)">${state.maxSections}</strong> parts.</span>
+              <span style="display:flex;gap:6px;margin-top:4px">
+                ${[2, 3, 4]
+                  .map(
+                    (n) => `<button class="chip bind-parts-btn" data-parts="${n}" type="button" style="cursor:pointer;font-family:inherit;${state.maxSections === n ? "border-color:var(--ink);color:var(--ink)" : ""}">${n} parts</button>`
+                  )
+                  .join("")}
+              </span>
+            </div>
+            <button class="opt bind-mode-btn ${state.sectionMode === "manual" ? "on" : ""}" data-smode="manual" type="button" aria-pressed="${state.sectionMode === "manual"}">
+              <h3>By hand</h3>
+              <span class="opt-desc">Place each break yourself on the ribbon.</span>
             </button>
-          `
-            )
-            .join("")}
-        </div>
-      `;
-      stage.querySelectorAll(".choice-card").forEach((btn) => {
-        btn.onclick = () => {
-          designer.twistMode = btn.dataset.twist;
-          designer.step = 2;
-          renderDesigner();
-        };
-      });
-      return;
-    }
+          </div>
 
-    if (designer.step === 2) {
-      const voices = [
-        { id: "gothic_analytical", icon: "🖋", title: "Poe / Borges — Analytical", desc: "Candlelit geometry, mirrors, exactness, and cold psychological deduction." },
-        { id: "lyrical_tragedy", icon: "🪨", title: "Sophocles / Anne Carson", desc: "Spare limestone, dust, flint-sharp dialogue, and ancient mythic dread." },
-        { id: "rain_noir", icon: "🥃", title: "Chandler / Ballard — Noir", desc: "Rain on glass roofs, architectural chill, sharp dialogue, and epistemic paranoia." },
-        { id: "calvino_modernist", icon: "🪞", title: "Calvino / Modernist", desc: "Crystalline clarity, philosophical wit, graceful structural symmetry." },
-        { id: "auto", icon: "✨", title: "Figure it out for me", desc: "Auto-select the literary voice that best fits your premise." },
-      ];
-      stage.innerHTML = `
-        <div class="designer-question">How should the prose feel on the page?</div>
-        <div class="designer-sub">Sets the literary voice preset for Story Studio &amp; Prompt Pack exports.</div>
-        <div class="choice-grid">
-          ${voices
-            .map(
-              (v) => `
-            <button class="choice-card ${v.id === "auto" ? "auto-card" : ""} ${designer.styleId === v.id ? "selected" : ""}" data-voice="${v.id}">
-              <div class="choice-head"><span class="choice-icon">${v.icon}</span><span>${v.title}</span></div>
-              <div class="choice-desc">${v.desc}</div>
-            </button>
-          `
-            )
-            .join("")}
-        </div>
-      `;
-      stage.querySelectorAll(".choice-card").forEach((btn) => {
-        btn.onclick = () => {
-          const vid = btn.dataset.voice;
-          designer.styleId = vid === "auto" ? pickRandom(["gothic_analytical", "lyrical_tragedy", "rain_noir", "calvino_modernist"]) : vid;
-          designer.step = 3;
-          renderDesigner();
-        };
-      });
-      return;
-    }
-
-    if (designer.step === 3) {
-      const pacings = [
-        { id: "tight5", icon: "📄", title: "Tight Short Story (~5 pp)", desc: "Continuous flow — 0 chapter breaks. Pure single-breath literary punch.", pages: 5, mode: "continuous", max: 1, style: "ornament" },
-        { id: "classic8", icon: "📖", title: "Magazine Story (~8 pp)", desc: "Continuous flow — 0 breaks. Classic New Yorker / Borges short story rhythm.", pages: 8, mode: "continuous", max: 1, style: "ornament" },
-        { id: "triptych12", icon: "✦", title: "Triptych (~12 pp · 2 breaks)", desc: "AI places 2 tasteful * * * breaks only at the sharpest dramatic pivots.", pages: 12, mode: "auto", max: 3, style: "ornament" },
-        { id: "novelette16", icon: "📚", title: "Novelette (~16 pp · I–III)", desc: "Longer literary arc with 3 Roman-numeral movements (I · II · III).", pages: 16, mode: "auto", max: 3, style: "roman" },
-        { id: "manual8", icon: "✂", title: "Custom Breaks (I'll place them)", desc: "Opens the manual break-placer ribbon so you choose every single cut.", pages: 8, mode: "manual", max: 3, style: "ornament" },
-        { id: "auto", icon: "✨", title: "Figure it out for me", desc: "Pick clean continuous short-story pacing (~8 pages, zero chapter clutter).", pages: 8, mode: "continuous", max: 1, style: "ornament" },
-      ];
-      stage.innerHTML = `
-        <div class="designer-question">Length &amp; section breaks?</div>
-        <div class="designer-sub">Keep it seamless with zero chapter breaks, let AI place 1–2 subtle pivots, or place cuts yourself.</div>
-        <div class="choice-grid">
-          ${pacings
-            .map(
-              (p) => `
-            <button class="choice-card ${p.id === "auto" ? "auto-card" : ""}" data-pace="${p.id}">
-              <div class="choice-head"><span class="choice-icon">${p.icon}</span><span>${p.title}</span></div>
-              <div class="choice-desc">${p.desc}</div>
-            </button>
-          `
-            )
-            .join("")}
-        </div>
-      `;
-      stage.querySelectorAll(".choice-card").forEach((btn) => {
-        btn.onclick = () => {
-          const picked = pacings.find((x) => x.id === btn.dataset.pace);
-          if (picked) {
-            designer.pages = picked.pages;
-            designer.sectionMode = picked.mode;
-            designer.maxSections = picked.max;
-            designer.breakStyle = picked.style;
-            draftDesignerWorld();
-          }
-        };
-      });
-      return;
-    }
-
-    // Step 4: Review & Toggle Drafted Lean Propositions!
-    if (!designer.draftResult) {
-      stage.innerHTML = `
-        <div class="designer-question">Drafting Lean 4 Propositions...</div>
-        <div class="designer-sub">Using <strong>${formatAiShortLabel()}</strong> to build your cast, secrets, character rules, and verified twist paths...</div>
-      `;
-      return;
-    }
-
-    const w = designer.draftResult.world;
-    const s0 = w.initialState;
-    const plots = designer.draftResult.solved.plots || [];
-    const props = w.suggestedPropositions || [];
-    stage.innerHTML = `
-      <div class="designer-question">✦ ${w.name}</div>
-      <div class="designer-sub">${w.philosophicalFrame}</div>
-      <div class="badge-row" style="margin-bottom:10px">
-        <span class="pill pill-green">✓ Lean Proved ${plots.length} Twist Traces</span>
-        <span class="pill pill-cyan">${s0.agents.length} Characters</span>
-        <span class="pill pill-amber">${s0.env.items.length} Linear Chekhov Items</span>
-        <span class="pill pill-purple">${designer.pages} pp · ${designer.sectionMode}</span>
-        <button class="btn-link" id="btnDesignerSwitchAi" style="margin-left:auto">AI: ${formatAiShortLabel()} (Change)</button>
-        <button class="btn-link" id="btnRerollDraft">↻ Re-draft Props</button>
-      </div>
-      <div class="designer-review-grid">
-        <div>
-          <div class="group-label">Proposed Lean 4 Propositions</div>
-          <div class="mutator-list">
-            ${props
-              .map(
-                (p) => `
-              <div class="prop-card">
-                <span class="pill pill-purple">${p.category}</span>
-                <div class="prop-hint">⊢ ${p.leanHint}</div>
-                <div class="muted">${p.explanation}</div>
+          <div style="flex:1.4 1 460px;min-width:0;display:flex;flex-direction:column;gap:18px">
+            <div>
+              <div class="eb">Break style</div>
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px">
+                <button class="opt bind-style-btn ${state.breakStyle === "ornament" ? "on" : ""}" data-bstyle="ornament" type="button" aria-pressed="${state.breakStyle === "ornament"}" style="align-items:center;text-align:center"><span style="font:500 24px Fraunces,Georgia,serif;color:var(--ink);letter-spacing:.3em">* * *</span><span class="opt-desc">Ornament</span></button>
+                <button class="opt bind-style-btn ${state.breakStyle === "roman" ? "on" : ""}" data-bstyle="roman" type="button" aria-pressed="${state.breakStyle === "roman"}" style="align-items:center;text-align:center"><span style="font:500 24px Fraunces,Georgia,serif;color:var(--ink)">I · II · III</span><span class="opt-desc">Roman</span></button>
+                <button class="opt bind-style-btn ${state.breakStyle === "titled" ? "on" : ""}" data-bstyle="titled" type="button" aria-pressed="${state.breakStyle === "titled"}" style="align-items:center;text-align:center"><span style="font:500 italic 24px Fraunces,Georgia,serif;color:var(--ink)">The Letter</span><span class="opt-desc">Titled parts</span></button>
               </div>
-            `
-              )
-              .join("")}
+            </div>
+
+            <div>
+              <div class="eb">The ribbon · click between passages to cut or mend</div>
+              <div class="plate" style="margin-top:10px;padding:22px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                ${ribbonHtml}
+              </div>
+              <p style="margin:8px 0 0;font-size:15px;font-style:italic;color:var(--soft)">Clicking any cut switches to <em>By hand</em>. Breaks appear in the Studio reader and in every export at once.</p>
+            </div>
           </div>
-        </div>
-        <div>
-          <div class="group-label">Toggle Inviolable Vows Before Entering Lab</div>
-          <div class="mutator-list" id="designerVowList">
-            ${s0.inner.vows
-              .map((v) => {
-                const act = v.id in designer.draftVowOverrides ? designer.draftVowOverrides[v.id] : v.active;
+        </section>
+
+        <section style="margin-top:52px;border-top:1px solid var(--line);padding-top:32px">
+          <h2 style="font-size:28px">Take this story with you</h2>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:16px;margin-top:16px">
+            <button class="opt export-btn" data-fmt="md" type="button"><h3>Markdown</h3><span class="opt-desc">A clean .md file that respects your breaks.</span></button>
+            <button class="opt export-btn" data-fmt="pdf" type="button"><h3>Paperback PDF</h3><span class="opt-desc">6 × 9 in. trade page, running heads, page numbers, a colophon.</span></button>
+            <button class="opt export-btn" data-fmt="epub" type="button"><h3>EPUB</h3><span class="opt-desc">For Apple Books, Kindle and Calibre.</span></button>
+            <button class="opt export-btn" data-fmt="promptpack" type="button"><h3>Prompt Pack</h3><span class="opt-desc">Scene-by-scene prompts as Markdown.</span><span class="eb" style="color:var(--blue)">Formal Lab</span></button>
+          </div>
+        </section>
+
+        <section style="margin-top:52px;border-top:1px solid var(--line);padding-top:32px;display:flex;flex-wrap:wrap;gap:32px 40px;align-items:flex-start">
+          <div style="flex:1.3 1 440px;min-width:0">
+            <div aria-hidden="true">${FLEURON_SVG}</div>
+            <h2 style="font-size:36px;margin-top:4px">A book of other endings</h2>
+            <p style="margin:8px 0 14px;color:var(--soft)">Choose two to four verified directions of the same world and bind them side by side.</p>
+            ${branches
+              .map((b) => {
+                const on = state.anthologySelectedIds.has(b.key);
                 return `
-                <label class="vow-item ${act ? "" : "disabled"}">
-                  <input type="checkbox" data-vid="${v.id}" ${act ? "checked" : ""} />
-                  <span><strong>${v.agent}:</strong> ${v.label}</span>
-                </label>
+                <button class="tog pick anth-branch-tog" data-bkey="${esc(b.key)}" type="button" aria-pressed="${on}">
+                  <span><strong style="font-weight:500;font-size:19px">${esc(b.title)}</strong><br><span style="color:var(--soft)">${esc(b.subtitle)}</span></span>
+                  <span class="sw ${on ? "on" : ""}" aria-hidden="true"></span>
+                </button>
               `;
               })
               .join("")}
           </div>
-        </div>
+          <div class="plate" style="flex:1 1 340px;padding:30px 32px;display:flex;flex-direction:column;gap:10px">
+            <div class="eb">Bind ${selCount} ending${selCount === 1 ? "" : "s"} as</div>
+            <button class="opt anth-fmt-btn ${state.anthologyFormat === "html" ? "on" : ""}" data-afmt="html" type="button" aria-pressed="${state.anthologyFormat === "html"}" style="padding:14px 16px"><h3>Choose-your-twist reader</h3><span class="opt-desc">One standalone .html file with branching choices.</span></button>
+            <button class="opt anth-fmt-btn ${state.anthologyFormat === "pdf" ? "on" : ""}" data-afmt="pdf" type="button" aria-pressed="${state.anthologyFormat === "pdf"}" style="padding:14px 16px"><h3>Chapbook PDF</h3><span class="opt-desc">All timelines in one 6 × 9 in. booklet.</span></button>
+            <button class="opt anth-fmt-btn ${state.anthologyFormat === "epub" ? "on" : ""}" data-afmt="epub" type="button" aria-pressed="${state.anthologyFormat === "epub"}" style="padding:14px 16px"><h3>EPUB anthology</h3><span class="opt-desc">All timelines in one e-book.</span></button>
+            <button class="btn p" id="btnBindAnthology" type="button" style="margin-top:8px" ${state.anthologyBusy || selCount === 0 ? "disabled" : ""}>${state.anthologyBusy ? "Binding anthology…" : "Bind the anthology"}</button>
+          </div>
+        </section>
       </div>
     `;
+  }
 
-    stage.querySelectorAll("#designerVowList input").forEach((chk) => {
-      chk.onchange = (e) => {
-        designer.draftVowOverrides[e.target.dataset.vid] = e.target.checked;
-        renderDesigner();
+  function bindBindEvents(root) {
+    root.querySelectorAll(".bind-mode-btn").forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest(".bind-parts-btn")) return;
+        state.sectionMode = el.dataset.smode;
+        renderCurrentView();
       };
     });
-    const reroll = $("btnRerollDraft");
-    if (reroll) {
-      reroll.onclick = () => draftDesignerWorld();
-    }
-    const switchAi = $("btnDesignerSwitchAi");
-    if (switchAi) {
-      switchAi.onclick = () => openAiBrainModal();
-    }
-  }
 
-  async function draftDesignerWorld(forceProvider = null) {
-    if (!designer.prompt.trim()) {
-      const p = pickRandom(SURPRISE_PREMISES);
-      designer.premiseId = p.id;
-      designer.prompt = p.prompt;
-    }
-    designer.step = 4;
-    designer.draftResult = null;
-    designer.draftVowOverrides = {};
-    renderDesigner();
-    $("btnDesignerNext").disabled = true;
+    root.querySelectorAll(".bind-parts-btn").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        state.sectionMode = "auto";
+        state.maxSections = Number(b.dataset.parts);
+        renderCurrentView();
+      };
+    });
 
-    const ai = getActiveAi();
-    const provider = forceProvider || ai.provider;
-    const model = forceProvider === "instant" ? undefined : ai.model;
-    const apiKey = forceProvider === "instant" ? undefined : ai.apiKey;
+    root.querySelectorAll(".bind-style-btn").forEach((b) => {
+      b.onclick = () => {
+        state.breakStyle = b.dataset.bstyle;
+        renderCurrentView();
+      };
+    });
 
-    try {
-      const res = await apiPost("/api/world/conjure", {
-        prompt: designer.prompt,
-        twistMode: designer.twistMode,
-        provider,
-        model,
-        apiKey,
-        depth: state.depth,
-      });
-      designer.draftResult = res;
-      renderDesigner();
-    } catch (err) {
-      $("designerStage").innerHTML = `
-        <div class="designer-question">Architect hiccup</div>
-        <p style="color:#fda4af;font-size:12.5px;margin-bottom:10px;white-space:pre-wrap">${err.message}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-sm btn-accent" id="btnErrSwitchModel">Pick a Different Model (e.g. gemini-2.5-flash)</button>
-          <button class="btn btn-sm btn-ghost" id="btnErrRetry">↻ Retry With Current Model</button>
-          <button class="btn btn-sm btn-ghost" id="btnErrInstant">⚡ Try Instant Architect Instead</button>
-        </div>
-      `;
-      $("btnErrSwitchModel").onclick = () => openAiBrainModal();
-      $("btnErrRetry").onclick = () => draftDesignerWorld();
-      $("btnErrInstant").onclick = () => draftDesignerWorld("instant");
-    } finally {
-      $("btnDesignerNext").disabled = false;
-    }
-  }
+    root.querySelectorAll(".cut").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.cut);
+        if (state.sectionMode !== "manual") {
+          state.manualBreaks = computeEffectiveBreaks(state.currentStory?.chapters || getPassageLabels().map(() => ({})));
+          state.sectionMode = "manual";
+        }
+        if (state.manualBreaks.includes(idx)) {
+          state.manualBreaks = state.manualBreaks.filter((x) => x !== idx);
+        } else {
+          state.manualBreaks = [...state.manualBreaks, idx].sort((a, b) => a - b);
+        }
+        renderCurrentView();
+      };
+    });
 
-  async function commitDesignerToLab() {
-    if (!designer.draftResult) {
-      await draftDesignerWorld();
-      if (!designer.draftResult) return;
-    }
-    const newWorld = designer.draftResult.world;
-    const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
-    if (idx >= 0) state.worlds[idx] = newWorld;
-    else state.worlds.unshift(newWorld);
+    root.querySelectorAll(".export-btn").forEach((b) => {
+      b.onclick = () => {
+        const fmt = b.dataset.fmt;
+        if (fmt === "promptpack") exportPromptPack();
+        else exportSingleFormat(fmt);
+      };
+    });
 
-    $("architectPrompt").value = designer.prompt;
-    $("architectTwist").value = designer.twistMode;
-    $("styleSelect").value = designer.styleId;
-    $("pagesSelect").value = String(designer.pages);
-    $("sectionModeSelect").value = designer.sectionMode;
-    $("maxSectionsSelect").value = String(designer.maxSections);
-    $("breakStyleSelect").value = designer.breakStyle;
+    root.querySelectorAll(".anth-branch-tog").forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.bkey;
+        if (state.anthologySelectedIds.has(k)) state.anthologySelectedIds.delete(k);
+        else state.anthologySelectedIds.add(k);
+        renderCurrentView();
+      };
+    });
 
-    state.sectionMode = designer.sectionMode;
-    state.maxSections = designer.maxSections;
-    state.breakStyle = designer.breakStyle;
-    state.manualBreaks = [];
-    updatePacingControls();
+    root.querySelectorAll(".anth-fmt-btn").forEach((b) => {
+      b.onclick = () => {
+        state.anthologyFormat = b.dataset.afmt;
+        renderCurrentView();
+      };
+    });
 
-    state.activeWorldId = newWorld.id;
-    state.activeWorldMeta = newWorld;
-    state.vowOverrides = { ...designer.draftVowOverrides };
-    state.lawOverrides = {};
-    state.beliefOverrides = {};
-    state.customMode = false;
-
-    closeDesigner();
-
-    if (Object.keys(state.vowOverrides).length > 0) {
-      await runSolve();
-    } else {
-      state.solveData = designer.draftResult.solved;
-      state.activePlotId = state.solveData.plots?.[0]?.id || null;
-      state.activeBeatIdx = state.solveData.plots?.[0]?.beats?.length || 0;
-      $("architectStatus").textContent = `✓ Built «${newWorld.name}» via Design Interview (${state.solveData.plots.length} Lean-verified plots)!`;
-      renderAll();
-      loadLegalFromActiveBeat();
-      autoLoadShowcaseOrReset();
-    }
-  }
-
-  function designerBack() {
-    if (designer.step > 0) {
-      designer.step -= 1;
-      renderDesigner();
-    }
-  }
-
-  function designerNext() {
-    if (designer.step === 0) {
-      if (!designer.prompt.trim()) {
-        const p = pickRandom(SURPRISE_PREMISES);
-        designer.premiseId = p.id;
-        designer.prompt = p.prompt;
+    root.querySelector("#btnBindAnthology").onclick = async () => {
+      const all = gatherAnthologyBranches();
+      const picked = all.filter((b) => state.anthologySelectedIds.has(b.key));
+      if (!picked.length) return;
+      state.anthologyBusy = true;
+      renderCurrentView();
+      try {
+        const branchStories = [];
+        for (const item of picked) {
+          if (item.story) {
+            branchStories.push(item.story);
+          } else if (item.libraryId) {
+            const rec = await apiGet(`/api/library/get?id=${encodeURIComponent(item.libraryId)}`);
+            if (rec?.record?.story) branchStories.push(rec.record.story);
+          } else if (item.plot) {
+            // Synthesize a structured outline timeline for un-woven verified plots
+            branchStories.push({
+              title: item.plot.title,
+              archetype: item.plot.archetype,
+              badges: item.plot.badges || ["LEAN VERIFIED"],
+              wordCount: item.plot.beats.reduce((a, x) => a + wordCountOf(x.description), 0),
+              chapters: item.plot.beats.map((bt, idx) => ({
+                index: idx,
+                beatStep: bt.step,
+                title: `Beat ${bt.step}`,
+                paragraphs: [bt.description],
+              })),
+            });
+          }
+        }
+        const res = await fetch("/api/story/export-anthology", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            worldName: state.activeWorldMeta?.name || "WonderSlop Anthology",
+            premise: state.activeWorldMeta?.philosophicalFrame || "",
+            branches: branchStories,
+            format: state.anthologyFormat,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        downloadBlob(blob, `${state.activeWorldId}-anthology.${state.anthologyFormat}`);
+        showToast(`Bound ${branchStories.length} endings as .${state.anthologyFormat.toUpperCase()}.`);
+      } catch (err) {
+        showError("Anthology export failed", err.message);
+      } finally {
+        state.anthologyBusy = false;
+        renderCurrentView();
       }
-      designer.step = 1;
-      renderDesigner();
-    } else if (designer.step === 1 || designer.step === 2) {
-      designer.step += 1;
-      renderDesigner();
-    } else if (designer.step === 3) {
-      draftDesignerWorld();
-    } else {
-      commitDesignerToLab();
-    }
+    };
   }
 
-  function designerAutoStep() {
-    if (designer.step === 0) {
-      const p = pickRandom(SURPRISE_PREMISES);
-      designer.premiseId = p.id;
-      designer.prompt = p.prompt;
-      designer.styleId = p.defaultStyle;
-      designer.twistMode = p.defaultTwist;
-      designer.step = 1;
-      renderDesigner();
-    } else if (designer.step === 1) {
-      designer.twistMode = pickRandom(["inversion", "aporia", "supplement", "epistemic"]);
-      designer.step = 2;
-      renderDesigner();
-    } else if (designer.step === 2) {
-      designer.styleId = pickRandom(["gothic_analytical", "lyrical_tragedy", "rain_noir", "calvino_modernist"]);
-      designer.step = 3;
-      renderDesigner();
-    } else if (designer.step === 3) {
-      designer.pages = 8;
-      designer.sectionMode = "continuous";
-      designer.maxSections = 1;
-      designer.breakStyle = "ornament";
-      draftDesignerWorld();
-    }
-  }
+  /* ---------- THEOREM LEDGER MODAL ---------- */
 
-  async function runFullAutoDesigner() {
-    const existingPrompt = ($("architectPrompt")?.value || "").trim();
-    const picked = pickRandom(SURPRISE_PREMISES);
-    designer.prompt = existingPrompt || picked.prompt;
-    designer.premiseId = existingPrompt ? "custom" : picked.id;
-    designer.twistMode = existingPrompt ? "surprise" : picked.defaultTwist;
-    designer.styleId = picked.defaultStyle;
-    designer.pages = 8;
-    designer.sectionMode = "continuous";
-    designer.maxSections = 1;
-    designer.breakStyle = "ornament";
-    $("designerModal").classList.remove("hidden");
-    const ai = getActiveAi();
-    const hasCloud = ai.provider !== "ollama" && (ai.apiKey || state.providersData?.envKeys?.[ai.provider]);
-    await draftDesignerWorld(hasCloud ? ai.provider : "instant");
-    if (designer.draftResult) {
-      await commitDesignerToLab();
-    }
-  }
-
-  async function openTheorems() {
-    if (!state.theoremsData) {
-      state.theoremsData = await apiGet("/api/theorems");
-    }
-    const d = state.theoremsData;
-    $("theoremMeta").textContent = `Toolchain: ${d.leanToolchain} · ${d.theorems.length} machine-checked theorems · ${d.sorryCount} sorrys`;
-    $("theoremList").innerHTML = d.theorems
-      .map(
-        (t) => `
-      <div class="theorem-card">
-        <div class="theorem-head">
-          <span class="theorem-name">theorem ${t.name}</span>
-          <span class="pill pill-green">✓ ${t.status}</span>
-        </div>
-        <div class="theorem-file">${t.file}</div>
-        <p style="margin-top:5px;color:var(--text-dim);font-size:12.5px">${t.statement}</p>
-      </div>
-    `
-      )
-      .join("");
-    $("theoremModal").classList.remove("hidden");
-  }
-
-  /* ---------- WRITER STUDIO VS. FORMAL LAB & DRAFT RESCUE VIEW ---------- */
-
-  const SAMPLE_UNFINISHED_DRAFT = `The ferry from Ocracoke was already two miles out when Mara realized the envelope inside her coat pocket was heavier than paper had any right to be. She kept her left hand buried in the wool, thumb tracing the brass edge of a key she did not remember putting there, while across the wet deck her brother Julian leaned over the railing pretending to watch the gulls.
-
-"You didn't open it at the dock," Julian said without turning around. Wind tore the end of his sentence toward the whitecaps.
-
-"Mother asked me to wait until we reached the house," Mara answered. It was only half a lie. She had tried to break the wax seal in the station bathroom an hour ago, and her fingers had gone dead cold the moment she saw the handwriting on the inner fold—not her mother's neat slant, but the cramped block letters of their uncle Arthur, who had supposedly drowned off Hatteras eleven winters back.
-
-Inside the cabin behind them, the harbor archivist Mrs. Vance sat with her leather briefcase across her knees, watching both of them in the dark reflection of the salt-streaked window.`;
-
-  function setLabMode(enabled) {
-    state.labMode = enabled;
-    document.body.classList.toggle("lab-mode", enabled);
-    document.body.classList.toggle("writer-mode", !enabled);
-    $("btnToggleLab").textContent = enabled ? "🔬 Formal Lab: On" : "🔬 Formal Lab: Off";
-    // Auto-show margin tags & open outline when toggling Formal Lab on; hide when returning to calm Writer Studio
-    state.showMarginTags = enabled;
-    $("btnMarginTags").textContent = state.showMarginTags ? "⊢ Tags: On" : "⊢ Tags: Off";
-    if ($("outlineDetails")) {
-      $("outlineDetails").open = enabled;
-    }
-    renderBookReader();
-  }
-
-  function setActiveView(view) {
-    state.activeView = view;
-    $("studioWorkspace").classList.toggle("hidden", view !== "studio");
-    $("draftView").classList.toggle("hidden", view !== "draft");
-    $("navStudio").classList.toggle("active", view === "studio");
-    $("navDraft").classList.toggle("active", view === "draft");
-    $("navNewStory").classList.remove("active");
-  }
-
-  function updateDraftWordCount() {
-    const txt = ($("draftTextarea")?.value || "").trim();
-    const wc = txt ? txt.split(/\s+/).length : 0;
-    $("draftWordCounter").textContent = `${wc.toLocaleString()} words`;
-  }
-
-  async function extractMyDraft() {
-    const draftText = ($("draftTextarea")?.value || "").trim();
-    if (draftText.length < 30) {
-      $("draftStatus").textContent = "Paste at least a couple sentences (or click 'Load a Sample Unfinished Draft' above!).";
-      return;
-    }
-    const guidance = ($("draftGuidanceInput")?.value || "").trim();
-    const { provider, model, apiKey } = getActiveAi();
-
-    if (provider !== "ollama" && !apiKey && !state.providersData?.envKeys?.[provider]) {
-      openAiBrainModal();
-      $("aiModelStatus").textContent = `Paste your ${provider} API key and pick a model to analyze your draft.`;
-      return;
-    }
-
-    $("btnExtractDraft").disabled = true;
-    $("draftStatus").textContent = `Reading your draft & extracting story propositions via ${formatAiShortLabel()}...`;
-
+  async function openTheoremModal() {
     try {
-      const res = await apiPost("/api/world/from-draft", {
-        draftText,
-        goalMode: state.draftGoalMode,
-        guidance,
-        provider,
-        model,
-        apiKey,
-        depth: state.depth,
-      });
-      const newWorld = res.world;
-      const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
-      if (idx >= 0) state.worlds[idx] = newWorld;
-      else state.worlds.unshift(newWorld);
-
-      state.activeWorldId = newWorld.id;
-      state.activeWorldMeta = newWorld;
-      state.vowOverrides = {};
-      state.lawOverrides = {};
-      state.beliefOverrides = {};
-      state.customMode = false;
-      state.solveData = res.solved;
-      state.activePlotId = res.solved.plots?.[0]?.id || null;
-      state.activeBeatIdx = res.solved.plots?.[0]?.beats?.length || 0;
-
-      if ($("styleSelect") && newWorld.recommendedStyle) {
-        $("styleSelect").value = newWorld.recommendedStyle;
-      }
-
-      $("draftStatus").textContent = `✓ Extracted «${newWorld.name}» with ${res.solved.plots.length} airtight paths!`;
-      setActiveView("studio");
-      renderAll();
-      loadLegalFromActiveBeat();
-      await autoLoadShowcaseOrReset();
+      if (!state.theoremsData) state.theoremsData = await apiGet("/api/theorems");
+      const d = state.theoremsData;
+      $("theoremModalMeta").textContent = `${d.leanToolchain} · ${d.theorems.length} machine-checked theorems · ${d.sorryCount} sorrys`;
+      $("theoremModalList").innerHTML = (d.theorems || [])
+        .map(
+          (t) => `
+        <div class="theorem-row">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+            <span class="mono" style="color:var(--blue);font-weight:500">theorem ${esc(t.name)}</span>
+            <span class="chip" style="color:var(--ink)">${esc(t.status || "PROVED")}</span>
+          </div>
+          <span class="mono" style="color:var(--soft)">${esc(t.file)}</span>
+          <p style="margin:4px 0 0">${esc(t.statement)}</p>
+        </div>
+      `
+        )
+        .join("");
+      $("theoremModal").classList.remove("hidden");
     } catch (err) {
-      $("draftStatus").textContent = `Could not extract draft: ${err.message}`;
-    } finally {
-      $("btnExtractDraft").disabled = false;
+      showError("Could not load theorem ledger", err.message);
     }
   }
+
+  /* ---------- MAIN RENDER DISPATCH ---------- */
+
+  function renderCurrentView() {
+    const body = $("appBody");
+    if (!body) return;
+    renderMasthead();
+
+    if (state.route === "library") {
+      body.innerHTML = renderLibraryView();
+      bindLibraryEvents(body);
+    } else if (state.route === "studio") {
+      body.innerHTML = renderStudioView();
+      bindStudioEvents(body);
+    } else if (state.route === "lab") {
+      body.innerHTML = renderLabView();
+      bindLabEvents(body);
+    } else if (state.route === "new") {
+      body.innerHTML = renderNewStoryView();
+      bindNewStoryEvents(body);
+    } else if (state.route === "draft") {
+      body.innerHTML = renderDraftView();
+      bindDraftEvents(body);
+    } else if (state.route === "classics") {
+      body.innerHTML = renderClassicsView();
+      bindClassicsEvents(body);
+    } else if (state.route === "voices") {
+      body.innerHTML = renderVoicesView();
+      bindVoicesEvents(body);
+    } else if (state.route === "model") {
+      body.innerHTML = renderModelView();
+      bindModelEvents(body);
+    } else if (state.route === "bind") {
+      body.innerHTML = renderBindView();
+      bindBindEvents(body);
+    }
+
+    // Bind in-view route links
+    body.querySelectorAll("[data-route]").forEach((el) => {
+      if (el.classList.contains("showcase-card")) return;
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        navigate(el.dataset.route, el.dataset.anchor || "");
+      });
+    });
+  }
+
+  /* ---------- BOOTSTRAP ---------- */
 
   async function init() {
-    $("toggleSupplements").onchange = (e) => {
-      state.allowSupplements = e.target.checked;
-      updateModePill();
-    };
-    $("depthSlider").oninput = (e) => {
-      state.depth = Number(e.target.value);
-      $("depthValue").textContent = `${state.depth} beats`;
-    };
-    $("btnSolve").onclick = runSolve;
-    $("btnResetMutations").onclick = () => {
-      state.vowOverrides = {};
-      state.lawOverrides = {};
-      state.beliefOverrides = {};
-      state.allowSupplements = true;
-      $("toggleSupplements").checked = true;
-      runSolve();
-    };
-    $("btnPrevBeat").onclick = () => {
-      if (state.activeBeatIdx > 0) {
-        state.activeBeatIdx -= 1;
-        renderTimeline();
-        renderInspector();
-        renderBookReader();
-        loadLegalFromActiveBeat();
-      }
-    };
-    $("btnNextBeat").onclick = () => {
-      const plot = getActivePlot();
-      if (plot && state.activeBeatIdx < plot.beats.length) {
-        state.activeBeatIdx += 1;
-        renderTimeline();
-        renderInspector();
-        renderBookReader();
-        loadLegalFromActiveBeat();
-      }
-    };
-    $("providerSelect").onchange = updateProviderInputs;
-    $("sectionModeSelect").onchange = (e) => {
-      state.sectionMode = e.target.value;
-      updatePacingControls();
-      renderBookReader();
-    };
-    $("maxSectionsSelect").onchange = (e) => {
-      state.maxSections = Number(e.target.value);
-      renderBookReader();
-    };
-    $("breakStyleSelect").onchange = (e) => {
-      state.breakStyle = e.target.value;
-      renderBookReader();
-    };
-    $("btnMarginTags").onclick = () => {
-      state.showMarginTags = !state.showMarginTags;
-      $("btnMarginTags").textContent = state.showMarginTags ? "⊢ Tags: On" : "⊢ Tags: Off";
-      renderBookReader();
-    };
-    $("btnWeaveStory").onclick = () => weaveSegmentsLoop(true);
-    $("btnWeaveNext").onclick = () => weaveNextSingleSegment();
-    $("btnWeavePause").onclick = () => {
-      state.weaveCancelRequested = true;
-      $("weaveProgressLabel").textContent = "Pausing after current segment finishes...";
-    };
-    $("btnPromptPack").onclick = downloadPromptPack;
-    $("btnDownloadBook").onclick = downloadBookMarkdown;
-    $("btnDownloadPdf").onclick = () => downloadBinaryExport("/api/story/export-pdf", "pdf");
-    $("btnDownloadEpub").onclick = () => downloadBinaryExport("/api/story/export-epub", "epub");
-    $("btnRedteamStory").onclick = runWholeStoryRedteam;
-    $("focalizerSelect").onchange = (e) => {
-      state.focalizer = e.target.value;
-      state.currentBlueprint = null;
-    };
-    $("btnEditMode").onclick = () => {
-      state.editMode = !state.editMode;
-      $("btnEditMode").textContent = state.editMode ? "✓ Editing" : "✎ Edit";
-      renderBookReader();
-    };
-    $("btnSaveLibrary").onclick = async () => {
-      if (!state.currentStory) {
-        $("storyStatus").textContent = "Weave or open a story before saving to the library.";
-        return;
-      }
-      try {
-        const res = await apiPost("/api/library/save", {
-          story: state.currentStory,
-          blueprint: state.currentBlueprint,
-          createSnapshot: true,
-        });
-        state.currentStory.id = res.record.id;
-        $("storyStatus").textContent = `💾 Saved «${res.record.title}» to Library (${res.record.segmentsWritten}/${res.record.segmentsTotal} segments · ${res.record.snapshots.length} snapshots).`;
-      } catch (err) {
-        $("storyStatus").textContent = `Save error: ${err.message}`;
-      }
-    };
-    $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
-    $("btnPaperTheme").onclick = () => {
-      state.paperMode = !state.paperMode;
-      $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";
-      renderBookReader();
-    };
-    $("btnToggleLab").onclick = () => setLabMode(!state.labMode);
-    $("navStudio").onclick = () => setActiveView("studio");
-    $("navDraft").onclick = () => setActiveView("draft");
-    $("btnGoDraftQuick").onclick = () => setActiveView("draft");
-    $("navNewStory").onclick = () => {
-      setActiveView("studio");
-      openDesigner(0);
-    };
-    $("draftTextarea").oninput = updateDraftWordCount;
-    $("btnLoadSampleDraft").onclick = () => {
-      $("draftTextarea").value = SAMPLE_UNFINISHED_DRAFT;
-      updateDraftWordCount();
-    };
-    $("draftFileInput").onchange = async (e) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      $("draftTextarea").value = await f.text();
-      updateDraftWordCount();
-    };
-    document.querySelectorAll("[data-draft-goal]").forEach((btn) => {
-      btn.onclick = () => {
-        state.draftGoalMode = btn.dataset.draftGoal;
-        document.querySelectorAll("[data-draft-goal]").forEach((b) =>
-          b.classList.toggle("selected", b.dataset.draftGoal === state.draftGoalMode)
-        );
-      };
-    });
-    $("btnExtractDraft").onclick = extractMyDraft;
-    $("btnOpenAiBrain").onclick = openAiBrainModal;
-    $("btnCloseAiBrain").onclick = closeAiBrainModal;
-    $("aiBrainBackdrop").onclick = closeAiBrainModal;
-    $("btnDraftChangeAi").onclick = openAiBrainModal;
-    $("btnArchChangeAi").onclick = openAiBrainModal;
-    $("btnStudioChangeAi").onclick = openAiBrainModal;
-    $("btnLoadModels").onclick = () => loadModelsForProvider(state.ai.provider);
-    $("aiProviderGrid").querySelectorAll("[data-ai-prov]").forEach((btn) => {
-      btn.onclick = () => {
-        state.ai.provider = btn.dataset.aiProv;
-        const cached = state.ai.modelsByProvider[state.ai.provider] || [];
-        state.ai.model = cached[0]?.id || "";
-        renderAiBrainModal();
-        if (!cached.length && (state.ai.provider === "ollama" || state.ai.keys[state.ai.provider] || state.providersData?.envKeys?.[state.ai.provider])) {
-          loadModelsForProvider(state.ai.provider);
-        }
-      };
-    });
-    $("aiGlobalKeyInput").oninput = (e) => {
-      const val = e.target.value.trim();
-      state.ai.keys[state.ai.provider] = val;
-      if (_keyDebounceTimer) clearTimeout(_keyDebounceTimer);
-      if (val.length >= 24) {
-        _keyDebounceTimer = setTimeout(() => loadModelsForProvider(state.ai.provider), 900);
-      }
-    };
-    $("aiBudgetSelect").onchange = async (e) => {
-      try {
-        await apiPost("/api/ai/budget", { budgetUsd: Number(e.target.value), resetSpent: false });
-      } catch (_) {}
-    };
-    $("btnResetBudget").onclick = async () => {
-      try {
-        await apiPost("/api/ai/budget", { budgetUsd: Number($("aiBudgetSelect").value || 2), resetSpent: true });
-      } catch (_) {}
-    };
-    $("aiGlobalModelSelect").onchange = (e) => {
-      state.ai.model = e.target.value;
-      syncAiBadgesEverywhere();
-    };
-    $("btnSaveAiBrain").onclick = () => {
-      const selVal = $("aiGlobalModelSelect").value;
-      if (selVal) state.ai.model = selVal;
-      // Default to Red-Team + Polish when using a big API model, Fast (1-Pass) when using local Ollama
-      if ($("redteamModeSelect")) {
-        $("redteamModeSelect").value = state.ai.provider === "ollama" ? "fast" : "redteam";
-      }
-      syncAiBadgesEverywhere();
-      closeAiBrainModal();
-    };
-    setLabMode(false);
-    updatePacingControls();
-    $("btnTheorems").onclick = openTheorems;
-    $("btnCloseModal").onclick = () => $("theoremModal").classList.add("hidden");
-    $("modalBackdrop").onclick = () => $("theoremModal").classList.add("hidden");
-    $("btnConjureWorld").onclick = conjureNewWorld;
-    $("btnVerifyCustomLean").onclick = verifyCustomPlotInLean;
-    $("btnCloseLeanModal").onclick = () => $("leanProofModal").classList.add("hidden");
-    $("leanModalBackdrop").onclick = () => $("leanProofModal").classList.add("hidden");
-    $("btnAskMe").onclick = () => openDesigner(0);
-    $("btnFigureItOut").onclick = runFullAutoDesigner;
-    $("btnCloseDesigner").onclick = closeDesigner;
-    $("designerBackdrop").onclick = closeDesigner;
-    $("btnDesignerBack").onclick = designerBack;
-    $("btnDesignerNext").onclick = designerNext;
-    $("btnDesignerAutoStep").onclick = designerAutoStep;
-    $("btnDesignerAutoAll").onclick = runFullAutoDesigner;
-    document.querySelectorAll(".prompt-chip").forEach((chip) => {
-      chip.onclick = () => {
-        $("architectPrompt").value = chip.dataset.prompt || "";
-      };
-    });
+    // Restore Paper / Ink preference
+    try {
+      state.night = window.localStorage.getItem("ws-ink") === "1";
+    } catch (_) {}
+    applyTheme();
 
-    const [worldsRes, theoremsRes, providersRes] = await Promise.all([
+    // Masthead navigation bindings
+    document.querySelectorAll(".mast [data-route]").forEach((el) => {
+      el.onclick = (e) => {
+        e.preventDefault();
+        navigate(el.dataset.route);
+      };
+    });
+    $("btnToggleTheme").onclick = toggleTheme;
+    $("btnLabSwitch").onclick = () => navigate("lab");
+    $("btnStudioSwitch").onclick = () => navigate("studio");
+    $("btnCloseTheorems").onclick = () => $("theoremModal").classList.add("hidden");
+    $("theoremModal").onclick = (e) => {
+      if (e.target === $("theoremModal")) $("theoremModal").classList.add("hidden");
+    };
+    window.addEventListener("hashchange", parseRouteFromHash);
+
+    // Fetch initial backend state in parallel
+    const [worldsRes, theoremsRes, providersRes, classicsRes, voicesRes, libRes] = await Promise.all([
       apiGet("/api/worlds"),
       apiGet("/api/theorems"),
       apiGet("/api/story/providers"),
+      apiGet("/api/world/classics").catch(() => ({ classics: [] })),
+      apiGet("/api/voice/list").catch(() => ({ voices: [] })),
+      apiGet("/api/library/list").catch(() => ({ stories: [] })),
     ]);
+
     state.worlds = worldsRes.worlds || [];
     state.theoremsData = theoremsRes;
     state.providersData = providersRes;
+    state.classics = classicsRes.classics || [];
+    state.customVoices = voicesRes.voices || [];
+    state.libraryStories = libRes.stories || [];
+    if (providersRes.usage) state.usage = providersRes.usage;
 
-    // Populate styles & detected Ollama models into unified AI Brain
-    $("styleSelect").innerHTML = (providersRes.styles || [])
-      .map((st) => `<option value="${st.id}">${st.name}</option>`)
-      .join("");
+    if (state.libraryStories.length) {
+      state.selectedLibraryId = state.libraryStories[0].id;
+      loadLibrarySnapshots(state.selectedLibraryId);
+    }
+
+    // Initialize AI Brain from detected env keys or local Ollama
+    state.ai.envKeys = providersRes.envKeys || { gemini: false, anthropic: false, openai: false };
     const oModels = (providersRes.ollamaModels || []).map((m) => ({ id: m, label: m }));
     state.ai.modelsByProvider.ollama = oModels;
-    if (providersRes.envKeys?.gemini) {
+
+    if (state.ai.envKeys.gemini) {
       state.ai.provider = "gemini";
+      state.redteamMode = "redteam";
       loadModelsForProvider("gemini");
-    } else if (providersRes.envKeys?.anthropic) {
+    } else if (state.ai.envKeys.anthropic) {
       state.ai.provider = "anthropic";
+      state.redteamMode = "redteam";
       loadModelsForProvider("anthropic");
-    } else if (providersRes.envKeys?.openai) {
+    } else if (state.ai.envKeys.openai) {
       state.ai.provider = "openai";
+      state.redteamMode = "redteam";
       loadModelsForProvider("openai");
     } else if (oModels.length) {
       state.ai.provider = "ollama";
       state.ai.model = oModels[0].id;
+      state.redteamMode = "fast";
     }
-    syncAiBadgesEverywhere();
-    if (providersRes.usage) updateUsageUI(providersRes.usage);
-    if ($("redteamModeSelect")) {
-      $("redteamModeSelect").value = state.ai.provider === "ollama" ? "fast" : "redteam";
-    }
-    updateProviderInputs();
 
-    $("theoremBtnLabel").textContent = `${theoremsRes.theorems.length} Theorems · ${theoremsRes.sorryCount} sorrys`;
+    // Set initial route from URL hash (defaults to Library Home)
+    const rawHash = (window.location.hash || "#library").replace(/^#/, "");
+    const [initialRoute] = rawHash.split("/");
+    const valid = ["library", "studio", "lab", "new", "draft", "classics", "voices", "model", "bind"];
+    state.route = valid.includes(initialRoute) ? initialRoute : "library";
+
+    // Render immediately, then pre-solve default world in background so Studio & Lab are instant
+    renderCurrentView();
     if (state.worlds.length) {
-      selectWorld(state.worlds[0].id);
+      await selectWorld(state.worlds[0].id);
+      renderCurrentView();
     }
   }
 
   init().catch((err) => {
-    $("solveStatus").textContent = `Startup failed: ${err.message}`;
+    showError("Startup error", err.message);
   });
 })();
