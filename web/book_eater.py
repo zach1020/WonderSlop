@@ -15,7 +15,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
-from ai_providers import call_anthropic_text, https_json_request
+from ai_providers import DEFAULT_GEMINI_MODEL, call_anthropic_text, call_gemini_text, https_json_request
 from world_architect import (
     _extract_json_block,
     _slugify,
@@ -636,19 +636,17 @@ Return ONLY valid JSON:
         if provider == "gemini":
             key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
             if key:
-                used_model = model or "gemini-2.5-flash"
-                data = https_json_request(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{used_model}:generateContent?key={key}",
-                    method="POST",
-                    payload={
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {"temperature": 0.8, "maxOutputTokens": 1800, "responseMimeType": "application/json"},
-                    },
+                used_model = model or DEFAULT_GEMINI_MODEL
+                txt = call_gemini_text(
+                    prompt,
+                    api_key=key,
+                    model=used_model,
+                    max_tokens=1800,
+                    temperature=0.8,
+                    response_mime_type="application/json",
                     timeout=90,
-                    track_provider="gemini",
-                    track_model=used_model,
                 )
-                mapping = _extract_json_block("".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]))
+                mapping = _extract_json_block(txt)
         elif provider == "anthropic":
             key = api_key or os.environ.get("ANTHROPIC_API_KEY") or ""
             if key:

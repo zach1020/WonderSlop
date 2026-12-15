@@ -115,6 +115,133 @@
       avoid: "Heavy gloom, clichés, bloated exposition.",
       guidance: "Treat the plot's paradox like a delicate machine held up to the light.",
     },
+    {
+      id: "raw_minimalist",
+      name: "Carver / Hemingway",
+      shortDesc: "Plainspoken, unsentimental, kitchen-table tension.",
+      rhythm: "Short declarative sentences; zero ornate throat-clearing.",
+      senses: "Wet matches, coffee mugs, kitchen sinks, cold tile, streetlights.",
+      dialogue: "Everyday speech carrying iceberg subtext underneath.",
+      metaphor: "Minimal, grounded, concrete.",
+      avoid: "Ornate lyricism, explaining emotions aloud.",
+      guidance: "Let ordinary actions and pauses carry the entire dramatic load.",
+    },
+    {
+      id: "witty_satire",
+      name: "Spark / Gogol",
+      shortDesc: "Dry social wit, absurd pride, comic escalation.",
+      rhythm: "Nimble, deadpan sentences with razor timing.",
+      senses: "Stained tablecloths, squeaking shoes, misplaced hats, crooked portraits.",
+      dialogue: "Barbed, self-important, gloriously talking past one another.",
+      metaphor: "Sharp, social, mischievous.",
+      avoid: "Winking at the joke, heavy melodrama.",
+      guidance: "Treat ridiculous pride and escalating misreads with total deadpan poise.",
+    },
+    {
+      id: "screenplay_sorkin",
+      name: "Screenplay · Sorkin / Mamet",
+      shortDesc: "Rapid-fire interruptions, verbal sparring, crisp prop cues.",
+      rhythm: "Musical, overlapping dialogue with sharp physical beats.",
+      senses: "Filmable props, swinging doors, ringing phones, eye-lines.",
+      dialogue: "Fast, oblique, combative, zero on-the-nose exposition.",
+      metaphor: "Purely visual and spoken.",
+      avoid: "Unfilmable thoughts, novelistic paragraphs.",
+      guidance: "Write strict Fountain script format heavy on dialogue and cues.",
+    },
+    {
+      id: "screenplay_coen",
+      name: "Screenplay · Coen Brothers",
+      shortDesc: "Deadpan escalation, odd verbal cadences, crisp cuts.",
+      rhythm: "Polite panic punctuated by loaded (beat) silences and SFX cues.",
+      senses: "Buzzing fluorescents, ticking clocks, close-up prop inserts.",
+      dialogue: "Distinct quirky speech rhythms and polite evasions.",
+      metaphor: "Visual irony and match cuts.",
+      avoid: "Unfilmable interiority, generic flat voices.",
+      guidance: "Strict Fountain format with rich visual/sound cues and dark wit.",
+    },
+    {
+      id: "screenplay_pinter",
+      name: "Screenplay · Pinter / Bergman",
+      shortDesc: "Loaded silences, eye-lines, chamber dread.",
+      rhythm: "Spare, rhythmic dialogue where pauses hit harder than speeches.",
+      senses: "Footsteps overhead, poured glasses, stillness, locked gazes.",
+      dialogue: "Nobody answers the actual question asked.",
+      metaphor: "Spatial blocking and silence.",
+      avoid: "Expository speeches, unfilmable narration.",
+      guidance: "Strict Fountain format driven by subtext, (beat), and (O.S.) cues.",
+    },
+    {
+      id: "screenplay_wilder",
+      name: "Screenplay · Wilder / Lubitsch",
+      shortDesc: "Clockwork entrances, snappy banter, ticking visual props.",
+      rhythm: "High-velocity screwball timing with visual payoffs.",
+      senses: "Slamming doors, swapped coats, peeking through cracks, champagne.",
+      dialogue: "Sparkling double meanings and sharp retorts.",
+      metaphor: "Visual gags and dramatic irony.",
+      avoid: "Slow exposition, unfilmable thoughts.",
+      guidance: "Strict Fountain format built for comedic/caper momentum.",
+    },
+  ];
+
+  const LENS_OPTIONS = [
+    { id: "balanced", name: "Balanced Emergent" },
+    { id: "farce", name: "Comedy of Errors / Farce" },
+    { id: "ensemble", name: "Ensemble Collision" },
+    { id: "heist", name: "Heist & Caper" },
+    { id: "paranoia", name: "Slow-Burn Paranoia" },
+    { id: "tragedy", name: "High Tragedy" },
+    { id: "redemption", name: "Mercy & Reconciliation" },
+    { id: "absurdist", name: "Absurdist Catalyst" },
+  ];
+
+  const TOPOLOGY_OPTIONS = [
+    { id: "auto", name: "Auto (Match Blurb)" },
+    { id: "bottle", name: "Bottle Episode (1 Room)" },
+    { id: "ensemble", name: "Crowded Ensemble (5–7 cast)" },
+    { id: "journey", name: "Linear Journey / Voyage" },
+    { id: "hub", name: "Hub & Spokes (4 rooms)" },
+    { id: "split", name: "Split-Stage Parallel" },
+  ];
+
+  const OPENING_OPTIONS = [
+    { id: "in_medias_res", name: "In Medias Res (Drop right in)" },
+    { id: "cold_dialogue", name: "Cold Dialogue Open" },
+    { id: "image_hook", name: "Single-Image Hook" },
+    { id: "artifact", name: "Found Artifact / Dispatch" },
+    { id: "prologue", name: "Classic Prologue" },
+  ];
+
+  const ENDING_OPTIONS = [
+    { id: "smash_cut", name: "Smash Cut" },
+    { id: "quiet_aftermath", name: "Quiet Aftermath" },
+    { id: "ironic_echo", name: "Ironic Echo" },
+    { id: "open_aporia", name: "Open Aporia" },
+    { id: "coda", name: "Classic Coda" },
+  ];
+
+  const CAMERA_OPTIONS = [
+    { id: "active_room", name: "Active Scene Only (No roll-call)" },
+    { id: "focalizer", name: "Single Character POV" },
+    { id: "ensemble_cut", name: "Cinematic Cross-Cut" },
+  ];
+
+  const MACRO_TOPOLOGIES = [
+    { id: "auto", name: "Auto / Random Macro-Topology", pattern: "Surprise Me" },
+    { id: "scheherazade", name: "Scheherazade / Frame-Pressure", pattern: "Frame ⇄ Trojan-Horse Stories" },
+    { id: "cloud_atlas", name: "Cloud Atlas / Linear Relay", pattern: "Era 1 → Era 2 → Era 3 → Echo" },
+    { id: "rashomon", name: "Rashomon / Colliding POVs", pattern: "POV A × POV B × POV C → Collision" },
+    { id: "matryoshka", name: "Matryoshka / Russian Doll", pattern: "A → B → C → B′ → A′" },
+    { id: "braid", name: "The Braid", pattern: "Strand A ∥ Strand B ∥ Strand C → Knot" },
+    { id: "spiral", name: "The Spiral / Reframe", pattern: "Event (t₁) → (t₂) → (t₃)" },
+    { id: "dossier", name: "The Dossier / Labyrinth", pattern: "Prose + Scripts + Depositions" },
+  ];
+
+  const WAVEFORM_OPTIONS = [
+    { id: "breather", name: "Novel Breather (Peaks & Quiet Valleys)" },
+    { id: "tragic_arc", name: "Tragic Arc (Warmth → Shatter)" },
+    { id: "comedy_wave", name: "Comedy Wave (Escalating Misreads)" },
+    { id: "crescendo", name: "Slow-Burn Crescendo" },
+    { id: "flat", name: "Classic Constant Intensity" },
   ];
 
   const SAMPLE_DRAFT = `Marit had kept the light for eleven winters and the log for ten. Her brother had kept it before her, in a hand so upright it looked like fencing, and when he drowned she had gone on writing beneath his last entry without turning the page.
@@ -140,6 +267,14 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     activeWorldMeta: null,
     allowSupplements: true,
     depth: 5,
+    seed: 0,
+    chaos: 35,
+    lens: "balanced",
+    waveform: "breather",
+    openingMode: "in_medias_res",
+    endingMode: "quiet_aftermath",
+    cameraMode: "active_room",
+    directorNotes: "",
     vowOverrides: {},
     lawOverrides: {},
     beliefOverrides: {},
@@ -161,6 +296,43 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     styleId: "gothic_analytical",
     targetPages: 8,
     medium: "short_story",
+    titleMaker: {
+      open: false,
+      loading: false,
+      candidates: [],
+    },
+    director: {
+      mode: "blurb", // "blurb" | "interview"
+      blurb: "",
+      medium: "short_story",
+      topology: "auto",
+      lens: "balanced",
+      openingMode: "in_medias_res",
+      endingMode: "quiet_aftermath",
+      cameraMode: "active_room",
+      targetPages: 10,
+      chaos: 55,
+      seed: 0,
+      busy: false,
+    },
+    novel: {
+      list: [],
+      active: null,
+      selectedChapterIdx: 0,
+      pitchOpen: true,
+      blurb: "",
+      macroTopology: "auto",
+      waveform: "breather",
+      chapterCount: 5,
+      chaos: 55,
+      multiMedium: true,
+      enableUnreliable: true,
+      enableOffscreen: true,
+      busy: false,
+      weavingIdx: -1,
+      retroBusy: false,
+      titleIdeas: [],
+    },
     redteamMode: "redteam",
     sectionMode: "continuous",
     maxSections: 3,
@@ -602,7 +774,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   }
 
   function navigate(route, subAnchor = "") {
-    const valid = ["library", "studio", "lab", "new", "draft", "classics", "voices", "model", "bind"];
+    const valid = ["library", "studio", "lab", "new", "novel", "draft", "classics", "voices", "model", "bind"];
     const target = valid.includes(route) ? route : "library";
     state.route = target;
     const hash = subAnchor ? `#${target}/${subAnchor}` : `#${target}`;
@@ -624,7 +796,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   function parseRouteFromHash() {
     const raw = (window.location.hash || "#library").replace(/^#/, "");
     const [route, anchor] = raw.split("/");
-    const valid = ["library", "studio", "lab", "new", "draft", "classics", "voices", "model", "bind"];
+    const valid = ["library", "studio", "lab", "new", "novel", "draft", "classics", "voices", "model", "bind"];
     state.route = valid.includes(route) ? route : "library";
     renderMasthead();
     renderCurrentView();
@@ -689,6 +861,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       }
       state.currentStory = rec.story;
       state.currentBlueprint = rec.blueprint || null;
+      state.medium = rec.story.medium || rec.blueprint?.medium || "short_story";
       state.focalizer = rec.focalizer || rec.story.focalizer || "omniscient";
       if (rec.story.sectionMode) state.sectionMode = rec.story.sectionMode;
       if (rec.story.breakStyle) state.breakStyle = rec.story.breakStyle;
@@ -729,6 +902,16 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     };
     const recStyle = state.activeWorldMeta?.recommendedStyle || defaultStyles[worldId];
     if (recStyle) state.styleId = recStyle;
+    const dspec = state.activeWorldMeta?.directorSpec;
+    if (dspec) {
+      if (dspec.medium) state.medium = dspec.medium;
+      if (dspec.lens) state.lens = dspec.lens;
+      if (dspec.openingMode) state.openingMode = dspec.openingMode;
+      if (dspec.endingMode) state.endingMode = dspec.endingMode;
+      if (dspec.cameraMode) state.cameraMode = dspec.cameraMode;
+      if (dspec.targetPages) state.targetPages = Number(dspec.targetPages);
+      if (dspec.directorNotes) state.directorNotes = dspec.directorNotes;
+    }
 
     await runSolve(opts);
   }
@@ -742,6 +925,10 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         topK: 5,
         allowSupplements: state.allowSupplements,
         mutations: buildMutations(),
+        seed: state.seed || 0,
+        chaos: state.chaos || 0,
+        lens: state.lens || "balanced",
+        waveform: state.waveform || "flat",
       });
       state.solveData = data;
       state.customMode = false;
@@ -818,6 +1005,10 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       manualBreaks: state.manualBreaks,
       focalizer: state.focalizer,
       includeSubtext: true,
+      openingMode: state.openingMode,
+      endingMode: state.endingMode,
+      cameraMode: state.cameraMode,
+      directorNotes: state.directorNotes || "",
     });
     state.currentBlueprint = res.blueprint;
     return res.blueprint;
@@ -826,6 +1017,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   function initPartialStory(bp, provider, model) {
     return {
       id: `${bp.worldId}_${bp.plotId}_${Date.now()}`,
+      medium: bp.medium || state.medium || "short_story",
       worldId: bp.worldId,
       worldName: bp.worldName,
       plotId: bp.plotId,
@@ -854,7 +1046,8 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       return acc + cw;
     }, 0);
     story.wordCount = totalW;
-    story.bookPages = Number((totalW / 275).toFixed(1));
+    const wpp = story.medium === "screenplay" ? 190 : 275;
+    story.bookPages = Number((totalW / wpp).toFixed(1));
   }
 
   async function autoLoadShowcaseOrReset() {
@@ -1370,6 +1563,179 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     }
   }
 
+  function renderScreenplayParagraph(blockText, chIdx, pIdx, isEditing) {
+    if (isEditing) {
+      return `<p class="script-block editable-p" data-ch="${chIdx}" data-pi="${pIdx}" contenteditable="true">${esc(blockText)}</p>`;
+    }
+    const lines = String(blockText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const slugRe = /^(INT\.|EXT\.|INT\.\/EXT\.|EXT\.\/INT\.|I\/E\.|EST\.)/i;
+    const transRe = /^(CUT TO:|SMASH CUT TO:|MATCH CUT TO:|DISSOLVE TO:|FADE IN:|FADE OUT\.?|CUT TO BLACK\.?|[A-Z0-9\s]+TO:)$/;
+    const charRe = /^[A-Z][A-Z0-9\s.\-']{1,38}(\s*\([A-Z.'\s]+\))?$/;
+    let inDlg = false;
+    const parts = lines.map((ln, idx) => {
+      let cls = "script-action";
+      if (slugRe.test(ln)) {
+        cls = "script-slugline";
+        inDlg = false;
+      } else if (transRe.test(ln)) {
+        cls = "script-transition";
+        inDlg = false;
+      } else if (inDlg && ln.startsWith("(") && ln.endsWith(")")) {
+        cls = "script-parenthetical";
+      } else if (
+        !inDlg &&
+        idx + 1 < lines.length &&
+        charRe.test(ln) &&
+        !ln.endsWith(".") &&
+        !ln.startsWith("SFX:") &&
+        !ln.startsWith("INSERT")
+      ) {
+        cls = "script-character";
+        inDlg = true;
+      } else if (inDlg) {
+        cls = "script-dialogue";
+      }
+      return `<div class="${cls}">${esc(ln)}</div>`;
+    });
+    return `<div class="script-block" data-ch="${chIdx}" data-pi="${pIdx}">${parts.join("")}</div>`;
+  }
+
+  function applyCustomTitle(newTitle) {
+    const clean = String(newTitle || "").trim();
+    if (!clean) return;
+    if (state.currentStory) state.currentStory.title = clean;
+    if (state.currentBlueprint) state.currentBlueprint.plotTitle = clean;
+    const p = getActivePlot();
+    if (p) p.title = clean;
+    showToast(`Title updated to “${clean}”.`);
+    renderCurrentView();
+  }
+
+  async function generateTitleIdeas() {
+    state.titleMaker.open = true;
+    state.titleMaker.loading = true;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    const snap = getInitialState() || getCurrentSnapshot() || {};
+    const sample = (state.currentStory?.chapters?.[0]?.paragraphs || []).slice(0, 3).join("\n\n");
+    try {
+      const res = await apiPost("/api/story/titles", {
+        medium: state.medium,
+        worldName: state.activeWorldMeta?.name || "",
+        premise: state.activeWorldMeta?.philosophicalFrame || state.directorNotes || "",
+        archetype: getActivePlot()?.archetype || state.currentStory?.archetype || "",
+        style: state.currentStory?.style || state.styleId || "",
+        sampleExcerpt: sample,
+        items: (snap.env?.items || []).map((i) => i.name),
+        locations: (snap.env?.locations || []).map((l) => l.name),
+        agents: (snap.agents || []).map((a) => a.name),
+        visualMotifs: state.activeWorldMeta?.imageryPalette?.visualMotifs || [],
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      state.titleMaker.candidates = res.titles || [];
+      if (res.usage) state.usage = res.usage;
+    } catch (err) {
+      showError("Title Maker failed", err.message);
+    } finally {
+      state.titleMaker.loading = false;
+      renderCurrentView();
+    }
+  }
+
+  async function rollNewFate() {
+    state.seed = Math.floor(Math.random() * 999000) + 101;
+    if ((state.chaos || 0) < 35) state.chaos = 55;
+    state.currentBlueprint = null;
+    await runSolve();
+    showToast(`Rolled new Lean-verified fate (seed #${state.seed}, lens: ${state.lens}).`);
+  }
+
+  async function rollRandomBlurb() {
+    const d = state.director;
+    try {
+      const res = await apiPost("/api/director/random-blurb", { medium: d.medium });
+      d.blurb = res.blurb || "";
+      d.topology = res.topology || "auto";
+      d.lens = res.lens || "balanced";
+      d.openingMode = res.openingMode || "in_medias_res";
+      d.endingMode = res.endingMode || "quiet_aftermath";
+      d.chaos = res.chaos ?? 60;
+      d.seed = res.seed ?? 0;
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not roll scenario", err.message);
+    }
+  }
+
+  async function runDirectorSpinUp(forceInstant = false) {
+    const d = state.director;
+    d.busy = true;
+    renderCurrentView();
+    const ai = !forceInstant && hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/director/spin-up", {
+        blurb: d.blurb,
+        overrides: {
+          medium: d.medium,
+          topology: d.topology,
+          lens: d.lens,
+          openingMode: d.openingMode,
+          endingMode: d.endingMode,
+          cameraMode: d.cameraMode,
+          targetPages: Number(d.targetPages || 10),
+          chaos: Number(d.chaos ?? 55),
+          seed: Number(d.seed || 0),
+        },
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      const newWorld = res.world;
+      const spec = res.directorSpec || {};
+      const idx = state.worlds.findIndex((w) => w.id === newWorld.id);
+      if (idx >= 0) state.worlds[idx] = newWorld;
+      else state.worlds.unshift(newWorld);
+
+      state.activeWorldId = newWorld.id;
+      state.activeWorldMeta = newWorld;
+      state.medium = spec.medium || d.medium || "short_story";
+      state.lens = spec.lens || d.lens || "balanced";
+      state.openingMode = spec.openingMode || d.openingMode || "in_medias_res";
+      state.endingMode = spec.endingMode || d.endingMode || "quiet_aftermath";
+      state.cameraMode = spec.cameraMode || d.cameraMode || "active_room";
+      state.targetPages = Number(spec.targetPages || d.targetPages || 10);
+      state.depth = Number(spec.depth || 6);
+      state.chaos = Number(spec.chaos ?? d.chaos ?? 55);
+      state.seed = Number(spec.seed || 0);
+      state.styleId = spec.styleId || newWorld.recommendedStyle || state.styleId;
+      state.focalizer = spec.resolvedFocalizer || "omniscient";
+      state.directorNotes = spec.directorNotes || d.blurb || "";
+      state.vowOverrides = {};
+      state.lawOverrides = {};
+      state.beliefOverrides = {};
+      state.customMode = false;
+      state.kernelCheck = null;
+      state.titleMaker = { open: false, loading: false, candidates: [] };
+      state.solveData = res.solved;
+      state.activePlotId = res.solved?.plots?.[0]?.id || null;
+      state.activeBeatIdx = Math.min(2, res.solved?.plots?.[0]?.beats?.length || 0);
+      state.currentStory = null;
+      state.currentBlueprint = null;
+      await autoLoadShowcaseOrReset();
+      await Promise.all([loadLegalFromActiveBeat(), refreshSubtextForCurrentBeat()]);
+      navigate("studio");
+      showToast(`Spun up “${newWorld.name}” (${state.medium === "screenplay" ? "Screenplay" : "Short Story"} · ${state.lens} · ${newWorld.topology || "auto"}).`);
+    } catch (err) {
+      showError("Director spin-up failed", err.message);
+    } finally {
+      d.busy = false;
+      renderCurrentView();
+    }
+  }
+
   /* ---------- VIEW 1: LIBRARY (HOME) ---------- */
 
   function renderLibraryView() {
@@ -1737,6 +2103,9 @@ She did what the Service required of a keeper who finds an irregularity. She ini
 
         const parasHtml = (ch.paragraphs || [])
           .map((p, pi) => {
+            if (state.medium === "screenplay" || story?.medium === "screenplay") {
+              return renderScreenplayParagraph(p, idx, pi, isEditing);
+            }
             const isCap = startsSection && pi === 0;
             let contentHtml = esc(p);
             // Highlight mark if active highlight belongs to this paragraph
@@ -1824,7 +2193,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           <div class="passage-block ${isSelected ? "selected" : ""} ${startsSection ? "starts-section" : ""}" data-ch="${idx}">
             ${ch.isAuthorDraft && !isSelected ? `<div style="margin-bottom:8px"><span class="chip" style="color:var(--ink)">Your Draft</span></div>` : ""}
             ${selectedChromeTop}
-            <div class="prose">${parasHtml}</div>
+            <div class="${state.medium === "screenplay" || story?.medium === "screenplay" ? "script-prose" : "prose"}">${parasHtml}</div>
             ${selectedChromeBottom}
           </div>
         `;
@@ -1919,21 +2288,51 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       `;
     }
 
+    const isScript = state.medium === "screenplay" || story?.medium === "screenplay";
+    const titleMakerHtml = state.titleMaker.open
+      ? `
+        <div class="title-maker-box">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <input id="customTitleInput" type="text" value="${esc(storyTitle)}" placeholder="Type your own title…" style="flex:1 1 240px" />
+            <button class="btn p" id="btnApplyTitle" type="button">Set title</button>
+            <button class="btn" id="btnGenTitles" type="button" ${state.titleMaker.loading ? "disabled" : ""}>${SPARKLE_SVG}${state.titleMaker.loading ? "Brainstorming…" : "Generate 6 titles"}</button>
+            <button class="btn q" id="btnCloseTitleMaker" type="button">Close</button>
+          </div>
+          ${
+            state.titleMaker.candidates.length
+              ? `<div class="title-pill-grid">${state.titleMaker.candidates
+                  .map(
+                    (c) => `
+                  <button class="title-pill pick-title-btn" data-title="${esc(c.title)}" type="button">
+                    <span style="font-weight:600">${esc(c.title)}</span>
+                    <span class="eb" style="font-size:10px">${esc(c.angle || "Suggested")}</span>
+                  </button>`
+                  )
+                  .join("")}</div>`
+              : `<p style="margin:0;font-size:14px;color:var(--soft);font-style:italic">Type your own title above or click <strong>Generate 6 titles</strong> to brainstorm options grounded in this plot and cast.</p>`
+          }
+        </div>
+      `
+      : "";
+
     return `
       <section style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px;padding:36px var(--gut) 28px">
-        <div style="flex:1 1 320px;min-width:0">
-          <div class="eb">${esc(worldName)} · ${esc(statusTag)}</div>
+        <div style="flex:1 1 360px;min-width:0">
+          <div class="eb">${esc(worldName)} · ${isScript ? "SCREENPLAY" : "SHORT STORY"} · ${esc(state.lens)} · ${esc(statusTag)}</div>
           <h1 style="font-size:clamp(32px,5vw,46px);line-height:1.1;margin-top:8px">${esc(storyTitle)}</h1>
-          <p style="margin:8px 0 0;color:var(--soft)">${writtenCount} of ${totalExpected} passages woven · ${words.toLocaleString()} words · about ${pages} book pages${state.lastSavedLabel ? ` · ${esc(state.lastSavedLabel)}` : ""}</p>
+          <p style="margin:8px 0 0;color:var(--soft)">${writtenCount} of ${totalExpected} ${isScript ? "scenes" : "passages"} woven · ${words.toLocaleString()} words · about ${pages} ${isScript ? "script" : "book"} pages${state.lastSavedLabel ? ` · ${esc(state.lastSavedLabel)}` : ""}</p>
+          ${titleMakerHtml}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <button class="btn" id="btnOpenTitleMaker" type="button">${SPARKLE_SVG}Title Maker</button>
+          <button class="btn" id="btnStudioRollFate" type="button">🎲 Roll new fate</button>
           <button class="btn" id="btnSaveToLibrary" type="button">Save to library</button>
           <a class="btn" href="#bind" data-route="bind">Breaks &amp; export</a>
         </div>
       </section>
 
       <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:36px;padding:0 var(--gut) 72px">
-        <aside class="rail" aria-label="Story settings" style="flex:1 1 260px;display:flex;flex-direction:column;gap:26px">
+        <aside class="rail" aria-label="Story settings" style="flex:1 1 260px;display:flex;flex-direction:column;gap:22px">
           <div style="display:flex;flex-direction:column;gap:8px">
             <label class="eb" for="studioWorld">World</label>
             <select id="studioWorld">
@@ -1941,11 +2340,49 @@ She did what the Service required of a keeper who finds an irregularity. She ini
             </select>
           </div>
 
+          <div style="display:flex;gap:8px">
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+              <label class="eb" for="studioMedium">Medium</label>
+              <select id="studioMedium">
+                <option value="short_story" ${state.medium !== "screenplay" ? "selected" : ""}>Short Story / Book</option>
+                <option value="screenplay" ${state.medium === "screenplay" ? "selected" : ""}>Screenplay (Fountain)</option>
+              </select>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+              <label class="eb" for="studioLen">Length</label>
+              <select id="studioLen">
+                ${[5, 8, 12, 16, 20, 24, 30, 36].map((p) => `<option value="${p}" ${Number(state.targetPages) === p ? "selected" : ""}>${p} pages</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label class="eb" for="studioLens">Dramatic lens</label>
+            <select id="studioLens">
+              ${LENS_OPTIONS.map((l) => `<option value="${l.id}" ${state.lens === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
+            </select>
+            <label class="eb" for="studioChaos" style="margin-top:4px">Unforeseen novelty (chaos) · ${state.chaos}%</label>
+            <input id="studioChaos" type="range" min="0" max="100" value="${state.chaos}" style="accent-color:var(--claret)" />
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label class="eb" for="studioOpening">Opening &amp; ending</label>
+            <select id="studioOpening">
+              ${OPENING_OPTIONS.map((o) => `<option value="${o.id}" ${state.openingMode === o.id ? "selected" : ""}>Open: ${esc(o.name)}</option>`).join("")}
+            </select>
+            <select id="studioEnding">
+              ${ENDING_OPTIONS.map((e) => `<option value="${e.id}" ${state.endingMode === e.id ? "selected" : ""}>End: ${esc(e.name)}</option>`).join("")}
+            </select>
+            <select id="studioCamera">
+              ${CAMERA_OPTIONS.map((c) => `<option value="${c.id}" ${state.cameraMode === c.id ? "selected" : ""}>Camera: ${esc(c.name)}</option>`).join("")}
+            </select>
+          </div>
+
           <div style="display:flex;flex-direction:column;gap:8px">
             <label class="eb" for="studioPov">Told through</label>
             <select id="studioPov">
-              <option value="omniscient" ${state.focalizer === "omniscient" ? "selected" : ""}>Omniscient (all seeing)</option>
-              ${agents.map((a) => `<option value="${esc(a.id)}" ${state.focalizer === a.id ? "selected" : ""}>${esc(a.name)} (limited)</option>`).join("")}
+              <option value="omniscient" ${state.focalizer === "omniscient" ? "selected" : ""}>Active scene / flexible</option>
+              ${agents.map((a) => `<option value="${esc(a.id)}" ${state.focalizer === a.id ? "selected" : ""}>${esc(a.name)} (limited POV)</option>`).join("")}
             </select>
             <p style="margin:0;font-size:15px;font-style:italic;color:var(--soft)">${esc(povHint)}</p>
           </div>
@@ -1956,15 +2393,6 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               ${voices.map((v) => `<option value="${esc(v.id)}" ${state.styleId === v.id ? "selected" : ""}>${esc(v.name)}${v.custom ? " (your voice)" : ""}</option>`).join("")}
             </select>
             <a href="#voices" data-route="voices" style="font-size:15px">Teach it your own voice</a>
-          </div>
-
-          <div style="display:flex;gap:12px">
-            <div style="flex:1;display:flex;flex-direction:column;gap:8px">
-              <label class="eb" for="studioLen">Length</label>
-              <select id="studioLen">
-                ${[5, 8, 12, 16, 20].map((p) => `<option value="${p}" ${Number(state.targetPages) === p ? "selected" : ""}>${p} pages</option>`).join("")}
-              </select>
-            </div>
           </div>
 
           <div style="display:flex;flex-direction:column;gap:8px">
@@ -2042,6 +2470,100 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   function bindStudioEvents(root) {
     const worldSel = root.querySelector("#studioWorld");
     if (worldSel) worldSel.onchange = () => selectWorld(worldSel.value);
+
+    const openTmBtn = root.querySelector("#btnOpenTitleMaker");
+    if (openTmBtn) {
+      openTmBtn.onclick = () => {
+        state.titleMaker.open = !state.titleMaker.open;
+        renderCurrentView();
+      };
+    }
+    const closeTmBtn = root.querySelector("#btnCloseTitleMaker");
+    if (closeTmBtn) {
+      closeTmBtn.onclick = () => {
+        state.titleMaker.open = false;
+        renderCurrentView();
+      };
+    }
+    const applyTitleBtn = root.querySelector("#btnApplyTitle");
+    if (applyTitleBtn) {
+      applyTitleBtn.onclick = () => {
+        const inp = root.querySelector("#customTitleInput");
+        if (inp) applyCustomTitle(inp.value);
+      };
+    }
+    const genTitlesBtn = root.querySelector("#btnGenTitles");
+    if (genTitlesBtn) genTitlesBtn.onclick = generateTitleIdeas;
+    root.querySelectorAll(".pick-title-btn").forEach((b) => {
+      b.onclick = () => applyCustomTitle(b.dataset.title);
+    });
+
+    const rollBtn = root.querySelector("#btnStudioRollFate");
+    if (rollBtn) rollBtn.onclick = rollNewFate;
+
+    const medSel = root.querySelector("#studioMedium");
+    if (medSel) {
+      medSel.onchange = () => {
+        state.medium = medSel.value;
+        if (state.medium === "screenplay" && !String(state.styleId).startsWith("screenplay_")) {
+          state.styleId = "screenplay_coen";
+          state.openingMode = "cold_dialogue";
+          state.endingMode = "smash_cut";
+        } else if (state.medium === "short_story" && String(state.styleId).startsWith("screenplay_")) {
+          state.styleId = "calvino_modernist";
+        }
+        state.currentBlueprint = null;
+        renderCurrentView();
+      };
+    }
+
+    const lensSel = root.querySelector("#studioLens");
+    if (lensSel) {
+      lensSel.onchange = () => {
+        state.lens = lensSel.value;
+        state.currentBlueprint = null;
+        runSolve();
+      };
+    }
+
+    const chaosInp = root.querySelector("#studioChaos");
+    if (chaosInp) {
+      chaosInp.onchange = () => {
+        state.chaos = Number(chaosInp.value);
+        if (state.chaos > 0 && !state.seed) state.seed = Math.floor(Math.random() * 999000) + 101;
+        runSolve();
+      };
+    }
+
+    const openSel = root.querySelector("#studioOpening");
+    if (openSel) {
+      openSel.onchange = async () => {
+        state.openingMode = openSel.value;
+        state.currentBlueprint = null;
+        try { await ensureBlueprint(); } catch (_) {}
+        renderCurrentView();
+      };
+    }
+
+    const endSel = root.querySelector("#studioEnding");
+    if (endSel) {
+      endSel.onchange = async () => {
+        state.endingMode = endSel.value;
+        state.currentBlueprint = null;
+        try { await ensureBlueprint(); } catch (_) {}
+        renderCurrentView();
+      };
+    }
+
+    const camSel = root.querySelector("#studioCamera");
+    if (camSel) {
+      camSel.onchange = async () => {
+        state.cameraMode = camSel.value;
+        state.currentBlueprint = null;
+        try { await ensureBlueprint(); } catch (_) {}
+        renderCurrentView();
+      };
+    }
 
     const povSel = root.querySelector("#studioPov");
     if (povSel) {
@@ -2571,16 +3093,25 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           <div style="display:flex;flex-direction:column;gap:6px;width:180px">
             <label class="eb" for="labMedium">Medium IR</label>
             <select id="labMedium">
-              <option value="short_story">Short Story v1</option>
-              <option disabled>Screenplay (soon)</option>
-              <option disabled>Visual Short (soon)</option>
-              <option disabled>Game Script (soon)</option>
+              <option value="short_story" ${state.medium !== "screenplay" ? "selected" : ""}>Short Story / Book</option>
+              <option value="screenplay" ${state.medium === "screenplay" ? "selected" : ""}>Screenplay (Fountain)</option>
             </select>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;width:180px">
-            <label class="eb" for="labDepth">Proof search depth · ${state.depth} beats</label>
-            <input id="labDepth" type="range" min="3" max="7" value="${state.depth}" style="accent-color:var(--blue)" />
+            <label class="eb" for="labLens">Dramatic lens</label>
+            <select id="labLens">
+              ${LENS_OPTIONS.map((l) => `<option value="${l.id}" ${state.lens === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
+            </select>
           </div>
+          <div style="display:flex;flex-direction:column;gap:6px;width:170px">
+            <label class="eb" for="labDepth">Depth · ${state.depth} beats</label>
+            <input id="labDepth" type="range" min="3" max="10" value="${state.depth}" style="accent-color:var(--blue)" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;width:150px">
+            <label class="eb" for="labChaos">Chaos · ${state.chaos}%</label>
+            <input id="labChaos" type="range" min="0" max="100" value="${state.chaos}" style="accent-color:var(--claret)" />
+          </div>
+          <button class="btn" id="btnLabRollFate" type="button">🎲 Roll fate</button>
           <button class="btn" id="btnLabPromptPack" type="button">Prompt Pack .md</button>
         </div>
       </section>
@@ -2711,6 +3242,23 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   }
 
   function bindLabEvents(root) {
+    const labMed = root.querySelector("#labMedium");
+    if (labMed) {
+      labMed.onchange = () => {
+        state.medium = labMed.value;
+        state.currentBlueprint = null;
+        renderCurrentView();
+      };
+    }
+
+    const labLens = root.querySelector("#labLens");
+    if (labLens) {
+      labLens.onchange = () => {
+        state.lens = labLens.value;
+        runSolve();
+      };
+    }
+
     const depth = root.querySelector("#labDepth");
     if (depth) {
       depth.onchange = () => {
@@ -2718,6 +3266,18 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         runSolve();
       };
     }
+
+    const labChaos = root.querySelector("#labChaos");
+    if (labChaos) {
+      labChaos.onchange = () => {
+        state.chaos = Number(labChaos.value);
+        if (state.chaos > 0 && !state.seed) state.seed = Math.floor(Math.random() * 999000) + 101;
+        runSolve();
+      };
+    }
+
+    const labRoll = root.querySelector("#btnLabRollFate");
+    if (labRoll) labRoll.onclick = rollNewFate;
 
     const ppBtn = root.querySelector("#btnLabPromptPack");
     if (ppBtn) ppBtn.onclick = exportPromptPack;
@@ -2840,6 +3400,93 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   }
 
   function renderNewStoryView() {
+    const d = state.director;
+    if (d.mode === "blurb") {
+      return `
+        <div style="max-width:1080px;margin:0 auto;padding:48px var(--gut) 72px">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px">
+            <div style="flex:1 1 380px">
+              <div class="eb">Story Director · Blurb-to-Pipes Spin-Up</div>
+              <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Pitch a blurb, spin every pipe</h1>
+              <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:60ch">Describe any scenario, cast, mood, twist, or format in plain English — or roll the dice. The Director builds the stage topology, imagery palette, Lean 4 stochastic proof, camera, and voice automatically.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="btnDirRandom" type="button">🎲 Randomize scenario</button>
+              <button class="btn q" id="btnSwitchToInterview" type="button">5-question interview</button>
+            </div>
+          </div>
+
+          <section class="plate" style="margin-top:28px;padding:28px 32px;display:flex;flex-direction:column;gap:20px">
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button class="opt dir-med-btn ${d.medium === "short_story" ? "on" : ""}" data-med="short_story" type="button" style="flex:1 1 220px;padding:14px 18px">
+                <h3>Short Story / Novelette</h3>
+                <span class="opt-desc">Literary prose, up to 36 book pages, dynamic openings &amp; room-scoped camera.</span>
+              </button>
+              <button class="opt dir-med-btn ${d.medium === "screenplay" ? "on" : ""}" data-med="screenplay" type="button" style="flex:1 1 220px;padding:14px 18px">
+                <h3>Screenplay (Dialogue &amp; Cues)</h3>
+                <span class="opt-desc">Fountain format heavy on subtextual dialogue, physical tells, SFX &amp; visual cuts.</span>
+              </button>
+            </div>
+
+            <div>
+              <label class="eb" for="dirBlurbInput" style="display:block;margin-bottom:8px">Your story blurb (what happens, who's in it, what vibe or twist you want)</label>
+              <textarea id="dirBlurbInput" rows="4" placeholder="e.g., A chaotic 6-character dinner party on a stalled 1974 sleeper train — comedy of errors where nobody knows who stole the ambassador's dog. Open mid-argument, high chaos, limited POV through the exhausted waiter, raw Raymond Carver tone, force an unlikely alliance halfway through…">${esc(d.blurb)}</textarea>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">
+              <div>
+                <label class="eb" for="dirLens">Dramatic lens</label>
+                <select id="dirLens" style="margin-top:6px">
+                  ${LENS_OPTIONS.map((l) => `<option value="${l.id}" ${d.lens === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="dirTopology">Stage topology</label>
+                <select id="dirTopology" style="margin-top:6px">
+                  ${TOPOLOGY_OPTIONS.map((t) => `<option value="${t.id}" ${d.topology === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="dirOpening">Opening style</label>
+                <select id="dirOpening" style="margin-top:6px">
+                  ${OPENING_OPTIONS.map((o) => `<option value="${o.id}" ${d.openingMode === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="dirEnding">Ending shape</label>
+                <select id="dirEnding" style="margin-top:6px">
+                  ${ENDING_OPTIONS.map((e) => `<option value="${e.id}" ${d.endingMode === e.id ? "selected" : ""}>${esc(e.name)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;align-items:center">
+              <div>
+                <label class="eb" for="dirPages">Target length · ${d.targetPages} ${d.medium === "screenplay" ? "script" : "book"} pages (max 36)</label>
+                <input id="dirPages" type="range" min="5" max="36" value="${d.targetPages}" style="accent-color:var(--claret);margin-top:6px" />
+              </div>
+              <div>
+                <label class="eb" for="dirChaos">Unforeseen novelty (chaos) · ${d.chaos}%</label>
+                <input id="dirChaos" type="range" min="0" max="100" value="${d.chaos}" style="accent-color:var(--blue);margin-top:6px" />
+              </div>
+              <div>
+                <label class="eb" for="dirCamera">Scene camera</label>
+                <select id="dirCamera" style="margin-top:6px">
+                  ${CAMERA_OPTIONS.map((c) => `<option value="${c.id}" ${d.cameraMode === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--line)">
+              <button class="btn p" id="btnDirSpinUp" type="button" ${d.busy ? "disabled" : ""}>${SPARKLE_SVG}${d.busy ? "Spinning up world & Lean proof…" : "Spin up story pipes"}</button>
+              <button class="btn" id="btnDirSpinInstant" type="button" ${d.busy ? "disabled" : ""}>Instant offline spin-up</button>
+              <span style="font-size:14px;color:var(--soft);margin-left:auto">AI: ${esc(formatAiPillLabel())}</span>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
     const iv = state.interview;
     const step = iv.step;
     const headings = [
@@ -3015,6 +3662,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
             <h1 style="font-size:46px;line-height:1.1;margin-top:8px">${esc(headings[step - 1])}</h1>
             <p style="margin:10px 0 0;color:var(--soft);font-size:19px;max-width:58ch">${esc(ledes[step - 1])}</p>
           </div>
+          <button class="btn q" id="btnSwitchToBlurb" type="button">🎬 Blurb Spin-Up</button>
           <button class="btn" id="btnIvAutoAll" type="button">${SPARKLE_SVG}Figure everything out for me</button>
         </div>
 
@@ -3044,6 +3692,47 @@ She did what the Service required of a keeper who finds an irregularity. She ini
   }
 
   function bindNewStoryEvents(root) {
+    const d = state.director;
+    if (d.mode === "blurb") {
+      const swIv = root.querySelector("#btnSwitchToInterview");
+      if (swIv) swIv.onclick = () => { d.mode = "interview"; renderCurrentView(); };
+      const randBtn = root.querySelector("#btnDirRandom");
+      if (randBtn) randBtn.onclick = rollRandomBlurb;
+      root.querySelectorAll(".dir-med-btn").forEach((b) => {
+        b.onclick = () => {
+          d.medium = b.dataset.med;
+          if (d.medium === "screenplay") {
+            d.openingMode = "cold_dialogue";
+            d.endingMode = "smash_cut";
+          }
+          renderCurrentView();
+        };
+      });
+      const blurbInp = root.querySelector("#dirBlurbInput");
+      if (blurbInp) blurbInp.oninput = () => { d.blurb = blurbInp.value; };
+      const bindSel = (id, key) => {
+        const el = root.querySelector(id);
+        if (el) el.onchange = () => { d[key] = el.value; };
+      };
+      bindSel("#dirLens", "lens");
+      bindSel("#dirTopology", "topology");
+      bindSel("#dirOpening", "openingMode");
+      bindSel("#dirEnding", "endingMode");
+      bindSel("#dirCamera", "cameraMode");
+      const pagesInp = root.querySelector("#dirPages");
+      if (pagesInp) pagesInp.oninput = () => { d.targetPages = Number(pagesInp.value); renderCurrentView(); };
+      const chaosInp = root.querySelector("#dirChaos");
+      if (chaosInp) chaosInp.oninput = () => { d.chaos = Number(chaosInp.value); renderCurrentView(); };
+      const spinBtn = root.querySelector("#btnDirSpinUp");
+      if (spinBtn) spinBtn.onclick = () => runDirectorSpinUp(false);
+      const spinInst = root.querySelector("#btnDirSpinInstant");
+      if (spinInst) spinInst.onclick = () => runDirectorSpinUp(true);
+      return;
+    }
+
+    const swBlurb = root.querySelector("#btnSwitchToBlurb");
+    if (swBlurb) swBlurb.onclick = () => { d.mode = "blurb"; renderCurrentView(); };
+
     const iv = state.interview;
 
     root.querySelector("#btnIvAutoAll").onclick = runFullAutoInterview;
@@ -4002,7 +4691,13 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         showToast(`Downloaded “${state.currentStory.title}” as Markdown.`);
         return;
       }
-      const endpoint = fmt === "pdf" ? "/api/story/export-pdf" : "/api/story/export-epub";
+      const endpointMap = {
+        pdf: "/api/story/export-pdf",
+        epub: "/api/story/export-epub",
+        docx: "/api/story/export-docx",
+        fountain: "/api/story/export-fountain",
+      };
+      const endpoint = endpointMap[fmt] || "/api/story/export-pdf";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4145,11 +4840,33 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         </section>
 
         <section style="margin-top:52px;border-top:1px solid var(--line);padding-top:32px">
-          <h2 style="font-size:28px">Take this story with you</h2>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:16px;margin-top:16px">
-            <button class="opt export-btn" data-fmt="md" type="button"><h3>Markdown</h3><span class="opt-desc">A clean .md file that respects your breaks.</span></button>
-            <button class="opt export-btn" data-fmt="pdf" type="button"><h3>Paperback PDF</h3><span class="opt-desc">6 × 9 in. trade page, running heads, page numbers, a colophon.</span></button>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px">
+            <h2 style="font-size:28px;margin-right:auto">Take this ${state.medium === "screenplay" || state.currentStory?.medium === "screenplay" ? "script" : "story"} with you</h2>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input id="bindTitleInput" type="text" value="${esc(storyTitle)}" placeholder="Edit title before export…" style="width:240px" />
+              <button class="btn" id="btnBindSetTitle" type="button">Set title</button>
+              <button class="btn" id="btnBindGenTitles" type="button">${SPARKLE_SVG}Title ideas</button>
+            </div>
+          </div>
+          ${
+            state.titleMaker.candidates.length
+              ? `<div class="title-pill-grid" style="margin-bottom:18px">${state.titleMaker.candidates
+                  .map(
+                    (c) => `
+                  <button class="title-pill bind-pick-title" data-title="${esc(c.title)}" type="button">
+                    <span style="font-weight:600">${esc(c.title)}</span>
+                    <span class="eb" style="font-size:10px">${esc(c.angle || "Suggested")}</span>
+                  </button>`
+                  )
+                  .join("")}</div>`
+              : ""
+          }
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px;margin-top:16px">
+            <button class="opt export-btn" data-fmt="docx" type="button"><h3>Word (.docx)</h3><span class="opt-desc">Editable Microsoft Word / Google Docs manuscript (${state.medium === "screenplay" || state.currentStory?.medium === "screenplay" ? "Courier screenplay layout" : "Georgia serif book layout"}).</span></button>
+            <button class="opt export-btn" data-fmt="pdf" type="button"><h3>${state.medium === "screenplay" || state.currentStory?.medium === "screenplay" ? "Screenplay PDF" : "Paperback PDF"}</h3><span class="opt-desc">${state.medium === "screenplay" || state.currentStory?.medium === "screenplay" ? "US Letter Courier 12pt Hollywood script format." : "6 × 9 in. trade page, running heads, page numbers, a colophon."}</span></button>
+            <button class="opt export-btn" data-fmt="fountain" type="button"><h3>Fountain (.fountain)</h3><span class="opt-desc">Industry screenplay syntax ready for Highland, Final Draft, Fade In &amp; Beat.</span></button>
             <button class="opt export-btn" data-fmt="epub" type="button"><h3>EPUB</h3><span class="opt-desc">For Apple Books, Kindle and Calibre.</span></button>
+            <button class="opt export-btn" data-fmt="md" type="button"><h3>Markdown</h3><span class="opt-desc">A clean .md file that respects your breaks.</span></button>
             <button class="opt export-btn" data-fmt="promptpack" type="button"><h3>Prompt Pack</h3><span class="opt-desc">Scene-by-scene prompts as Markdown.</span><span class="eb" style="color:var(--blue)">Formal Lab</span></button>
           </div>
         </section>
@@ -4222,6 +4939,19 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         }
         renderCurrentView();
       };
+    });
+
+    const bindSetTitle = root.querySelector("#btnBindSetTitle");
+    if (bindSetTitle) {
+      bindSetTitle.onclick = () => {
+        const inp = root.querySelector("#bindTitleInput");
+        if (inp) applyCustomTitle(inp.value);
+      };
+    }
+    const bindGenTitles = root.querySelector("#btnBindGenTitles");
+    if (bindGenTitles) bindGenTitles.onclick = generateTitleIdeas;
+    root.querySelectorAll(".bind-pick-title").forEach((b) => {
+      b.onclick = () => applyCustomTitle(b.dataset.title);
     });
 
     root.querySelectorAll(".export-btn").forEach((b) => {
@@ -4301,6 +5031,581 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     };
   }
 
+  /* ---------- VIEW 10: FRACTAL NOVEL ENGINE (SHOWRUNNER'S CORKBOARD) ---------- */
+
+  async function refreshNovelList() {
+    try {
+      const res = await apiGet("/api/novel/list");
+      state.novel.list = res.novels || [];
+    } catch (_) {}
+  }
+
+  async function openNovelProject(novelId) {
+    try {
+      const res = await apiGet(`/api/novel/get?id=${encodeURIComponent(novelId)}`);
+      if (res.novel) {
+        state.novel.active = res.novel;
+        state.novel.selectedChapterIdx = 0;
+        state.novel.pitchOpen = false;
+        state.novel.titleIdeas = [];
+        renderCurrentView();
+      }
+    } catch (err) {
+      showError("Could not open novel", err.message);
+    }
+  }
+
+  async function rollRandomNovelPitch() {
+    try {
+      const res = await apiPost("/api/novel/random-pitch", {});
+      const n = state.novel;
+      n.blurb = res.blurb || "";
+      n.macroTopology = res.macroTopology || "scheherazade";
+      n.waveform = res.waveform || "breather";
+      n.chapterCount = res.chapterCount || 5;
+      n.chaos = res.chaos ?? 55;
+      n.multiMedium = res.multiMedium !== false;
+      n.enableUnreliable = true;
+      n.enableOffscreen = true;
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not roll novel pitch", err.message);
+    }
+  }
+
+  async function runNovelSpinUp(forceInstant = false) {
+    const n = state.novel;
+    n.busy = true;
+    renderCurrentView();
+    const ai = !forceInstant && hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/novel/spin-up", {
+        blurb: n.blurb,
+        options: {
+          macroTopology: n.macroTopology,
+          waveform: n.waveform,
+          chapterCount: Number(n.chapterCount || 5),
+          chaos: Number(n.chaos ?? 55),
+          multiMedium: Boolean(n.multiMedium),
+          enableUnreliable: Boolean(n.enableUnreliable),
+          enableOffscreen: Boolean(n.enableOffscreen),
+        },
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      n.active = res.novel;
+      n.selectedChapterIdx = 0;
+      n.pitchOpen = false;
+      n.titleIdeas = [];
+      await refreshNovelList();
+      showToast(`Built Fractal Novel Cathedral: “${res.novel.title}” (${res.novel.chapters.length} verified movements).`);
+    } catch (err) {
+      showError("Novel spin-up failed", err.message);
+    } finally {
+      n.busy = false;
+      renderCurrentView();
+    }
+  }
+
+  async function rerollCorkboardChapter(idx, overrides = {}) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/reroll-chapter", {
+        novelId: nov.id,
+        chapterIndex: idx,
+        ...overrides,
+      });
+      state.novel.active = res.novel;
+      showToast(`Re-rolled Chapter ${res.novel.chapters[idx].roman} with a fresh Lean proof.`);
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not re-roll chapter", err.message);
+    }
+  }
+
+  async function toggleCorkboardLock(idx) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/lock-chapter", { novelId: nov.id, chapterIndex: idx });
+      state.novel.active = res.novel;
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not toggle lock", err.message);
+    }
+  }
+
+  async function weaveCorkboardChapter(idx) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    const n = state.novel;
+    n.weavingIdx = idx;
+    n.selectedChapterIdx = idx;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/novel/weave-chapter", {
+        novelId: nov.id,
+        chapterIndex: idx,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+        redteamMode: state.redteamMode || "fast",
+      });
+      if (res.usage) state.usage = res.usage;
+      n.active = res.novel;
+      await refreshNovelList();
+      showToast(`Wove Chapter ${res.chapter.roman} (${res.chapter.wovenStory?.wordCount || 0} words).`);
+    } catch (err) {
+      showError("Chapter weave failed", err.message);
+    } finally {
+      n.weavingIdx = -1;
+      renderCurrentView();
+    }
+  }
+
+  async function runNovelRetroSeed(apply = false) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    state.novel.retroBusy = true;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/novel/retro-seed", {
+        novelId: nov.id,
+        apply,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      state.novel.active = res.novel;
+      showToast(apply ? "Applied retro-seeded Act I foreshadowing lines!" : `Proposed ${(res.retroSeeds || []).length} Lean-safe foreshadowing echoes.`);
+    } catch (err) {
+      showError("Retro-seeding failed", err.message);
+    } finally {
+      state.novel.retroBusy = false;
+      renderCurrentView();
+    }
+  }
+
+  async function exportActiveNovel(fmt) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await fetch("/api/novel/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ novelId: nov.id, format: fmt }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const slug = nov.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "novel";
+      downloadBlob(blob, `${slug}.${fmt}`);
+      showToast(`Exported “${nov.title}” as .${fmt.toUpperCase()}.`);
+    } catch (err) {
+      showError("Novel export failed", err.message);
+    }
+  }
+
+  function renderNovelView() {
+    const n = state.novel;
+    const nov = n.active;
+    const shelfHtml = n.list.length
+      ? `
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">
+          ${n.list
+            .map(
+              (item) => `
+            <button class="opt novel-shelf-btn ${nov?.id === item.id ? "on" : ""}" data-nid="${esc(item.id)}" type="button" style="flex:0 1 260px;padding:12px 16px">
+              <strong style="font-size:17px">${esc(item.title)}</strong>
+              <span class="opt-desc">${esc(item.macroTopology)} · ${item.chaptersWritten}/${item.chapterCount} ch · ${item.wordCount.toLocaleString()} words</span>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `
+      : "";
+
+    const pitchPanelHtml =
+      n.pitchOpen || !nov
+        ? `
+          <section class="plate" style="margin-top:24px;padding:28px 32px;display:flex;flex-direction:column;gap:20px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+              <div>
+                <div class="eb">Fractal Novel Architect</div>
+                <h2 style="font-size:28px;margin-top:2px">Spin up a novel with stories-within-stories</h2>
+              </div>
+              <button class="btn" id="btnNovelRandPitch" type="button" style="margin-left:auto">🎲 Randomize novel architecture</button>
+            </div>
+
+            <div>
+              <label class="eb" for="novelBlurb" style="display:block;margin-bottom:8px">Novel blurb (or leave blank / randomize)</label>
+              <textarea id="novelBlurb" rows="3" placeholder="Pitch a sprawling nested novel—a Scheherazade frame, a Cloud Atlas object relay across eras, a Rashomon collision of unreliable POVs, or a Dossier mixing prose and Fountain scripts…">${esc(n.blurb)}</textarea>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
+              <div>
+                <label class="eb" for="novelMacroTopo">Macro-Topology</label>
+                <select id="novelMacroTopo" style="margin-top:6px">
+                  ${MACRO_TOPOLOGIES.map((t) => `<option value="${t.id}" ${n.macroTopology === t.id ? "selected" : ""}>${esc(t.name)} (${esc(t.pattern)})</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="novelWaveform">Tension Waveform</label>
+                <select id="novelWaveform" style="margin-top:6px">
+                  ${WAVEFORM_OPTIONS.map((w) => `<option value="${w.id}" ${n.waveform === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="eb" for="novelChCount">Movements / Embedded Chapters · ${n.chapterCount}</label>
+                <input id="novelChCount" type="range" min="3" max="8" value="${n.chapterCount}" style="accent-color:var(--claret);margin-top:6px" />
+              </div>
+              <div>
+                <label class="eb" for="novelChaos">Emergent Novelty (Chaos) · ${n.chaos}%</label>
+                <input id="novelChaos" type="range" min="0" max="100" value="${n.chaos}" style="accent-color:var(--blue);margin-top:6px" />
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:12px 28px;border-top:1px solid var(--line);padding-top:14px">
+              <button class="tog" id="btnNovMultiMed" type="button" style="width:auto;gap:10px" aria-pressed="${n.multiMedium}">
+                <span>Mix Prose + Fountain Screenplay chapters</span><span class="sw ${n.multiMedium ? "on" : ""}"></span>
+              </button>
+              <button class="tog" id="btnNovUnrel" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableUnreliable}">
+                <span>Unreliable Narrator Diff (TrueProof vs. ToldProof)</span><span class="sw ${n.enableUnreliable ? "on" : ""}"></span>
+              </button>
+              <button class="tog" id="btnNovOffscreen" type="button" style="width:auto;gap:10px" aria-pressed="${n.enableOffscreen}">
+                <span>Silent Offscreen World Ticks</span><span class="sw ${n.enableOffscreen ? "on" : ""}"></span>
+              </button>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+              <button class="btn p" id="btnNovelSpinUp" type="button" ${n.busy ? "disabled" : ""}>${SPARKLE_SVG}${n.busy ? "Building Fractal Proof Cathedral…" : "Build Fractal Novel Cathedral"}</button>
+              <button class="btn" id="btnNovelSpinInstant" type="button" ${n.busy ? "disabled" : ""}>Instant offline blueprint</button>
+              ${nov ? `<button class="btn q" id="btnCloseNovelPitch" type="button">Hide architect</button>` : ""}
+            </div>
+          </section>
+        `
+        : "";
+
+    let boardHtml = "";
+    if (nov) {
+      const chs = nov.chapters || [];
+      const totalWords = chs.reduce((acc, c) => acc + Number(c.wovenStory?.wordCount || 0), 0);
+      const writtenCh = chs.filter((c) => c.wovenStory && c.wovenStory.chapters?.length).length;
+      const selIdx = Math.max(0, Math.min(n.selectedChapterIdx, chs.length - 1));
+      const activeCh = chs[selIdx];
+
+      const corkCards = chs
+        .map((c, idx) => {
+          const isWoven = Boolean(c.wovenStory && c.wovenStory.chapters?.length);
+          const isSpinning = n.weavingIdx === idx;
+          const beatsTxt = (c.plot?.beats || []).slice(0, 4).map((b) => `<li style="margin:2px 0;font-size:14px;color:var(--soft)">${esc(b.description)}</li>`).join("");
+          return `
+            <article class="plate cork-card ${idx === selIdx ? "active-ch" : ""} ${c.locked ? "locked-ch" : ""}" data-cidx="${idx}">
+              <div class="cork-meta">
+                <span class="eb" style="color:var(--claret)">Chapter ${esc(c.roman)}</span>
+                <span class="chip">${esc(c.medium === "screenplay" ? "Fountain Script" : "Prose")}</span>
+                <span class="chip">${esc(c.lens)}</span>
+                ${c.unreliableDiff?.enabled ? `<span class="chip" style="border-color:var(--claret);color:var(--claret)">Unreliable POV</span>` : ""}
+                ${c.locked ? `<span class="chip" style="color:var(--ink)">Locked</span>` : ""}
+              </div>
+              <div>
+                <h3 style="font-size:22px;margin:0">${esc(c.title)}</h3>
+                <p style="margin:3px 0 0;font-size:14.5px;color:var(--soft);font-style:italic">${esc(c.label)} · ${esc(c.styleId)}</p>
+              </div>
+              <div class="export-arrow">
+                <div class="eb" style="font-size:10px;color:var(--blue)">Boundary Export → Macro-World</div>
+                ${esc(c.boundaryExport)}
+              </div>
+              ${
+                c.unreliableDiff?.enabled
+                  ? `<div class="diff-callout"><strong>TrueProof vs. ToldProof:</strong> ${esc(c.unreliableDiff.toldDistortion)} <em>(Exposed in Ch. ${c.unreliableDiff.exposedInChapter + 1} via ${esc(c.unreliableDiff.betrayingProp)})</em></div>`
+                  : ""
+              }
+              ${
+                (c.offscreenTicks || []).length
+                  ? `<div class="offscreen-callout"><strong style="color:var(--blue)">Silent offscreen ticks:</strong> ${esc(c.offscreenTicks.join(" · "))}</div>`
+                  : ""
+              }
+              <ul style="margin:0;padding-left:18px">${beatsTxt}</ul>
+              <input class="cork-nudge-inp" data-cidx="${idx}" type="text" placeholder="Mid-book director note for Ch. ${esc(c.roman)} (e.g., force a quiet meal or unlikely truce)…" value="${esc(c.nudgeBlurb || "")}" style="min-height:38px;font-size:14px" />
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:4px">
+                <button class="btn p cork-weave-btn" data-cidx="${idx}" type="button" ${n.weavingIdx >= 0 ? "disabled" : ""}>${SPARKLE_SVG}${isSpinning ? "Weaving…" : isWoven ? "Re-weave" : "Weave chapter"}</button>
+                <button class="btn cork-read-btn" data-cidx="${idx}" type="button">${isWoven ? `Read (${c.wovenStory.wordCount} w)` : "Inspect"}</button>
+                <button class="btn q cork-reroll-btn" data-cidx="${idx}" type="button" ${c.locked ? "disabled" : ""}>🎲 Re-roll</button>
+                <button class="btn q cork-med-btn" data-cidx="${idx}" type="button" ${c.locked ? "disabled" : ""}>${c.medium === "screenplay" ? "→ Prose" : "→ Script"}</button>
+                <button class="btn q cork-lock-btn" data-cidx="${idx}" type="button">${c.locked ? "Unlock" : "Lock"}</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+
+      const ledgerRows = (nov.echoLedger || [])
+        .map(
+          (e) => `
+          <tr>
+            <td><strong>${esc(e.name)}</strong><br><span class="eb" style="font-size:10px">${esc(e.kind.replace("_", " "))}</span></td>
+            <td>Ch. ${e.plantedChapter + 1}</td>
+            <td style="color:var(--soft)">Dormant thru Ch. ${e.dormantThroughChapter + 1}</td>
+            <td style="color:var(--claret);font-weight:600">Ch. ${e.payoffChapter + 1}</td>
+            <td>${(e.semanticDrift || []).map((d) => `<strong>${esc(d.stage)}:</strong> ${esc(d.meaning)}`).join(" → ")}</td>
+          </tr>
+        `
+        )
+        .join("");
+
+      const retroHtml = (nov.retroSeeds || []).length
+        ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${nov.retroSeeds
+            .map(
+              (rs) => `
+              <div class="export-arrow">
+                <span class="eb">Insert into Ch. ${Number(rs.targetChapterIndex || 0) + 1} · echoes ${esc(rs.echoOf)} ${rs.applied ? "· APPLIED" : ""}</span><br>
+                <em>${esc(rs.insertionLine)}</em>
+              </div>
+            `
+            )
+            .join("")}</div>`
+        : `<p style="margin:8px 0 0;color:var(--soft);font-style:italic">After weaving or inspecting later chapters, run the Second-Draft Retro-Seeding Pass to slip subtle, Lean-safe foreshadowing lines back into Act I.</p>`;
+
+      let readerHtml = "";
+      if (activeCh) {
+        const ws = activeCh.wovenStory;
+        const isSc = activeCh.medium === "screenplay";
+        const bodyContent =
+          ws && ws.chapters?.length
+            ? ws.chapters
+                .map((seg, sIdx) =>
+                  (seg.paragraphs || [])
+                    .map((p, pIdx) => (isSc ? renderScreenplayParagraph(p, sIdx, pIdx, false) : `<p class="${sIdx === 0 && pIdx === 0 ? "cap" : ""}">${esc(p)}</p>`))
+                    .join("")
+                )
+                .join("")
+            : `<p style="color:var(--soft);font-style:italic">Chapter ${esc(activeCh.roman)} is formally proved in Lean 4 (${(activeCh.plot?.beats || []).length} verified beats) and ready to weave. Click <strong>Weave chapter</strong> on its Corkboard card above.</p>`;
+        readerHtml = `
+          <article class="plate leaf" style="margin-top:32px;padding:32px clamp(24px,8%,88px)">
+            <div class="eb" style="display:flex;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)">
+              <span>${esc(nov.title)} · Chapter ${esc(activeCh.roman)}</span>
+              <span>${esc(activeCh.medium === "screenplay" ? "FOUNTAIN SCREENPLAY" : "PROSE")} · ${esc(activeCh.lens)}</span>
+            </div>
+            <h2 style="text-align:center;font-size:clamp(26px,4vw,38px);font-style:italic;margin-top:30px">${esc(activeCh.title)}</h2>
+            <p style="text-align:center;color:var(--soft);margin:4px 0 24px">${esc(activeCh.label)} · ${esc(activeCh.boundaryExport)}</p>
+            <div class="${isSc ? "script-prose" : "prose"}">${bodyContent}</div>
+          </article>
+        `;
+      }
+
+      boardHtml = `
+        <section style="margin-top:32px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 28px;border-top:1px solid var(--line);padding-top:28px">
+          <div style="flex:1 1 360px">
+            <div class="eb" style="color:var(--blue)">${esc(nov.macroTopologyMeta?.name || nov.macroTopology)} · Waveform: ${esc(nov.waveform)} · Seed #${esc(nov.seed)}</div>
+            <h2 style="font-size:clamp(30px,4.5vw,42px);line-height:1.1;margin-top:6px">${esc(nov.title)}</h2>
+            <p style="margin:6px 0 0;color:var(--soft)">${writtenCh} of ${chs.length} chapters woven · ${totalWords.toLocaleString()} words (~${(totalWords / 275).toFixed(1)} book pages)</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+              <input id="novelTitleInput" type="text" value="${esc(nov.title)}" style="width:260px;min-height:40px" />
+              <button class="btn" id="btnNovelSetTitle" type="button">Set title</button>
+              <button class="btn" id="btnNovelGenTitles" type="button">${SPARKLE_SVG}Title ideas</button>
+            </div>
+            ${
+              n.titleIdeas.length
+                ? `<div class="title-pill-grid" style="margin-top:10px">${n.titleIdeas
+                    .map((t) => `<button class="title-pill nov-pick-title" data-title="${esc(t.title)}" type="button"><strong>${esc(t.title)}</strong><span class="eb" style="font-size:10px">${esc(t.angle)}</span></button>`)
+                    .join("")}</div>`
+                : ""
+            }
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button class="btn" id="btnNovelExportDocx" type="button">Word (.docx)</button>
+            <button class="btn" id="btnNovelExportPdf" type="button">PDF</button>
+            <button class="btn" id="btnNovelExportEpub" type="button">EPUB</button>
+            <button class="btn" id="btnNovelExportMd" type="button">Markdown</button>
+          </div>
+        </section>
+
+        <section style="margin-top:24px">
+          <div class="eb" style="margin-bottom:12px">Showrunner's Corkboard · lock, re-roll, nudge, or switch Prose ↔ Script per chapter</div>
+          <div class="corkboard">${corkCards}</div>
+        </section>
+
+        <section class="plate" style="margin-top:28px;padding:26px 28px">
+          <div class="eb" style="color:var(--blue)">Dormant Chekhov &amp; Semantic Drift Ledger</div>
+          <h3 style="font-size:24px;margin-top:4px">Objects &amp; floating phrases crossing chapters</h3>
+          <div style="overflow-x:auto;margin-top:12px">
+            <table class="t" style="min-width:600px">
+              <thead><tr><th>Conserved Motif</th><th>Planted</th><th>Dormant Guard</th><th>Detonation</th><th>Semantic Drift</th></tr></thead>
+              <tbody>${ledgerRows}</tbody>
+            </table>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+            <div><div class="eb">Chiastic Mirror</div><p style="margin:4px 0 0;font-size:15px">${esc(nov.rhymePlan?.chiasticMirror || "")}</p></div>
+            <div><div class="eb">Broken Symmetry (Rule of Three)</div><p style="margin:4px 0 0;font-size:15px">${esc(nov.rhymePlan?.ruleOfThree || "")}</p></div>
+          </div>
+        </section>
+
+        <section class="plate" style="margin-top:24px;padding:24px 28px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+            <div>
+              <div class="eb">Second-Draft Polish</div>
+              <h3 style="font-size:24px;margin-top:2px">Retro-Seeding Pass (Act II/III → Act I foreshadowing)</h3>
+            </div>
+            <div style="display:flex;gap:8px;margin-left:auto">
+              <button class="btn" id="btnRetroPropose" type="button" ${n.retroBusy ? "disabled" : ""}>${SPARKLE_SVG}${n.retroBusy ? "Scanning…" : "Propose echoes"}</button>
+              <button class="btn p" id="btnRetroApply" type="button" ${n.retroBusy ? "disabled" : ""}>Apply into Act I</button>
+            </div>
+          </div>
+          ${retroHtml}
+        </section>
+
+        ${readerHtml}
+      `;
+    }
+
+    return `
+      <div style="max-width:1280px;margin:0 auto;padding:44px var(--gut) 72px">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px">
+          <div style="flex:1 1 400px">
+            <div class="eb">WonderSlop v3 · Fractal Narrative Calculus</div>
+            <h1 style="font-size:46px;line-height:1.1;margin-top:8px">Novel Studio &amp; Showrunner's Corkboard</h1>
+            <p style="margin:8px 0 0;color:var(--soft);font-size:19px;max-width:64ch">Stories within stories with formal Boundary Exports, Unreliable Narrator Diffs, Dormant Chekhov Ledgers, Silent Offscreen Ticks, and multi-medium chapters.</p>
+          </div>
+          ${nov && !n.pitchOpen ? `<button class="btn p" id="btnOpenNovelPitch" type="button">+ New fractal novel</button>` : ""}
+        </div>
+        ${shelfHtml}
+        ${pitchPanelHtml}
+        ${boardHtml}
+      </div>
+    `;
+  }
+
+  function bindNovelEvents(root) {
+    const n = state.novel;
+    const openPitch = root.querySelector("#btnOpenNovelPitch");
+    if (openPitch) openPitch.onclick = () => { n.pitchOpen = true; renderCurrentView(); };
+    const closePitch = root.querySelector("#btnCloseNovelPitch");
+    if (closePitch) closePitch.onclick = () => { n.pitchOpen = false; renderCurrentView(); };
+
+    root.querySelectorAll(".novel-shelf-btn").forEach((b) => {
+      b.onclick = () => openNovelProject(b.dataset.nid);
+    });
+
+    const randBtn = root.querySelector("#btnNovelRandPitch");
+    if (randBtn) randBtn.onclick = rollRandomNovelPitch;
+
+    const blurbEl = root.querySelector("#novelBlurb");
+    if (blurbEl) blurbEl.oninput = () => { n.blurb = blurbEl.value; };
+    const topoEl = root.querySelector("#novelMacroTopo");
+    if (topoEl) topoEl.onchange = () => { n.macroTopology = topoEl.value; };
+    const wfEl = root.querySelector("#novelWaveform");
+    if (wfEl) wfEl.onchange = () => { n.waveform = wfEl.value; };
+    const chEl = root.querySelector("#novelChCount");
+    if (chEl) chEl.oninput = () => { n.chapterCount = Number(chEl.value); renderCurrentView(); };
+    const chaosEl = root.querySelector("#novelChaos");
+    if (chaosEl) chaosEl.oninput = () => { n.chaos = Number(chaosEl.value); renderCurrentView(); };
+
+    const togMM = root.querySelector("#btnNovMultiMed");
+    if (togMM) togMM.onclick = () => { n.multiMedium = !n.multiMedium; renderCurrentView(); };
+    const togUn = root.querySelector("#btnNovUnrel");
+    if (togUn) togUn.onclick = () => { n.enableUnreliable = !n.enableUnreliable; renderCurrentView(); };
+    const togOff = root.querySelector("#btnNovOffscreen");
+    if (togOff) togOff.onclick = () => { n.enableOffscreen = !n.enableOffscreen; renderCurrentView(); };
+
+    const spinBtn = root.querySelector("#btnNovelSpinUp");
+    if (spinBtn) spinBtn.onclick = () => runNovelSpinUp(false);
+    const spinInst = root.querySelector("#btnNovelSpinInstant");
+    if (spinInst) spinInst.onclick = () => runNovelSpinUp(true);
+
+    // Corkboard chapter controls
+    root.querySelectorAll(".cork-nudge-inp").forEach((inp) => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.cidx);
+        if (n.active?.chapters?.[idx]) n.active.chapters[idx].nudgeBlurb = inp.value;
+      };
+    });
+    root.querySelectorAll(".cork-weave-btn").forEach((b) => {
+      b.onclick = () => weaveCorkboardChapter(Number(b.dataset.cidx));
+    });
+    root.querySelectorAll(".cork-read-btn").forEach((b) => {
+      b.onclick = () => {
+        n.selectedChapterIdx = Number(b.dataset.cidx);
+        renderCurrentView();
+      };
+    });
+    root.querySelectorAll(".cork-reroll-btn").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.cidx);
+        const inp = root.querySelector(`.cork-nudge-inp[data-cidx="${idx}"]`);
+        rerollCorkboardChapter(idx, { nudgeBlurb: inp ? inp.value : "" });
+      };
+    });
+    root.querySelectorAll(".cork-med-btn").forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.cidx);
+        const cur = n.active?.chapters?.[idx]?.medium || "short_story";
+        rerollCorkboardChapter(idx, { medium: cur === "screenplay" ? "short_story" : "screenplay" });
+      };
+    });
+    root.querySelectorAll(".cork-lock-btn").forEach((b) => {
+      b.onclick = () => toggleCorkboardLock(Number(b.dataset.cidx));
+    });
+
+    // Title & Retro-seeding & Export
+    const setT = root.querySelector("#btnNovelSetTitle");
+    if (setT) {
+      setT.onclick = async () => {
+        const inp = root.querySelector("#novelTitleInput");
+        if (!inp || !n.active) return;
+        const res = await apiPost("/api/novel/title", { novelId: n.active.id, title: inp.value });
+        if (res.novel) {
+          n.active = res.novel;
+          await refreshNovelList();
+          showToast(`Novel title set to “${res.novel.title}”.`);
+          renderCurrentView();
+        }
+      };
+    }
+    const genT = root.querySelector("#btnNovelGenTitles");
+    if (genT) {
+      genT.onclick = async () => {
+        if (!n.active) return;
+        const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+        const res = await apiPost("/api/novel/title", { novelId: n.active.id, provider: ai.provider, model: ai.model, apiKey: ai.apiKey });
+        n.titleIdeas = res.titles || [];
+        renderCurrentView();
+      };
+    }
+    root.querySelectorAll(".nov-pick-title").forEach((b) => {
+      b.onclick = async () => {
+        if (!n.active) return;
+        const res = await apiPost("/api/novel/title", { novelId: n.active.id, title: b.dataset.title });
+        if (res.novel) {
+          n.active = res.novel;
+          n.titleIdeas = [];
+          await refreshNovelList();
+          renderCurrentView();
+        }
+      };
+    });
+
+    const rp = root.querySelector("#btnRetroPropose");
+    if (rp) rp.onclick = () => runNovelRetroSeed(false);
+    const ra = root.querySelector("#btnRetroApply");
+    if (ra) ra.onclick = () => runNovelRetroSeed(true);
+
+    const exDocx = root.querySelector("#btnNovelExportDocx");
+    if (exDocx) exDocx.onclick = () => exportActiveNovel("docx");
+    const exPdf = root.querySelector("#btnNovelExportPdf");
+    if (exPdf) exPdf.onclick = () => exportActiveNovel("pdf");
+    const exEpub = root.querySelector("#btnNovelExportEpub");
+    if (exEpub) exEpub.onclick = () => exportActiveNovel("epub");
+    const exMd = root.querySelector("#btnNovelExportMd");
+    if (exMd) exMd.onclick = () => exportActiveNovel("md");
+  }
+
   /* ---------- THEOREM LEDGER MODAL ---------- */
 
   async function openTheoremModal() {
@@ -4347,6 +5652,9 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     } else if (state.route === "new") {
       body.innerHTML = renderNewStoryView();
       bindNewStoryEvents(body);
+    } else if (state.route === "novel") {
+      body.innerHTML = renderNovelView();
+      bindNovelEvents(body);
     } else if (state.route === "draft") {
       body.innerHTML = renderDraftView();
       bindDraftEvents(body);
@@ -4403,13 +5711,14 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     window.addEventListener("hashchange", parseRouteFromHash);
 
     // Fetch initial backend state in parallel
-    const [worldsRes, theoremsRes, providersRes, classicsRes, voicesRes, libRes] = await Promise.all([
+    const [worldsRes, theoremsRes, providersRes, classicsRes, voicesRes, libRes, novelsRes] = await Promise.all([
       apiGet("/api/worlds"),
       apiGet("/api/theorems"),
       apiGet("/api/story/providers"),
       apiGet("/api/world/classics").catch(() => ({ classics: [] })),
       apiGet("/api/voice/list").catch(() => ({ voices: [] })),
       apiGet("/api/library/list").catch(() => ({ stories: [] })),
+      apiGet("/api/novel/list").catch(() => ({ novels: [] })),
     ]);
 
     state.worlds = worldsRes.worlds || [];
@@ -4418,6 +5727,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     state.classics = classicsRes.classics || [];
     state.customVoices = voicesRes.voices || [];
     state.libraryStories = libRes.stories || [];
+    state.novel.list = novelsRes.novels || [];
     if (providersRes.usage) state.usage = providersRes.usage;
 
     if (state.libraryStories.length) {
@@ -4451,7 +5761,7 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     // Set initial route from URL hash (defaults to Library Home)
     const rawHash = (window.location.hash || "#library").replace(/^#/, "");
     const [initialRoute] = rawHash.split("/");
-    const valid = ["library", "studio", "lab", "new", "draft", "classics", "voices", "model", "bind"];
+    const valid = ["library", "studio", "lab", "new", "novel", "draft", "classics", "voices", "model", "bind"];
     state.route = valid.includes(initialRoute) ? initialRoute : "library";
 
     // Render immediately, then pre-solve default world in background so Studio & Lab are instant

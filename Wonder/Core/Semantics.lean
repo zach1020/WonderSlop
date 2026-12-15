@@ -111,15 +111,27 @@ def vowForbidsAction (v : Vow) (act : Action) : Bool :=
     match v.kind, act with
     | .neverBetray target, .betray actor victim =>
         v.agent == actor && target == victim
+    | .neverBetray target, .steal actor victim _ =>
+        v.agent == actor && target == victim
+    | .neverBetray target, .blackmail actor victim _ =>
+        v.agent == actor && target == victim
     | .neverDeceive target, .deceive actor victim _ _ =>
         v.agent == actor && target == victim
     | .keepSecret fId, .confess actor _ f =>
+        v.agent == actor && fId == f
+    | .keepSecret fId, .exposePublicly actor f =>
         v.agent == actor && fId == f
     | .obeyLaw lId, .defyLaw actor l =>
         v.agent == actor && lId == l
     | .protectItem itId, .swap actor _ taken planted =>
         v.agent == actor && (itId == taken || itId == planted)
     | .protectItem itId, .useChekhov actor it _ _ =>
+        v.agent == actor && itId == it
+    | .protectItem itId, .give actor _ it =>
+        v.agent == actor && itId == it
+    | .protectItem itId, .hideItem actor it _ =>
+        v.agent == actor && itId == it
+    | .protectItem itId, .sabotage actor it _ =>
         v.agent == actor && itId == it
     | _, _ => false
 
@@ -266,6 +278,13 @@ def checkActionBlocked (s : WorldState) (act : Action) : Option String :=
         some s!"Unknown actor '{actor}'"
       else
         none
+  | .transmuteVow actor oldVowId _ _ =>
+      if !(agentInAporia s actor || structuralTension s >= 12) then
+        some "Vow metamorphosis requires Formal Aporia or high structural tension (>= 12)"
+      else if !(s.inner.vows.any (fun v => v.id == oldVowId && v.agent == actor && v.active)) then
+        some s!"No active vow '{oldVowId}' held by {actor} to transmute"
+      else
+        none
   | _ =>
       match blockingVow s act with
       | some v => some s!"Blocked by inviolable vow [{v.id}]: {v.label}"
@@ -396,7 +415,122 @@ def checkActionBlocked (s : WorldState) (act : Action) : Option String :=
                 let r := getRelation s.extra victim actor
                 if r.trust < 0 then some s!"{victim} already distrusts {actor}; no trust left to betray"
                 else none
+          | .give actor recipient itemId =>
+              if actor == recipient then some "Cannot give item to self"
+              else if !colocated s.env actor recipient then some s!"{actor} and {recipient} must be co-located to hand over item"
+              else
+                match getItem s.env itemId with
+                | none => some "Unknown item"
+                | some it =>
+                    if it.holder != .heldBy actor then some s!"{actor} does not hold {it.name}"
+                    else none
+          | .steal actor victim itemId =>
+              if actor == victim then some "Cannot steal from self"
+              else if !colocated s.env actor victim then some s!"{actor} and {victim} must be co-located"
+              else
+                match getItem s.env itemId with
+                | none => some "Unknown item"
+                | some it =>
+                    if it.holder != .heldBy victim then some s!"{victim} does not hold {it.name}"
+                    else none
+          | .hideItem actor itemId locId =>
+              match getAgentLoc s.env actor, getItem s.env itemId with
+              | some cur, some it =>
+                  if cur != locId then some s!"{actor} is not at {locId}"
+                  else if it.holder != .heldBy actor then some s!"{actor} does not hold {it.name}"
+                  else none
+              | _, _ => some "Unknown actor or item"
+          | .summon actor guest =>
+              if actor == guest then some "Cannot summon self"
+              else if colocated s.env actor guest then some s!"{guest} is already in the same room as {actor}"
+              else
+                match getAgentLoc s.env actor, getAgentLoc s.env guest with
+                | some la, some lg =>
+                    if !connected s.env la lg then some s!"No connected path for {guest} to reach {actor}"
+                    else none
+                | _, _ => some "Unknown actor or guest"
+          | .sabotage actor itemId factId =>
+              match getItem s.env itemId, getFact s.env factId with
+              | some it, some fv =>
+                  if it.holder != .heldBy actor then some s!"{actor} does not hold {it.name}"
+                  else if !fv then some s!"Fact '{factId}' is already false"
+                  else none
+              | _, _ => some "Unknown item or fact"
+          | .catalyst actor locId factId _ =>
+              match getAgentLoc s.env actor, getFact s.env factId with
+              | some cur, some fv =>
+                  if cur != locId then some s!"{actor} is not at {locId}"
+                  else if fv then some s!"Catalyst fact '{factId}' has already occurred"
+                  else none
+              | _, _ => some "Unknown actor or fact"
+          | .eavesdrop actor target factId =>
+              if actor == target then some "Cannot eavesdrop on self"
+              else if colocated s.env actor target then some "Use observe/confess when already in the same room"
+              else
+                match getAgentLoc s.env actor, getAgentLoc s.env target, getBelief s.inner target factId with
+                | some la, some lt, some tv =>
+                    if !connected s.env la lt then some s!"{actor} is too far to eavesdrop on {target}"
+                    else if getBelief s.inner actor factId == some tv && getMetaBelief s.inner actor target factId == some tv then
+                      some s!"{actor} already knows {target}'s take on '{factId}'"
+                    else none
+                | _, _, _ => some "Cannot eavesdrop without connected target belief"
+          | .misread actor subject factId wrongVal =>
+              if actor == subject then some "Cannot misread self"
+              else if !colocated s.env actor subject then some s!"{actor} and {subject} must be co-located"
+              else
+                match getFact s.env factId with
+                | none => some s!"Unknown fact '{factId}'"
+                | some realVal =>
+                    if realVal == wrongVal then some "Misread must produce a mistaken conclusion"
+                    else if getBelief s.inner actor factId == some wrongVal then
+                      some s!"{actor} already holds that mistaken impression"
+                    else none
+          | .forgive actor other =>
+              if actor == other then some "Cannot forgive self"
+              else if !colocated s.env actor other then some s!"{actor} and {other} must be co-located"
+              else
+                let r := getRelation s.extra actor other
+                if r.trust >= 2 && r.suspicion <= 1 then some s!"No rift remains between {actor} and {other}"
+                else none
+          | .blackmail actor victim factId =>
+              if actor == victim then some "Cannot blackmail self"
+              else if !colocated s.env actor victim then some s!"{actor} and {victim} must be co-located"
+              else
+                match getFact s.env factId, getBelief s.inner actor factId with
+                | some true, some true =>
+                    let r := getRelation s.extra victim actor
+                    if r.debt >= 6 then some s!"{victim} is already maximally indebted to {actor}"
+                    else none
+                | _, _ => some s!"{actor} lacks verified leverage on '{factId}'"
+          | .exposePublicly actor factId =>
+              match getAgentLoc s.env actor, getBelief s.inner actor factId with
+              | some cur, some av =>
+                  let audience := s.agents.filter (fun ag =>
+                    ag.id != actor && getAgentLoc s.env ag.id == some cur && getBelief s.inner ag.id factId != some av)
+                  if audience.isEmpty then some "No uninformed listeners in the room to expose this to"
+                  else none
+              | _, _ => some "Actor has no belief to expose"
+          | .tempt actor target _factId =>
+              if actor == target then some "Cannot tempt self"
+              else if !colocated s.env actor target then some s!"{actor} and {target} must be co-located"
+              else
+                let r := getRelation s.extra target actor
+                if r.desire >= 5 then some s!"{target} is already fully drawn to {actor}"
+                else none
+          | .shareMeal actor partner =>
+              if actor == partner then some "Cannot share a meal with self"
+              else if !colocated s.env actor partner then some s!"{actor} and {partner} must be co-located"
+              else none
+          | .linger actor locId =>
+              match getAgentLoc s.env actor with
+              | some cur => if cur == locId then none else some s!"{actor} is not at {locId}"
+              | none => some s!"Unknown actor '{actor}'"
+          | .confideTrivial actor listener =>
+              if actor == listener then some "Cannot confide in self"
+              else if !colocated s.env actor listener then some s!"{actor} and {listener} must be co-located"
+              else none
           | .supplement .. => none
+          | .transmuteVow .. => none
 
 def legalAction (s : WorldState) (act : Action) : Bool :=
   (checkActionBlocked s act).isNone
@@ -501,6 +635,106 @@ def applyAction (s : WorldState) (act : Action) : WorldState :=
         { r with trust := r.trust - 2 })
       let extra3 := bumpOppositions extra2 3 (invertFlag := true)
       { s with step := nextStep, extra := extra3 }
+  | .give actor recipient itemId =>
+      let env' := setItemHolder s.env itemId (.heldBy recipient) (unhide := true)
+      let extra1 := updateRelation s.extra recipient actor (fun r =>
+        { r with trust := r.trust + 3, suspicion := r.suspicion - 1, debt := r.debt + 2 })
+      let extra2 := updateRelation extra1 actor recipient (fun r =>
+        { r with trust := r.trust + 1 })
+      { s with step := nextStep, env := env', extra := extra2 }
+  | .steal actor victim itemId =>
+      -- Unilateral covert theft: linear conservation preserved, victim's belief untouched!
+      let env' := setItemHolder s.env itemId (.heldBy actor) (unhide := false)
+      let extra1 := updateRelation s.extra actor victim (fun r => { r with suspicion := r.suspicion + 2 })
+      let extra2 := bumpOppositions extra1 2 (invertFlag := true)
+      { s with step := nextStep, env := env', extra := extra2 }
+  | .hideItem actor itemId locId =>
+      let env' := { s.env with
+        items := s.env.items.map (fun it =>
+          if it.id == itemId then { it with holder := .atLoc locId, hidden := true } else it) }
+      let extra' := bumpOppositions s.extra 1
+      { s with step := nextStep, env := env', extra := extra' }
+  | .summon actor guest =>
+      match getAgentLoc s.env actor with
+      | some dest =>
+          let env' := setAgentLoc s.env guest dest
+          let extra' := updateRelation s.extra guest actor (fun r => { r with suspicion := r.suspicion + 1 })
+          { s with step := nextStep, env := env', extra := extra' }
+      | none => { s with step := nextStep }
+  | .sabotage actor itemId factId =>
+      let env1 := setItemHolder s.env itemId (.consumed actor) (unhide := true)
+      let env2 := setFact env1 factId false
+      let inner' := setBelief s.inner actor factId false
+      let extra' := bumpOppositions s.extra 3 (invertFlag := true)
+      { s with step := nextStep, env := env2, inner := inner', extra := extra' }
+  | .catalyst _actor locId factId _ =>
+      let env' := setFact s.env factId true
+      let present := s.agents.filter (fun ag => getAgentLoc s.env ag.id == some locId)
+      let inner' := present.foldl (fun acc ag => setBelief acc ag.id factId true) s.inner
+      let extra' := bumpOppositions s.extra 2
+      { s with step := nextStep, env := env', inner := inner', extra := extra' }
+  | .eavesdrop actor target factId =>
+      match getBelief s.inner target factId with
+      | some tv =>
+          let inner1 := setBelief s.inner actor factId tv
+          let inner2 := setMetaBelief inner1 actor target factId tv
+          let extra' := updateRelation s.extra actor target (fun r => { r with suspicion := r.suspicion + 2 })
+          { s with step := nextStep, inner := inner2, extra := extra' }
+      | none => { s with step := nextStep }
+  | .misread actor subject factId wrongVal =>
+      let inner1 := setBelief s.inner actor factId wrongVal
+      let inner2 := setMetaBelief inner1 actor subject factId wrongVal
+      let extra' := updateRelation s.extra actor subject (fun r => { r with suspicion := r.suspicion + 2 })
+      { s with step := nextStep, inner := inner2, extra := extra' }
+  | .forgive actor other =>
+      let extra1 := updateRelation s.extra actor other (fun r =>
+        { r with trust := if r.trust < 0 then 2 else r.trust + 2, suspicion := if r.suspicion > 1 then r.suspicion - 2 else 0 })
+      let extra2 := updateRelation extra1 other actor (fun r =>
+        { r with trust := r.trust + 2, debt := if r.debt > 0 then r.debt - 1 else 0 })
+      let extra3 := bumpOppositions extra2 (-2)
+      { s with step := nextStep, extra := extra3 }
+  | .blackmail actor victim factId =>
+      let inner1 := setMetaBelief s.inner victim actor factId true
+      let extra1 := updateRelation s.extra victim actor (fun r =>
+        { r with trust := r.trust - 3, suspicion := r.suspicion + 3, debt := r.debt + 4 })
+      let extra2 := bumpOppositions extra1 3
+      { s with step := nextStep, inner := inner1, extra := extra2 }
+  | .exposePublicly actor factId =>
+      match getAgentLoc s.env actor, getBelief s.inner actor factId with
+      | some cur, some av =>
+          let audience := s.agents.filter (fun ag => ag.id != actor && getAgentLoc s.env ag.id == some cur)
+          let inner' := audience.foldl (fun acc ag =>
+            let i1 := setBelief acc ag.id factId av
+            setMetaBelief i1 ag.id actor factId av) s.inner
+          let extra' := bumpOppositions s.extra 3
+          { s with step := nextStep, inner := inner', extra := extra' }
+      | _, _ => { s with step := nextStep }
+  | .tempt actor target factId =>
+      let extra1 := updateRelation s.extra target actor (fun r =>
+        { r with desire := r.desire + 3, trust := r.trust + 1, suspicion := if r.suspicion > 0 then r.suspicion - 1 else 0 })
+      let inner' :=
+        match getBelief s.inner actor factId with
+        | some av => setMetaBelief s.inner target actor factId av
+        | none => s.inner
+      { s with step := nextStep, inner := inner', extra := extra1 }
+  | .shareMeal actor partner =>
+      -- Negative-space human warmth beat: deepens trust & lowers suspicion so future turns hurt more!
+      let extra1 := updateRelation s.extra actor partner (fun r =>
+        { r with trust := r.trust + 2, desire := r.desire + 1, suspicion := if r.suspicion > 0 then r.suspicion - 1 else 0 })
+      let extra2 := updateRelation extra1 partner actor (fun r =>
+        { r with trust := r.trust + 2, desire := r.desire + 1, suspicion := if r.suspicion > 0 then r.suspicion - 1 else 0 })
+      let extra3 := bumpOppositions extra2 (-1)
+      { s with step := nextStep, extra := extra3 }
+  | .linger _actor _locId =>
+      -- Breathing-room pause: softens opposition tension slightly so the novel's tension waveform breathes.
+      let extra' := bumpOppositions s.extra (-1)
+      { s with step := nextStep, extra := extra' }
+  | .confideTrivial actor listener =>
+      let extra1 := updateRelation s.extra listener actor (fun r =>
+        { r with trust := r.trust + 2, suspicion := if r.suspicion > 0 then r.suspicion - 1 else 0 })
+      let extra2 := updateRelation extra1 actor listener (fun r =>
+        { r with trust := r.trust + 1 })
+      { s with step := nextStep, extra := extra2 }
   | .supplement actor lawId label newFact =>
       -- Derridean Supplement: re-inscribes the symbolic frame, suspending the deadlocked law and introducing a mediating signifier.
       let env1 := setFact s.env newFact true
@@ -518,6 +752,22 @@ def applyAction (s : WorldState) (act : Action) : WorldState :=
         oppositions := extra1.oppositions.map (fun op => { op with tension := op.tension / 2, inverted := true })
       }
       { s with step := nextStep, env := env1, inner := inner1, extra := extra2 }
+  | .transmuteVow actor oldVowId newKind newLabel =>
+      -- Proof-Gated Vow Metamorphosis: under Formal Aporia / extreme tension, an old vow legally transforms into a new character axiom!
+      let deactivated := s.inner.vows.map (fun v =>
+        if v.id == oldVowId && v.agent == actor then { v with active := false } else v)
+      let evolved : Vow := {
+        id := s!"{oldVowId}_evo_{nextStep}"
+        agent := actor
+        kind := newKind
+        label := newLabel
+        active := true
+      }
+      let inner' := { s.inner with vows := deactivated ++ [evolved] }
+      let extra' := { s.extra with
+        oppositions := s.extra.oppositions.map (fun op => { op with tension := op.tension / 2, inverted := true })
+      }
+      { s with step := nextStep, inner := inner', extra := extra' }
 
 /-! ## Formal Inductive Proof-Term Relation (Curry-Howard for Plot) -/
 

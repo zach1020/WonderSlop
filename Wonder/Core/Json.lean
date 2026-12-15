@@ -41,6 +41,24 @@ def vowKindToJson : VowKind → String
   | .protectItem i => jObj [("kind", jStr "protectItem"), ("target", jStr i)]
   | .mustAvenge f => jObj [("kind", jStr "mustAvenge"), ("target", jStr f)]
 
+def vowKindToWire : VowKind → String
+  | .neverBetray t => s!"neverBetray:{t}"
+  | .neverDeceive t => s!"neverDeceive:{t}"
+  | .keepSecret f => s!"keepSecret:{f}"
+  | .obeyLaw l => s!"obeyLaw:{l}"
+  | .protectItem i => s!"protectItem:{i}"
+  | .mustAvenge f => s!"mustAvenge:{f}"
+
+def parseVowKindWire (s : String) : Option VowKind :=
+  match s.splitOn ":" with
+  | ["neverBetray", t] => some (.neverBetray t)
+  | ["neverDeceive", t] => some (.neverDeceive t)
+  | ["keepSecret", f] => some (.keepSecret f)
+  | ["obeyLaw", l] => some (.obeyLaw l)
+  | ["protectItem", i] => some (.protectItem i)
+  | ["mustAvenge", f] => some (.mustAvenge f)
+  | _ => none
+
 def actionToWire (act : Action) : String :=
   match act with
   | .move a l => s!"move|{a}|{l}"
@@ -56,7 +74,23 @@ def actionToWire (act : Action) : String :=
   | .enforceLaw a l t => s!"enforceLaw|{a}|{l}|{t}"
   | .forgePact a p => s!"forgePact|{a}|{p}"
   | .betray a v => s!"betray|{a}|{v}"
+  | .give a r it => s!"give|{a}|{r}|{it}"
+  | .steal a v it => s!"steal|{a}|{v}|{it}"
+  | .hideItem a it loc => s!"hideItem|{a}|{it}|{loc}"
+  | .summon a g => s!"summon|{a}|{g}"
+  | .sabotage a it f => s!"sabotage|{a}|{it}|{f}"
+  | .catalyst a loc f lbl => s!"catalyst|{a}|{loc}|{f}|{lbl}"
+  | .eavesdrop a t f => s!"eavesdrop|{a}|{t}|{f}"
+  | .misread a subj f b => s!"misread|{a}|{subj}|{f}|{if b then "true" else "false"}"
+  | .forgive a o => s!"forgive|{a}|{o}"
+  | .blackmail a v f => s!"blackmail|{a}|{v}|{f}"
+  | .exposePublicly a f => s!"exposePublicly|{a}|{f}"
+  | .tempt a t f => s!"tempt|{a}|{t}|{f}"
+  | .shareMeal a p => s!"shareMeal|{a}|{p}"
+  | .linger a l => s!"linger|{a}|{l}"
+  | .confideTrivial a l => s!"confideTrivial|{a}|{l}"
   | .supplement a l lbl nf => s!"supplement|{a}|{l}|{lbl}|{nf}"
+  | .transmuteVow a ov nk nl => s!"transmuteVow|{a}|{ov}|{vowKindToWire nk}|{nl}"
 
 def parseBool (s : String) : Bool :=
   s == "true" || s == "1"
@@ -76,7 +110,24 @@ def parseActionWire (wire : String) : Option Action :=
   | ["enforceLaw", a, l, t] => some (.enforceLaw a l t)
   | ["forgePact", a, p] => some (.forgePact a p)
   | ["betray", a, v] => some (.betray a v)
+  | ["give", a, r, it] => some (.give a r it)
+  | ["steal", a, v, it] => some (.steal a v it)
+  | ["hideItem", a, it, loc] => some (.hideItem a it loc)
+  | ["summon", a, g] => some (.summon a g)
+  | ["sabotage", a, it, f] => some (.sabotage a it f)
+  | ["catalyst", a, loc, f, lbl] => some (.catalyst a loc f lbl)
+  | ["eavesdrop", a, t, f] => some (.eavesdrop a t f)
+  | ["misread", a, subj, f, b] => some (.misread a subj f (parseBool b))
+  | ["forgive", a, o] => some (.forgive a o)
+  | ["blackmail", a, v, f] => some (.blackmail a v f)
+  | ["exposePublicly", a, f] => some (.exposePublicly a f)
+  | ["tempt", a, t, f] => some (.tempt a t f)
+  | ["shareMeal", a, p] => some (.shareMeal a p)
+  | ["linger", a, l] => some (.linger a l)
+  | ["confideTrivial", a, l] => some (.confideTrivial a l)
   | ["supplement", a, l, lbl, nf] => some (.supplement a l lbl nf)
+  | ["transmuteVow", a, ov, nkStr, nl] =>
+      (parseVowKindWire nkStr).map (fun nk => .transmuteVow a ov nk nl)
   | _ => none
 
 def parseMutationWire (wire : String) : Option Wonder.Engine.Mutation :=

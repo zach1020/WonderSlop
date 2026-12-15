@@ -86,6 +86,10 @@ def list_worlds() -> Dict[str, Any]:
                         "subtitle": meta.get("subtitle", "Custom Prompt-Synthesized World"),
                         "philosophicalFrame": meta.get("philosophicalFrame", ""),
                         "recommendedStyle": meta.get("recommendedStyle", "calvino_modernist"),
+                        "topology": meta.get("topology", "split"),
+                        "imageryPalette": meta.get("imageryPalette", {}),
+                        "characterVoices": meta.get("characterVoices", {}),
+                        "directorSpec": meta.get("directorSpec", {}),
                         "userPrompt": meta.get("userPrompt", ""),
                         "suggestedPropositions": meta.get("suggestedPropositions", []),
                         "isDraftContinuation": bool(meta.get("isDraftContinuation", False)),
@@ -124,10 +128,19 @@ def solve_world(
     top_k: int = 5,
     allow_supplements: Optional[bool] = None,
     mutations: Optional[List[str]] = None,
+    seed: int = 0,
+    chaos: int = 0,
+    lens: str = "balanced",
+    require_kinds: Optional[List[str]] = None,
+    waveform: str = "flat",
 ) -> Dict[str, Any]:
-    depth = max(1, min(8, int(depth)))
+    depth = max(1, min(10, int(depth)))
     beam = max(4, min(40, int(beam)))
     top_k = max(1, min(8, int(top_k)))
+    seed = max(0, int(seed or 0))
+    chaos = max(0, min(100, int(chaos or 0)))
+    lens = str(lens or "balanced").strip().lower()
+    waveform = str(waveform or "flat").strip().lower()
     args = [
         "--solve",
         *_world_file_args(world_id),
@@ -137,13 +150,55 @@ def solve_world(
         str(beam),
         "--topk",
         str(top_k),
+        "--seed",
+        str(seed),
+        "--chaos",
+        str(chaos),
+        "--lens",
+        lens,
+        "--waveform",
+        waveform,
     ]
+    for rk in require_kinds or []:
+        if isinstance(rk, str) and rk.strip():
+            args.extend(["--require", rk.strip()])
     if allow_supplements is True:
         args.append("--allow-supplements")
     elif allow_supplements is False:
         args.append("--no-supplements")
     args.extend(_encode_mutations(mutations))
-    return _run_lean(args, timeout=20.0)
+    return _run_lean(args, timeout=25.0)
+
+
+def run_offscreen_ticks(
+    world_id: str,
+    ticks: int = 2,
+    exclude_agents: Optional[List[str]] = None,
+    seed: int = 17,
+    chaos: int = 55,
+    allow_supplements: Optional[bool] = None,
+    mutations: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Runs silent Lean-legal transitions by offstage characters so the world evolves behind the POV's back."""
+    args = [
+        "--offscreen",
+        *_world_file_args(world_id),
+        "--ticks",
+        str(max(1, min(6, int(ticks)))),
+        "--seed",
+        str(max(1, int(seed or 17))),
+        "--chaos",
+        str(max(0, min(100, int(chaos or 55)))),
+    ]
+    for ex in exclude_agents or []:
+        if isinstance(ex, str) and ex.strip():
+            args.extend(["--exclude", ex.strip()])
+    if allow_supplements is True:
+        args.append("--allow-supplements")
+    elif allow_supplements is False:
+        args.append("--no-supplements")
+    args.extend(_encode_mutations(mutations))
+    return _run_lean(args, timeout=15.0)
 
 
 def step_world(

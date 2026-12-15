@@ -47,7 +47,25 @@ def describeAction (s : WorldState) (act : Action) : String :=
   | .enforceLaw a lid tgt => s!"{aName a} enforces [{lawName lid}] against {aName tgt}"
   | .forgePact a p => s!"{aName a} and {aName p} forge a binding pact"
   | .betray a v => s!"PERIPETEIA — {aName a} betrays {aName v}"
+  | .give a r it => s!"{aName a} hands {iName it} over to {aName r}"
+  | .steal a v it => s!"{aName a} covertly steals {iName it} from {aName v}"
+  | .hideItem a it loc => s!"{aName a} conceals {iName it} in {lName loc}"
+  | .summon a g => s!"{aName a} pulls {aName g} into the room"
+  | .sabotage a it fid => s!"{aName a} sabotages {iName it}, undoing: {fName fid}"
+  | .catalyst _a loc fid lbl => s!"CATALYST ({lName loc}) — {lbl} [{fName fid}]"
+  | .eavesdrop a t fid => s!"{aName a} eavesdrops on {aName t} from next door: {fName fid}"
+  | .misread a subj fid val =>
+      let polarity := if val then "true" else "false"
+      s!"MISREAD — {aName a} mistakenly concludes from {aName subj} ({polarity}): {fName fid}"
+  | .forgive a o => s!"{aName a} forgives {aName o}, breaking the hostility"
+  | .blackmail a v fid => s!"{aName a} leverages a secret against {aName v}: {fName fid}"
+  | .exposePublicly a fid => s!"PUBLIC EXPOSURE — {aName a} reveals to everyone present: {fName fid}"
+  | .tempt a t fid => s!"{aName a} tempts {aName t} over: {fName fid}"
+  | .shareMeal a p => s!"QUIET BREATH — {aName a} and {aName p} share a quiet meal / drink together"
+  | .linger a loc => s!"NEGATIVE SPACE — {aName a} lingers in {lName loc}, taking in the stillness"
+  | .confideTrivial a l => s!"WARMTH — {aName a} confides an ordinary vulnerability to {aName l}"
   | .supplement a lid label _ => s!"DERRIDEAN SUPPLEMENT — {aName a} reframes [{lawName lid}] via «{label}»"
+  | .transmuteVow a _ _ newLbl => s!"VOW METAMORPHOSIS — {aName a} outgrows an old oath under pressure: «{newLbl}»"
 
 /-- Generates all structurally meaningful candidate actions in state `s`
     (both legal and interestingly blocked ones, so we can report why plot holes were stopped). -/
@@ -165,7 +183,145 @@ def candidateActions (s : WorldState) : List Action :=
       agentIds.filterMap (fun v =>
         if a != v then some (.betray a v) else none))
 
-  -- 7. Derridean Supplement: reframe an active law under Aporia / high tension
+  -- 7. Expanded Environment, Epistemic, Social & Catalyst Actions
+  let gives : List Action :=
+    agentIds.flatMap (fun a =>
+      let heldByA := s.env.items.filter (fun it => it.holder == .heldBy a)
+      agentIds.flatMap (fun r =>
+        if a == r || !colocated s.env a r then []
+        else heldByA.map (fun it => .give a r it.id)))
+
+  let steals : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.flatMap (fun v =>
+        if a == v || !colocated s.env a v then []
+        else
+          let heldByV := s.env.items.filter (fun it => it.holder == .heldBy v)
+          heldByV.map (fun it => .steal a v it.id)))
+
+  let hides : List Action :=
+    agentIds.flatMap (fun a =>
+      match getAgentLoc s.env a with
+      | none => []
+      | some cur =>
+          let heldByA := s.env.items.filter (fun it => it.holder == .heldBy a)
+          heldByA.map (fun it => .hideItem a it.id cur))
+
+  let summons : List Action :=
+    agentIds.flatMap (fun a =>
+      match getAgentLoc s.env a with
+      | none => []
+      | some la =>
+          agentIds.filterMap (fun g =>
+            if a == g then none
+            else
+              match getAgentLoc s.env g with
+              | some lg => if la != lg && connected s.env la lg then some (.summon a g) else none
+              | none => none))
+
+  let sabotages : List Action :=
+    agentIds.flatMap (fun a =>
+      let heldByA := s.env.items.filter (fun it => it.holder == .heldBy a)
+      let trueFacts := (s.env.facts.filterMap (fun p => if p.2 then some p.1 else none)).take 2
+      heldByA.flatMap (fun it => trueFacts.map (fun fid => .sabotage a it.id fid)))
+
+  let catalysts : List Action :=
+    let locLabel (id : String) : String :=
+      match s.env.locations.find? (fun l => l.id == id) with
+      | some l => l.name
+      | none => id
+    let falseFacts := (s.env.facts.filterMap (fun p => if !p.2 then some p.1 else none)).take 2
+    (agentIds.take 3).flatMap (fun a =>
+      match getAgentLoc s.env a with
+      | none => []
+      | some cur =>
+          falseFacts.map (fun fid => .catalyst a cur fid s!"Sudden turn in {locLabel cur}"))
+
+  let eavesdrops : List Action :=
+    agentIds.flatMap (fun a =>
+      match getAgentLoc s.env a with
+      | none => []
+      | some la =>
+          agentIds.flatMap (fun t =>
+            if a == t then []
+            else
+              match getAgentLoc s.env t with
+              | some lt =>
+                  if la == lt || !connected s.env la lt then []
+                  else
+                    factIds.filterMap (fun fid =>
+                      match getBelief s.inner t fid with
+                      | some tv =>
+                          if getBelief s.inner a fid != some tv then some (.eavesdrop a t fid) else none
+                      | none => none)
+              | none => []))
+
+  let misreads : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.flatMap (fun subj =>
+        if a == subj || !colocated s.env a subj then []
+        else
+          (factIds.take 3).filterMap (fun fid =>
+            match getFact s.env fid with
+            | some rv =>
+                let wrong := !rv
+                if getBelief s.inner a fid != some wrong then some (.misread a subj fid wrong) else none
+            | none => none)))
+
+  let forgives : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.filterMap (fun o =>
+        if a != o && colocated s.env a o then
+          let r := getRelation s.extra a o
+          if r.trust < 2 || r.suspicion >= 2 then some (.forgive a o) else none
+        else none))
+
+  let blackmails : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.flatMap (fun v =>
+        if a == v || !colocated s.env a v then []
+        else
+          factIds.filterMap (fun fid =>
+            match getFact s.env fid, getBelief s.inner a fid with
+            | some true, some true => some (.blackmail a v fid)
+            | _, _ => none)))
+
+  let exposes : List Action :=
+    agentIds.flatMap (fun a =>
+      match getAgentLoc s.env a with
+      | none => []
+      | some cur =>
+          factIds.filterMap (fun fid =>
+            match getBelief s.inner a fid with
+            | some av =>
+                let hasAudience := s.agents.any (fun ag =>
+                  ag.id != a && getAgentLoc s.env ag.id == some cur && getBelief s.inner ag.id fid != some av)
+                if hasAudience then some (.exposePublicly a fid) else none
+            | none => none))
+
+  let tempts : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.flatMap (fun t =>
+        if a == t || !colocated s.env a t then []
+        else
+          (factIds.take 2).map (fun fid => .tempt a t fid)))
+
+  -- 7b. Negative-Space / Human-Scale Breathing Beats
+  let meals : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.filterMap (fun p =>
+        if a < p && colocated s.env a p then some (.shareMeal a p) else none))
+
+  let lingers : List Action :=
+    (agentIds.take 2).filterMap (fun a =>
+      (getAgentLoc s.env a).map (fun loc => .linger a loc))
+
+  let confides : List Action :=
+    agentIds.flatMap (fun a =>
+      agentIds.filterMap (fun l =>
+        if a != l && colocated s.env a l then some (.confideTrivial a l) else none))
+
+  -- 8. Derridean Supplement & Proof-Gated Vow Metamorphosis under Aporia / High Tension
   let supplements : List Action :=
     if !s.allowSupplements then []
     else
@@ -177,8 +333,26 @@ def candidateActions (s : WorldState) : List Action :=
         activeLaws.map (fun l =>
           .supplement ag.id l.id s!"Deconstruct {l.name}" s!"reframed_{l.id}"))
 
-  swaps ++ chekhovs ++ defies ++ enforces ++ realizes ++ betrays ++
-  confesses ++ deceives ++ observes ++ deduces ++ takes ++ pacts ++ supplements ++ moves
+  let vowTransmutes : List Action :=
+    if !s.allowSupplements then []
+    else
+      let agentLabel (id : String) : String :=
+        match s.agents.find? (fun a => a.id == id) with
+        | some a => a.name
+        | none => id
+      s.inner.vows.filterMap (fun v =>
+        if !v.active then none
+        else if !(agentInAporia s v.agent || structuralTension s >= 12) then none
+        else
+          match agentIds.find? (fun x => x != v.agent) with
+          | some ally =>
+              some (.transmuteVow v.agent v.id (.neverBetray ally) s!"Swear a new loyalty to {agentLabel ally}")
+          | none => none)
+
+  swaps ++ chekhovs ++ exposes ++ steals ++ blackmails ++ defies ++ enforces ++ realizes ++ betrays ++
+  gives ++ summons ++ eavesdrops ++ misreads ++ forgives ++ tempts ++ hides ++ sabotages ++ catalysts ++
+  confesses ++ deceives ++ observes ++ deduces ++ takes ++ pacts ++
+  meals ++ confides ++ lingers ++ vowTransmutes ++ supplements ++ moves
 
 /-- Legal next actions from state `s`. -/
 def legalActions (s : WorldState) : List Action :=
@@ -226,6 +400,22 @@ def beatTags (s s' : WorldState) (act : Action) : List String :=
     | .supplement .. => ["DERRIDEAN SUPPLEMENT"]
     | .deceive .. => ["IRONY SPIKE"]
     | .deduce .. => ["THEORY OF MIND"]
+    | .give .. => ["GENEROUS HANDOFF"]
+    | .steal .. => ["COVERT THEFT"]
+    | .hideItem .. => ["HIDDEN CACHE"]
+    | .summon .. => ["SCENE COLLISION"]
+    | .sabotage .. => ["SABOTAGE"]
+    | .catalyst .. => ["WORLD CATALYST"]
+    | .eavesdrop .. => ["EAVESDROP"]
+    | .misread .. => ["COMIC MISREAD"]
+    | .forgive .. => ["RECONCILIATION"]
+    | .blackmail .. => ["BLACKMAIL"]
+    | .exposePublicly .. => ["PUBLIC EXPOSURE"]
+    | .tempt .. => ["TEMPTATION"]
+    | .shareMeal .. => ["NEGATIVE SPACE", "WARMTH"]
+    | .linger .. => ["NEGATIVE SPACE"]
+    | .confideTrivial .. => ["NEGATIVE SPACE", "HUMAN CONNECTION"]
+    | .transmuteVow .. => ["VOW METAMORPHOSIS"]
     | _ => []
   let t2 := if !inAporia s && inAporia s' then ["APORIA TRIGGERED"] else []
   let t3 := if dramaticIrony s' > dramaticIrony s + 1 then ["IRONY RISING"]
@@ -233,32 +423,153 @@ def beatTags (s s' : WorldState) (act : Action) : List String :=
             else []
   t1 ++ t2 ++ t3
 
-/-- Scores the dramatic novelty / surprise / structural weight of a single beat. -/
-def beatEnergy (s s' : WorldState) (act : Action) : Int :=
+/-- Deterministic pure hash for seeded stochastic search (`chaos = 0` returns `0`). -/
+def actionNoise (seed step : Nat) (tag : String) (chaos : Nat) : Int :=
+  if chaos == 0 then 0
+  else
+    let h0 : Nat := (seed * 2654435761 + step * 40503 + 17) % 2147483647
+    let h := tag.toList.foldl (fun acc c => (acc * 131 + c.toNat + 7) % 2147483647) h0
+    let span := (chaos * 2) / 5 + 1  -- up to ±20..40 pts at high chaos
+    let modVal := h % (span * 2 + 1)
+    (modVal : Int) - (span : Int)
+
+/-- Lens-specific bonus weights so each Dramatic Lens explores genuinely different plot shapes! -/
+def lensBonus (lens : String) (act : Action) : Int :=
+  match lens with
+  | "farce" =>
+      match act with
+      | .misread .. => 14
+      | .eavesdrop .. => 13
+      | .summon .. => 12
+      | .swap .. => 11
+      | .hideItem .. => 10
+      | .exposePublicly .. => 12
+      | .steal .. => 9
+      | .deceive .. => 8
+      | .defyLaw .. | .enforceLaw .. => -6
+      | _ => 0
+  | "ensemble" =>
+      match act with
+      | .summon .. => 14
+      | .exposePublicly .. => 14
+      | .forgive .. => 11
+      | .forgePact .. => 10
+      | .tempt .. => 10
+      | .blackmail .. => 9
+      | .give .. => 9
+      | .confess .. => 8
+      | .move .. => 6
+      | _ => 0
+  | "heist" =>
+      match act with
+      | .steal .. => 14
+      | .swap .. => 13
+      | .hideItem .. => 12
+      | .eavesdrop .. => 11
+      | .sabotage .. => 11
+      | .deceive .. => 9
+      | .useChekhov .. => 10
+      | .move .. => 6
+      | .forgive .. => -5
+      | _ => 0
+  | "paranoia" =>
+      match act with
+      | .eavesdrop .. => 14
+      | .deduce .. => 12
+      | .misread .. => 11
+      | .blackmail .. => 11
+      | .deceive .. => 10
+      | .observe .. => 9
+      | .hideItem .. => 8
+      | .forgive .. => -8
+      | _ => 0
+  | "tragedy" =>
+      match act with
+      | .defyLaw .. => 12
+      | .enforceLaw .. => 12
+      | .betray .. => 11
+      | .realize .. => 10
+      | .sabotage .. => 8
+      | .exposePublicly .. => 9
+      | .forgive .. => -6
+      | _ => 0
+  | "redemption" =>
+      match act with
+      | .forgive .. => 16
+      | .confess .. => 13
+      | .give .. => 13
+      | .forgePact .. => 12
+      | .tempt .. => 8
+      | .summon .. => 9
+      | .supplement .. => 8
+      | .betray .. | .blackmail .. | .steal .. => -7
+      | _ => 0
+  | "absurdist" =>
+      match act with
+      | .catalyst .. => 16
+      | .misread .. => 13
+      | .supplement .. => 12
+      | .hideItem .. => 11
+      | .sabotage .. => 11
+      | .summon .. => 10
+      | .tempt .. => 9
+      | _ => 0
+  | _ => 0
+
+/-- Counts how many agents currently share a room with `actor`. -/
+def roomOccupancy (s : WorldState) (actor : String) : Nat :=
+  match getAgentLoc s.env actor with
+  | none => 0
+  | some loc => (s.agents.filter (fun ag => getAgentLoc s.env ag.id == some loc)).length
+
+/-- Scores the dramatic novelty / surprise / structural weight of a single beat under a lens. -/
+def beatEnergy (s s' : WorldState) (act : Action) (lens : String := "balanced") : Int :=
   let base : Int :=
     match act with
-    | .swap .. => 18
-    | .useChekhov .. => 17
-    | .defyLaw .. => 16
-    | .enforceLaw .. => 15
-    | .realize .. => 15
-    | .betray .. => 15
-    | .supplement .. => 19
+    | .swap .. => 15
+    | .useChekhov .. => 15
+    | .defyLaw .. => 14
+    | .enforceLaw .. => 14
+    | .realize .. => 14
+    | .betray .. => 14
+    | .supplement .. => 15
+    | .exposePublicly .. => 16
+    | .steal .. => 14
+    | .blackmail .. => 14
+    | .sabotage .. => 14
+    | .catalyst .. => 13
+    | .eavesdrop .. => 13
+    | .summon .. => 12
+    | .give .. => 12
+    | .forgive .. => 13
+    | .tempt .. => 11
+    | .shareMeal .. => 7
+    | .linger .. => 5
+    | .confideTrivial .. => 7
+    | .transmuteVow .. => 18
+    | .misread .. => 11
+    | .hideItem .. => 10
     | .confess .. => 11
-    | .deceive .. => 12
+    | .deceive .. => 11
     | .observe .. => 9
     | .deduce .. => 8
-    | .take .. => 7
-    | .forgePact .. => 7
-    | .move .. => 2
+    | .take .. => 8
+    | .forgePact .. => 10
+    | .move .. => 6
   let ironyDelta : Int := (dramaticIrony s' : Int) - (dramaticIrony s : Int)
   let ironyImpact : Int :=
     if ironyDelta > 0 then ironyDelta * 2
-    else if ironyDelta < 0 then (-ironyDelta) * 2 -- unveiling irony (anagnorisis) is also thrilling!
+    else if ironyDelta < 0 then (-ironyDelta) * 2
     else 0
-  let aporiaSwing : Int := if !inAporia s && inAporia s' then 12 else 0
+  let aporiaSwing : Int := if !inAporia s && inAporia s' then 10 else 0
   let goalDelta : Int := ((satisfiedGoalsCount s' : Int) - (satisfiedGoalsCount s : Int)) * 8
-  base + ironyImpact + aporiaSwing + goalDelta
+  -- Reward spatial convergence (walking into or summoning someone into a populated room!)
+  let collisionBonus : Int :=
+    match act with
+    | .move a _ => if roomOccupancy s' a >= 2 then 6 else 0
+    | .summon a _ => if roomOccupancy s' a >= 3 then 7 else 4
+    | _ => 0
+  base + lensBonus lens act + ironyImpact + aporiaSwing + goalDelta + collisionBonus
 
 structure BeatRecord where
   stepIndex : Nat
@@ -290,6 +601,11 @@ def classifyPlot (s0 : WorldState) (beats : List BeatRecord) (sN : WorldState) :
   let hasBetrayal := beats.any (fun b => match b.action with | .betray .. => true | _ => false)
   let hasChekhov := consumedChekhovPayoff sN > 0
   let hasSwap := beats.any (fun b => match b.action with | .swap .. => true | _ => false)
+  let hasExpose := beats.any (fun b => match b.action with | .exposePublicly .. => true | _ => false)
+  let hasMisread := beats.any (fun b => match b.action with | .misread .. => true | _ => false)
+  let hasForgive := beats.any (fun b => match b.action with | .forgive .. => true | _ => false)
+  let hasSteal := beats.any (fun b => match b.action with | .steal .. => true | _ => false)
+  let hasCatalyst := beats.any (fun b => match b.action with | .catalyst .. => true | _ => false)
 
   let badges :=
     ["LEAN VERIFIED"] ++
@@ -299,9 +615,22 @@ def classifyPlot (s0 : WorldState) (beats : List BeatRecord) (sN : WorldState) :
     (if hasAnagnorisis then ["ANAGNORISIS"] else []) ++
     (if hasBetrayal then ["PERIPETEIA"] else []) ++
     (if hasChekhov then ["CHEKHOV PAYOFF"] else []) ++
-    (if hasSwap then ["FLOATING SIGNIFIER"] else [])
+    (if hasSwap then ["FLOATING SIGNIFIER"] else []) ++
+    (if hasExpose then ["PUBLIC EXPOSURE"] else []) ++
+    (if hasMisread then ["COMIC MISREAD"] else []) ++
+    (if hasForgive then ["RECONCILIATION"] else []) ++
+    (if hasSteal then ["COVERT THEFT"] else []) ++
+    (if hasCatalyst then ["WORLD CATALYST"] else [])
 
-  if hasSupplement then
+  if hasMisread && hasExpose then
+    ("The Escalating Misunderstanding", "Comedy of Errors", badges)
+  else if hasForgive && !hasBetrayal then
+    ("The Unlikely Truce", "Redemption & Reconciliation", badges)
+  else if hasSteal && hasInversion then
+    ("The Clean Lift", "Heist & Caper", badges)
+  else if hasCatalyst && hasExpose then
+    ("The Room Breaks Open", "Ensemble Collision", badges)
+  else if hasSupplement then
     ("The Supplement's Reframe", "Post-Structural Resolution", badges)
   else if hasAporia && hasBetrayal then
     ("The Fractured Oath", "High Tragedy", badges)
@@ -314,7 +643,7 @@ def classifyPlot (s0 : WorldState) (beats : List BeatRecord) (sN : WorldState) :
   else if hasInversion then
     ("Chiasmus in the Matrix", "Lévi-Strauss Inversion", badges)
   else
-    ("Emergent Proof Trace", "Formal Chamber Drama", badges)
+    ("Emergent Proof Trace", "Formal Narrative", badges)
 
 structure SearchNode where
   state : WorldState
@@ -350,11 +679,58 @@ def dedupFrontier (nodes : List SearchNode) : List SearchNode :=
         else go (sig :: seen) (n :: acc) rest
   go [] [] nodes
 
-/-- Runs bounded beam search over strictly Lean-legal `Step` transitions from `s0`,
+/-- Target Tension Waveform shaping: rewards quiet negative-space valleys so climaxes land 10× harder! -/
+def waveformBonus (waveform : String) (stepIdx totalDepth : Nat) (act : Action) : Int :=
+  let isQuiet := match act with
+    | .shareMeal .. | .linger .. | .confideTrivial .. | .forgePact .. | .give .. => true
+    | _ => false
+  let isPeak := match act with
+    | .exposePublicly .. | .betray .. | .realize .. | .useChekhov .. | .transmuteVow .. | .supplement .. | .defyLaw .. => true
+    | _ => false
+  match waveform with
+  | "breather" =>
+      -- Valley at step 2 and penultimate-2, crescendo on final steps
+      if stepIdx == 2 || (totalDepth >= 6 && stepIdx == totalDepth - 2) then
+        if isQuiet then 15 else -4
+      else if stepIdx >= totalDepth - 1 then
+        if isPeak then 10 else 0
+      else 0
+  | "tragic_arc" =>
+      -- Warmth early (steps 1-2), shattering peak at the end
+      if stepIdx <= 2 then
+        if isQuiet then 14 else 0
+      else if stepIdx >= totalDepth - 1 then
+        if isPeak then 12 else -3
+      else 0
+  | "comedy_wave" =>
+      -- Rapid oscillation: quiet setup -> escalating misread/exposure
+      if stepIdx % 2 == 1 then
+        if isQuiet then 8 else 0
+      else
+        match act with
+        | .misread .. | .eavesdrop .. | .exposePublicly .. | .summon .. => 10
+        | _ => 0
+  | "crescendo" =>
+      if stepIdx == 1 && isQuiet then 10
+      else if stepIdx == totalDepth && isPeak then 14
+      else 0
+  | _ => 0
+
+/-- Runs bounded stochastic/lens/waveform-guided beam search over strictly Lean-legal `Step` transitions from `s0`,
     returning up to `topK` diverse, machine-verified `PlotCandidate`s. -/
-def searchPlots (s0 : WorldState) (depth : Nat := 5) (beamWidth : Nat := 18) (topK : Nat := 5) : List PlotCandidate :=
-  let clampedDepth := if depth == 0 then 1 else if depth > 8 then 8 else depth
+def searchPlots
+    (s0 : WorldState)
+    (depth : Nat := 5)
+    (beamWidth : Nat := 18)
+    (topK : Nat := 5)
+    (seed : Nat := 0)
+    (chaos : Nat := 0)
+    (lens : String := "balanced")
+    (requireKinds : List String := [])
+    (waveform : String := "flat") : List PlotCandidate :=
+  let clampedDepth := if depth == 0 then 1 else if depth > 10 then 10 else depth
   let clampedBeam := if beamWidth < 4 then 4 else if beamWidth > 40 then 40 else beamWidth
+  let clampedChaos := if chaos > 100 then 100 else chaos
   let initNode : SearchNode := {
     state := s0
     beats := []
@@ -380,11 +756,18 @@ def searchPlots (s0 : WorldState) (depth : Nat := 5) (beamWidth : Nat := 18) (to
               | _, _ => true)
             let scoredChildren := filtered.map (fun act =>
               let s' := applyAction node.state act
-              let e := beatEnergy node.state s' act
+              let e := beatEnergy node.state s' act lens
+              let wf := waveformBonus waveform s'.step clampedDepth act
               -- Encourage multi-character interplay & diverse action types
               let varietyBonus : Int :=
                 (if act.actor != node.lastActor then 4 else 0) +
-                (if !node.usedKinds.contains act.kindName then 5 else -2)
+                (if !node.usedKinds.contains act.kindName then 6 else -3)
+              -- Optional user-blurb structural nudge (e.g. --require forgePact)
+              let reqBonus : Int :=
+                if requireKinds.contains act.kindName && !node.usedKinds.contains act.kindName then 16 else 0
+              -- Seeded controlled novelty / chaos jitter
+              let jitter : Int :=
+                actionNoise seed s'.step (s!"{node.lastActor}:{act.actor}:{act.kindName}:{describeAction node.state act}") clampedChaos
               let beat : BeatRecord := {
                 stepIndex := s'.step
                 action := act
@@ -397,25 +780,41 @@ def searchPlots (s0 : WorldState) (depth : Nat := 5) (beamWidth : Nat := 18) (to
               {
                 state := s'
                 beats := node.beats ++ [beat]
-                score := node.score + e + varietyBonus
+                score := node.score + e + wf + varietyBonus + reqBonus + jitter
                 lastActor := act.actor
                 usedKinds := act.kindName :: node.usedKinds
               })
-            (sortNodesDesc scoredChildren).take 6)
+            (sortNodesDesc scoredChildren).take 7)
         if expanded.isEmpty then frontier
         else
           let nextFrontier := (dedupFrontier (sortNodesDesc expanded)).take clampedBeam
           loop d' nextFrontier
 
   let finalNodes := loop clampedDepth [initNode]
-  -- Add terminal structural bonuses (Lévi-Strauss inversion, Aporia, Chekhov payoff, goals)
+  -- Add terminal structural bonuses (weighted by lens!)
   let rescored := finalNodes.map (fun n =>
+    let reqSatisfied : Int :=
+      (requireKinds.filter (fun rk => n.usedKinds.contains rk)).length * 14
+    let lensTerminal : Int :=
+      match lens with
+      | "farce" =>
+          (if n.usedKinds.contains "misread" then 14 else 0) +
+          (if n.usedKinds.contains "exposePublicly" then 12 else 0)
+      | "redemption" =>
+          (if n.usedKinds.contains "forgive" then 16 else 0) +
+          (if n.usedKinds.contains "give" then 10 else 0)
+      | "ensemble" =>
+          (if n.usedKinds.contains "summon" || n.usedKinds.contains "exposePublicly" then 14 else 0)
+      | "heist" =>
+          (if n.usedKinds.contains "steal" || n.usedKinds.contains "swap" then 14 else 0)
+      | _ => 0
     let bonus : Int :=
-      (if leviStraussInversion s0 n.state then 16 else 0) +
-      (if inAporia n.state then 12 else 0) +
-      (if !n.state.extra.supplements.isEmpty then 14 else 0) +
+      (if leviStraussInversion s0 n.state then 12 else 0) +
+      (if inAporia n.state && lens != "redemption" && lens != "farce" then 10 else 0) +
+      (if !n.state.extra.supplements.isEmpty then 10 else 0) +
       (consumedChekhovPayoff n.state : Int) +
-      ((satisfiedGoalsCount n.state : Int) * 6)
+      ((satisfiedGoalsCount n.state : Int) * 6) +
+      reqSatisfied + lensTerminal
     { n with score := n.score + bonus })
   -- Diversify topK so we don't return 4 near-identical variations of the exact same opening beat
   let sortedAll := dedupFrontier (sortNodesDesc rescored)
@@ -559,5 +958,41 @@ def applyMutation (s : WorldState) (m : Mutation) : WorldState :=
 
 def applyMutations (s : WorldState) (ms : List Mutation) : WorldState :=
   ms.foldl applyMutation s
+
+/-- Silent Offscreen World Simulator: runs `ticks` strictly Lean-legal transitions executed ONLY by
+    non-excluded (offstage) agents so the world stays alive while the protagonist is elsewhere! -/
+def runOffscreenTicks
+    (s0 : WorldState)
+    (ticks : Nat := 2)
+    (excludeAgents : List String := [])
+    (seed : Nat := 17)
+    (chaos : Nat := 55) : (WorldState × List BeatRecord) :=
+  let rec go (remaining : Nat) (cur : WorldState) (acc : List BeatRecord) : (WorldState × List BeatRecord) :=
+    match remaining with
+    | 0 => (cur, acc.reverse)
+    | r + 1 =>
+        let legals := (legalActions cur).filter (fun act => !(excludeAgents.contains act.actor))
+        if legals.isEmpty then (cur, acc.reverse)
+        else
+          let scored := legals.map (fun act =>
+            let s' := applyAction cur act
+            let e := beatEnergy cur s' act "balanced"
+            let j := actionNoise seed (s'.step + r * 31) (describeAction cur act) chaos
+            (e + j, act, s'))
+          let sorted := scored.mergeSort (fun a b => a.1 >= b.1)
+          match sorted.head? with
+          | none => (cur, acc.reverse)
+          | some (e, bestAct, s') =>
+              let recBeat : BeatRecord := {
+                stepIndex := s'.step
+                action := bestAct
+                description := describeAction cur bestAct
+                plane := bestAct.plane
+                energy := e
+                tags := "OFFSCREEN TICK" :: beatTags cur s' bestAct
+                stateAfter := s'
+              }
+              go r s' (recBeat :: acc)
+  go (if ticks > 6 then 6 else ticks) s0 []
 
 end Wonder.Engine

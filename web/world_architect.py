@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from ai_providers import call_anthropic_text, https_json_request
+from ai_providers import DEFAULT_GEMINI_MODEL, call_anthropic_text, call_gemini_text, https_json_request
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CUSTOM_WORLDS_DIR = ROOT_DIR / "worlds_custom"
@@ -58,15 +58,62 @@ def _extract_json_block(raw: str) -> Dict[str, Any]:
     return json.loads(s)
 
 
-def _architect_prompt(user_prompt: str, twist_mode: str) -> str:
+TOPOLOGY_GUIDES: Dict[str, str] = {
+    "bottle": (
+        "TOPOLOGY — BOTTLE EPISODE (PRESSURE COOKER): "
+        "Provide 2 to 4 agents ALL starting in 1 single claustrophobic location (plus at most 1 adjacent vestibule/balcony if needed). "
+        "Every glance, handoff, lie, and realization happens face-to-face with nowhere to hide."
+    ),
+    "ensemble": (
+        "TOPOLOGY — CROWDED ENSEMBLE COLLISION: "
+        "Provide 5 to 7 distinct agents across 2 to 3 connected rooms, with AT LEAST 4 agents starting together in the main gathering space "
+        "(dinner table, train dining car, courtroom, wedding tent, boardroom) so public exposures, side-room eavesdrops, and alliances explode."
+    ),
+    "journey": (
+        "TOPOLOGY — LINEAR JOURNEY / VOYAGE: "
+        "Provide 3 to 5 agents across 4 linearly connected stops/cars/stages (A—B—C—D, NOT a flat clique!) "
+        "so moving forward or summoning someone across thresholds physically reshapes who is together."
+    ),
+    "hub": (
+        "TOPOLOGY — HUB & SPOKES: "
+        "Provide 4 to 6 agents across 4 locations (1 central hub connected to 3 distinct side spaces) "
+        "so eavesdropping, hiding objects, and surprise entrances through the hub create constant spatial interplay."
+    ),
+    "split": (
+        "TOPOLOGY — SPLIT-STAGE PARALLEL: "
+        "Provide 4 to 5 agents across 3 connected locations with asymmetric groupings and converging objectives."
+    ),
+}
+
+
+def _architect_prompt(
+    user_prompt: str,
+    twist_mode: str,
+    topology: str = "auto",
+    medium: str = "short_story",
+    lens: str = "balanced",
+) -> str:
     twist_guidance = {
         "inversion": "Design the world so the climax forces a Lévi-Strauss Role Inversion (hunter becomes prey, jailer becomes prisoner, creator becomes creation).",
         "aporia": "Design two irreconcilable Symbolic Laws and colliding Inviolable Vows so the climax triggers a genuine Tragic Aporia.",
         "supplement": "Design a rigid binary Symbolic Law that deadlocks until an outsider introduces a reality-shattering Derridean Supplement.",
         "epistemic": "Pack the world with explosive hidden identity/memory twists and asymmetric 2nd-order Theory of Mind blindspots.",
+        "farce": "Design overlapping misunderstandings, eavesdroppable rooms, stolen/hidden props, and conflicting secrets ready to detonate in public.",
+        "ensemble": "Design a volatile ensemble with tangled debts, unspoken desires, hidden loyalties, and a powder-keg secret.",
+        "heist": "Design a multi-layered caper with high-value conserved objects, double-crosses, hidden caches, and moving targets.",
+        "redemption": "Design bruised relationships with real history, guilty secrets, and a difficult path toward forgiveness or sacrifice.",
     }.get(
         twist_mode,
-        "Design a wild, jaw-dropping central twist combining hidden reality (Env ≠ Inner), a charged linear Chekhov artifact, and colliding character vows.",
+        "Design a fresh, surprising premise grounded in clashing desires, hidden facts, conserved physical objects, and strong character vows.",
+    )
+    topo_text = TOPOLOGY_GUIDES.get(
+        topology,
+        "Choose the stage topology that BEST fits the premise: 2–7 agents across 1–5 locations (e.g., 1-room bottle episode, crowded 5–6 person ensemble, 4-stop voyage, or hub-and-spokes). DO NOT default to a generic 2-1-1 split unless the story truly demands it!",
+    )
+    medium_note = (
+        "MEDIUM: SCREENPLAY (Dialogue & Visual Cues). Give every character a sharply distinct spoken voice, verbal rhythm, and physical tell/business, and anchor locations with vivid filmable lighting, soundscapes, and props!"
+        if medium == "screenplay"
+        else "MEDIUM: LITERARY FICTION. Give the world a distinct, tactile imagery palette (light, weather, sound, textures, recurring visual motifs) and vivid character habits."
     )
 
     return f"""You are the World Architect for the Wonder Engine, a Lean 4 formal narrative calculus.
@@ -75,29 +122,49 @@ Convert the user's story prompt into a rich, imaginative, mathematically tight 3
 USER STORY IDEA:
 \"\"\"{user_prompt}\"\"\"
 
-TWIST DIRECTION:
+DRAMATIC LENS / TWIST DIRECTION ({lens}):
 {twist_guidance}
+
+{topo_text}
+
+{medium_note}
 
 RETURN ONLY VALID JSON (no commentary before or after) matching this EXACT schema:
 {{
   "name": "Evocative 2-5 word title",
   "subtitle": "Short genre/premise tagline",
-  "philosophicalFrame": "1-2 sentences describing the central paradox, twist, and structural tension",
-  "recommendedStyle": "gothic_analytical" | "lyrical_tragedy" | "rain_noir" | "calvino_modernist",
+  "topology": "bottle" | "ensemble" | "journey" | "hub" | "split",
+  "philosophicalFrame": "1-2 sentences describing the central paradox, emotional engine, and structural tension",
+  "recommendedStyle": "gothic_analytical" | "lyrical_tragedy" | "rain_noir" | "calvino_modernist" | "raw_minimalist" | "witty_satire" | "screenplay_sorkin" | "screenplay_coen" | "screenplay_pinter" | "screenplay_wilder",
+  "imageryPalette": {{
+    "visualMotifs": ["3-5 concrete recurring visual images/objects specific to this story"],
+    "lightingAndWeather": "Concrete visual atmosphere (e.g. buzzing fluorescent tubes, sodium fog, slant of 4pm kitchen sun)",
+    "soundscape": ["3-4 concrete ambient/foley audio cues (e.g. dripping radiator, clinking ice, muffled bass upstairs)"],
+    "physicalBusiness": ["3-5 concrete actions characters do with their hands/bodies during scenes"]
+  }},
   "agents": [
-    {{"id": "short_snake_id", "name": "Full Evocative Name", "archetype": "2-3 word archetype"}}
+    {{
+      "id": "short_snake_id",
+      "name": "Full Evocative Name",
+      "archetype": "2-3 word role",
+      "speechCadence": "How they actually talk (e.g. clipped interruptions, rambling apologies, deadpan one-liners, formal legalisms)",
+      "physicalTell": "Observable gesture/habit when nervous or lying (e.g. peels beer labels, checks watch twice, refills everyone's glass)"
+    }}
   ],
   "locations": [
-    {{"id": "loc_id", "name": "Vivid Location Name"}}
+    {{"id": "loc_id", "name": "Vivid Location Name (usable as a slugline or scene setting)"}}
+  ],
+  "edges": [
+    ["loc_a", "loc_b"]
   ],
   "agentLocs": [
     {{"agent": "agent_id", "loc": "loc_id"}}
   ],
   "items": [
-    {{"id": "item_id", "name": "Conserved Linear Artifact Name", "holderKind": "heldBy" | "atLoc", "holderId": "agent_or_loc_id", "chekhovWeight": 9, "hidden": false}}
+    {{"id": "item_id", "name": "Conserved Physical Prop/Artifact Name", "holderKind": "heldBy" | "atLoc", "holderId": "agent_or_loc_id", "chekhovWeight": 9, "hidden": false}}
   ],
   "facts": [
-    {{"id": "fact_id", "label": "Clear proposition about the world or twist", "value": true, "locHint": "loc_id"}}
+    {{"id": "fact_id", "label": "Clear proposition about the world, secret, or catalyst", "value": true, "locHint": "loc_id"}}
   ],
   "beliefs": [
     {{"agent": "agent_id", "factId": "fact_id", "value": false}}
@@ -115,24 +182,24 @@ RETURN ONLY VALID JSON (no commentary before or after) matching this EXACT schem
     {{"src": "agent_a", "dst": "agent_b", "trust": 2, "desire": 1, "suspicion": 3, "debt": 1}}
   ],
   "laws": [
-    {{"id": "law_1", "name": "Symbolic Law or Taboo Name", "enforcer": "agent_id", "forbiddenFact": "fact_id"}}
+    {{"id": "law_1", "name": "Symbolic Law, Social Code, or Institutional Taboo", "enforcer": "agent_id", "forbiddenFact": "fact_id"}}
   ],
   "oppositions": [
     {{"id": "opp_1", "poleA": "Structural Pole A", "poleB": "Structural Pole B", "tension": 6}}
   ],
   "suggestedPropositions": [
-    {{"category": "Twist Axiom" | "Inviolable Vow" | "Symbolic Law" | "Linear Chekhov" | "Epistemic Blindspot", "leanHint": "Formal proposition summary", "explanation": "Why this creates emergent plot twists"}}
+    {{"category": "Twist Axiom" | "Inviolable Vow" | "Symbolic Law" | "Linear Chekhov" | "Epistemic Blindspot", "leanHint": "Formal proposition summary", "explanation": "Why this creates emergent turns"}}
   ]
 }}
 
-STRICT STRUCTURAL RULES (CRITICAL):
-1. Provide EXACTLY 4 distinct agents and 3 distinct locations.
-2. Start at least 2 agents in the SAME location so immediate swaps/confessions/deceptions are legal.
-3. Provide EXACTLY 3 conserved linear items (at least 2 held by different agents, chekhovWeight 7-10).
-4. Provide 3-4 facts: at least 2 must be TRUE twists that key agents initially believe are FALSE (creating Dramatic Irony!), and at least 1 fact must be FALSE initially (so a Chekhov item can trigger it!).
-5. Provide 4-5 vows whose `target` matches a valid agent/fact/law/item ID for that vow `kind`.
-6. Provide 1-2 Symbolic Laws whose `enforcer` is a valid agent ID and `forbiddenFact` is a valid fact ID.
-7. Make the cast, names, artifacts, laws, and twist wildly faithful to the user's prompt!
+STRUCTURAL RULES:
+1. Choose between 2 and 7 distinct agents and 1 to 5 locations matching the topology above (never force 4 agents / 3 rooms unless appropriate!).
+2. Start at least 2 agents in the same location (or 4+ in an ensemble, or everyone in 1 room for a bottle episode) so immediate interactions, exposures, handoffs, and misunderstandings are legal.
+3. Provide 2 to 5 conserved physical items (distinct, tangible props!).
+4. Provide 3 to 6 facts: at least 2 TRUE secrets/realities that some agents believe are FALSE, and at least 1–2 FALSE facts (so catalysts, Chekhov payoffs, or sabotage can flip reality!).
+5. Provide 3 to 6 vows whose `target` matches a valid agent/fact/law/item ID for that vow `kind`.
+6. Provide 1 to 2 Symbolic Laws / Social Codes whose `enforcer` is a valid agent ID and `forbiddenFact` is a valid fact ID.
+7. Include rich `relations` (mix of trust, desire, suspicion, debt — not just hostility!) and genuinely distinct `speechCadence` + `physicalTell` for every agent.
 """
 
 
@@ -157,24 +224,16 @@ def _call_ollama_json(prompt: str, model: str) -> Dict[str, Any]:
     return _extract_json_block(data.get("response", ""))
 
 
-def _call_gemini_json(prompt: str, api_key: str, model: str = "gemini-2.5-flash") -> Dict[str, Any]:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    data = https_json_request(
-        url,
-        method="POST",
-        payload={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.78,
-                "maxOutputTokens": 2048,
-                "responseMimeType": "application/json",
-            },
-        },
+def _call_gemini_json(prompt: str, api_key: str, model: str = DEFAULT_GEMINI_MODEL) -> Dict[str, Any]:
+    txt = call_gemini_text(
+        prompt,
+        api_key=api_key,
+        model=model or DEFAULT_GEMINI_MODEL,
+        max_tokens=2048,
+        temperature=0.78,
+        response_mime_type="application/json",
         timeout=90,
-        track_provider="gemini",
-        track_model=model,
     )
-    txt = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
     return _extract_json_block(txt)
 
 
@@ -385,15 +444,23 @@ def _procedural_fallback_world(user_prompt: str, twist_mode: str) -> Dict[str, A
     }
 
 
-def normalize_and_repair_world(raw: Dict[str, Any], user_prompt: str) -> Dict[str, Any]:
-    """Validates and repairs LLM-generated world specs so Lean 4 always receives a rich, legal 3-plane graph."""
+def normalize_and_repair_world(
+    raw: Dict[str, Any],
+    user_prompt: str,
+    topology_hint: str = "auto",
+) -> Dict[str, Any]:
+    """Validates and repairs LLM-generated world specs so Lean 4 always receives a rich, legal 3-plane graph
+    with variable cast size (2-7), variable room topologies (1-5), imagery palette, and distinct character voices."""
     fallback = _procedural_fallback_world(user_prompt, "surprise")
+    topology = str(raw.get("topology") or topology_hint or "auto").strip().lower()
+    if topology not in ("bottle", "ensemble", "journey", "hub", "split", "auto"):
+        topology = "auto"
 
-    # 1. Agents (need at least 3, cap at 4)
+    # 1. Agents (2 to 7 agents — no longer hardcoded to 4!)
     raw_agents = raw.get("agents") if isinstance(raw.get("agents"), list) else []
     agents: List[Dict[str, str]] = []
     seen_a = set()
-    for i, a in enumerate(raw_agents[:4]):
+    for i, a in enumerate(raw_agents[:7]):
         if not isinstance(a, dict):
             continue
         aid = _slugify(str(a.get("id") or a.get("name") or f"agent_{i+1}"), "ag")
@@ -405,17 +472,20 @@ def normalize_and_repair_world(raw: Dict[str, Any], user_prompt: str) -> Dict[st
                 "id": aid,
                 "name": _san(a.get("name") or aid.title()),
                 "archetype": _san(a.get("archetype") or "Dramatis Persona"),
+                "speechCadence": _san(a.get("speechCadence") or ""),
+                "physicalTell": _san(a.get("physicalTell") or ""),
             }
         )
-    if len(agents) < 3:
+    if len(agents) < 2:
         agents = fallback["agents"]
     agent_ids = [a["id"] for a in agents]
 
-    # 2. Locations (need 3 connected rooms)
+    # 2. Locations (1 to 5 locations depending on topology!)
     raw_locs = raw.get("locations") if isinstance(raw.get("locations"), list) else []
+    max_locs = 2 if topology == "bottle" else 5
     locations: List[Dict[str, str]] = []
     seen_l = set()
-    for i, l in enumerate(raw_locs[:3]):
+    for i, l in enumerate(raw_locs[:max_locs]):
         if not isinstance(l, dict):
             continue
         lid = _slugify(str(l.get("id") or l.get("name") or f"loc_{i+1}"), "loc")
@@ -423,17 +493,37 @@ def normalize_and_repair_world(raw: Dict[str, Any], user_prompt: str) -> Dict[st
             lid = f"{lid}_{i+1}"
         seen_l.add(lid)
         locations.append({"id": lid, "name": _san(l.get("name") or lid.title())})
-    if len(locations) < 2:
-        locations = fallback["locations"]
+    if not locations:
+        locations = fallback["locations"][:1] if topology == "bottle" else fallback["locations"]
     loc_ids = [l["id"] for l in locations]
 
-    # Full clique edges so all rooms are navigable cleanly
+    # Topology-aware room edges (preserve valid LLM edges or synthesize topology-faithful graph!)
     edges: List[List[str]] = []
-    for i in range(len(loc_ids)):
-        for j in range(i + 1, len(loc_ids)):
-            edges.append([loc_ids[i], loc_ids[j]])
+    seen_e = set()
+    raw_edges = raw.get("edges") if isinstance(raw.get("edges"), list) else []
+    for e in raw_edges:
+        if isinstance(e, (list, tuple)) and len(e) >= 2:
+            a, b = _slugify(str(e[0]), "loc"), _slugify(str(e[1]), "loc")
+            if a in loc_ids and b in loc_ids and a != b:
+                key = tuple(sorted((a, b)))
+                if key not in seen_e:
+                    seen_e.add(key)
+                    edges.append([a, b])
+    if not edges and len(loc_ids) > 1:
+        if topology == "journey":
+            # Linear chain A - B - C - D
+            for i in range(len(loc_ids) - 1):
+                edges.append([loc_ids[i], loc_ids[i + 1]])
+        elif topology == "hub":
+            # Hub loc_0 connected to all spokes
+            for i in range(1, len(loc_ids)):
+                edges.append([loc_ids[0], loc_ids[i]])
+        else:
+            for i in range(len(loc_ids)):
+                for j in range(i + 1, len(loc_ids)):
+                    edges.append([loc_ids[i], loc_ids[j]])
 
-    # 3. Agent Locations (ensure every agent has a valid loc & at least 2 share loc 0)
+    # 3. Agent Locations (topology-faithful placement — kills the hardcoded 2-1-1 split!)
     loc_by_agent: Dict[str, str] = {}
     for al in raw.get("agentLocs", []) if isinstance(raw.get("agentLocs"), list) else []:
         if isinstance(al, dict):
@@ -443,16 +533,27 @@ def normalize_and_repair_world(raw: Dict[str, Any], user_prompt: str) -> Dict[st
                 loc_by_agent[ag] = lc
     for idx, aid in enumerate(agent_ids):
         if aid not in loc_by_agent:
-            loc_by_agent[aid] = loc_ids[0] if idx < 2 else loc_ids[min(idx - 1, len(loc_ids) - 1)]
-    # Guarantee co-location of first 2 agents if all scattered
-    if len(set(loc_by_agent.values())) == len(agent_ids) and len(agent_ids) >= 2:
+            if topology == "bottle":
+                loc_by_agent[aid] = loc_ids[0]
+            elif topology == "ensemble":
+                # Pack majority into the main gathering room!
+                loc_by_agent[aid] = loc_ids[0] if idx < max(3, len(agent_ids) - 1) else loc_ids[-1]
+            elif topology == "journey":
+                loc_by_agent[aid] = loc_ids[min(idx // 2, len(loc_ids) - 1)]
+            else:
+                loc_by_agent[aid] = loc_ids[0] if idx < 2 else loc_ids[idx % len(loc_ids)]
+    # Enforce bottle/ensemble co-location invariants if topology explicitly requested
+    if topology == "bottle":
+        for aid in agent_ids:
+            loc_by_agent[aid] = loc_ids[0]
+    elif len(set(loc_by_agent.values())) == len(agent_ids) and len(agent_ids) >= 2:
         loc_by_agent[agent_ids[1]] = loc_by_agent[agent_ids[0]]
     agent_locs = [{"agent": aid, "loc": loc_by_agent[aid]} for aid in agent_ids]
 
-    # 4. Conserved Linear Items (3 items)
+    # 4. Conserved Linear Items (2 to 5 items)
     items: List[Dict[str, Any]] = []
     seen_it = set()
-    for i, it in enumerate((raw.get("items") or [])[:4]):
+    for i, it in enumerate((raw.get("items") or [])[:5]):
         if not isinstance(it, dict):
             continue
         iid = _slugify(str(it.get("id") or it.get("name") or f"item_{i+1}"), "it")
@@ -487,10 +588,10 @@ def normalize_and_repair_world(raw: Dict[str, Any], user_prompt: str) -> Dict[st
         ]
     item_ids = [i["id"] for i in items]
 
-    # 5. Facts (at least 3: ensure at least 1 true and 1 false for Chekhov)
+    # 5. Facts (3 to 6 facts: ensure at least 1 true and 1 false for Chekhov/Catalyst)
     facts: List[Dict[str, Any]] = []
     seen_f = set()
-    for i, f in enumerate((raw.get("facts") or [])[:4]):
+    for i, f in enumerate((raw.get("facts") or [])[:6]):
         if not isinstance(f, dict):
             continue
         fid = _slugify(str(f.get("id") or f"fact_{i+1}"), "f")
@@ -704,16 +805,51 @@ def normalize_and_repair_world(raw: Dict[str, Any], user_prompt: str) -> Dict[st
 
     name = _san(raw.get("name") or fallback["name"])
     world_id = f"custom-{_slugify(name, 'world')}"
+    valid_styles = {
+        "gothic_analytical",
+        "lyrical_tragedy",
+        "rain_noir",
+        "calvino_modernist",
+        "raw_minimalist",
+        "witty_satire",
+        "screenplay_sorkin",
+        "screenplay_coen",
+        "screenplay_pinter",
+        "screenplay_wilder",
+    }
     style_rec = str(raw.get("recommendedStyle", "calvino_modernist"))
-    if style_rec not in ("gothic_analytical", "lyrical_tragedy", "rain_noir", "calvino_modernist"):
+    if style_rec not in valid_styles:
         style_rec = "calvino_modernist"
+
+    raw_palette = raw.get("imageryPalette") if isinstance(raw.get("imageryPalette"), dict) else {}
+    imagery_palette = {
+        "visualMotifs": [str(x).strip() for x in (raw_palette.get("visualMotifs") or []) if str(x).strip()][:5],
+        "lightingAndWeather": str(raw_palette.get("lightingAndWeather") or "").strip(),
+        "soundscape": [str(x).strip() for x in (raw_palette.get("soundscape") or []) if str(x).strip()][:5],
+        "physicalBusiness": [str(x).strip() for x in (raw_palette.get("physicalBusiness") or []) if str(x).strip()][:5],
+    }
+    character_voices = {
+        a["id"]: {
+            "name": a["name"],
+            "archetype": a["archetype"],
+            "speechCadence": a.get("speechCadence") or "",
+            "physicalTell": a.get("physicalTell") or "",
+        }
+        for a in agents
+    }
+    inferred_topo = topology if topology != "auto" else (
+        "bottle" if len(locations) == 1 else ("ensemble" if len(agents) >= 5 else "split")
+    )
 
     return {
         "id": world_id,
         "name": name,
         "subtitle": _san(raw.get("subtitle") or fallback["subtitle"]),
+        "topology": inferred_topo,
         "philosophicalFrame": _san(raw.get("philosophicalFrame") or fallback["philosophicalFrame"]),
         "recommendedStyle": style_rec,
+        "imageryPalette": imagery_palette,
+        "characterVoices": character_voices,
         "userPrompt": user_prompt,
         "custom": True,
         "agents": agents,
@@ -813,9 +949,12 @@ def conjure_world(
     provider: str = "ollama",
     model: Optional[str] = None,
     api_key: Optional[str] = None,
+    topology: str = "auto",
+    medium: str = "short_story",
+    lens: str = "balanced",
 ) -> Dict[str, Any]:
     """Synthesizes a brand-new custom world from a plain-English story prompt and saves `.json` + `.wspec`."""
-    prompt_text = _architect_prompt(user_prompt, twist_mode)
+    prompt_text = _architect_prompt(user_prompt, twist_mode, topology=topology, medium=medium, lens=lens)
     note = ""
     raw_world: Optional[Dict[str, Any]] = None
     used_provider = provider
@@ -836,7 +975,7 @@ def conjure_world(
         key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not key:
             raise ValueError("Gemini API key required (enter in Architect panel or GEMINI_API_KEY env).")
-        used_model = model or "gemini-2.5-flash"
+        used_model = model or DEFAULT_GEMINI_MODEL
         raw_world = _call_gemini_json(prompt_text, key, used_model)
     elif provider == "openai":
         key = api_key or os.environ.get("OPENAI_API_KEY")
@@ -855,7 +994,7 @@ def conjure_world(
         used_model = "wonder-architect-v1"
         raw_world = _procedural_fallback_world(user_prompt, twist_mode)
 
-    normalized = normalize_and_repair_world(raw_world or {}, user_prompt)
+    normalized = normalize_and_repair_world(raw_world or {}, user_prompt, topology_hint=topology)
     normalized["architectProvider"] = used_provider
     normalized["architectModel"] = used_model
     if note:
@@ -1134,7 +1273,7 @@ def extract_world_from_draft(
         key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not key:
             raise ValueError("Gemini API key required.")
-        used_model = model or "gemini-2.5-flash"
+        used_model = model or DEFAULT_GEMINI_MODEL
         raw_world = _call_gemini_json(prompt_text, key, used_model)
     elif provider == "openai":
         key = api_key or os.environ.get("OPENAI_API_KEY")
@@ -1203,8 +1342,41 @@ def _wire_to_lean_action(wire: str) -> str:
         return f".forgePact {_lean_str(parts[1])} {_lean_str(parts[2])}"
     if k == "betray":
         return f".betray {_lean_str(parts[1])} {_lean_str(parts[2])}"
+    if k == "give":
+        return f".give {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "steal":
+        return f".steal {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "hideItem":
+        return f".hideItem {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "summon":
+        return f".summon {_lean_str(parts[1])} {_lean_str(parts[2])}"
+    if k == "sabotage":
+        return f".sabotage {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "catalyst":
+        return f".catalyst {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])} {_lean_str(parts[4])}"
+    if k == "eavesdrop":
+        return f".eavesdrop {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "misread":
+        return f".misread {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])} {parts[4]}"
+    if k == "forgive":
+        return f".forgive {_lean_str(parts[1])} {_lean_str(parts[2])}"
+    if k == "blackmail":
+        return f".blackmail {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "exposePublicly":
+        return f".exposePublicly {_lean_str(parts[1])} {_lean_str(parts[2])}"
+    if k == "tempt":
+        return f".tempt {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])}"
+    if k == "shareMeal":
+        return f".shareMeal {_lean_str(parts[1])} {_lean_str(parts[2])}"
+    if k == "linger":
+        return f".linger {_lean_str(parts[1])} {_lean_str(parts[2])}"
+    if k == "confideTrivial":
+        return f".confideTrivial {_lean_str(parts[1])} {_lean_str(parts[2])}"
     if k == "supplement":
         return f".supplement {_lean_str(parts[1])} {_lean_str(parts[2])} {_lean_str(parts[3])} {_lean_str(parts[4])}"
+    if k == "transmuteVow":
+        nk_kind, nk_tgt = parts[3].split(":", 1)
+        return f".transmuteVow {_lean_str(parts[1])} {_lean_str(parts[2])} (.{nk_kind} {_lean_str(nk_tgt)}) {_lean_str(parts[4])}"
     raise ValueError(f"Unsupported action wire: {wire}")
 
 

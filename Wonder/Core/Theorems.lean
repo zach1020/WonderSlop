@@ -60,7 +60,43 @@ theorem applyAction_preserves_item_ids (s : WorldState) (act : Action) :
   | enforceLaw a lawId target => rfl
   | forgePact a partner => rfl
   | betray a victim => rfl
+  | give a recipient itemId =>
+      simp only [applyAction]
+      exact setItemHolder_preserves_ids s.env itemId (.heldBy recipient) true
+  | steal a victim itemId =>
+      simp only [applyAction]
+      exact setItemHolder_preserves_ids s.env itemId (.heldBy a) false
+  | hideItem a itemId locId =>
+      simp only [applyAction, List.map_map]
+      congr 1
+      funext it
+      simp only [Function.comp]
+      split <;> rfl
+  | summon a guest =>
+      simp only [applyAction]
+      cases getAgentLoc s.env a <;> rfl
+  | sabotage a itemId factId =>
+      simp only [applyAction, setFact]
+      exact setItemHolder_preserves_ids s.env itemId (.consumed a) true
+  | catalyst a locId factId label => rfl
+  | eavesdrop a target factId =>
+      simp only [applyAction]
+      cases getBelief s.inner target factId <;> rfl
+  | misread a subject factId wrongVal => rfl
+  | forgive a other => rfl
+  | blackmail a victim factId => rfl
+  | exposePublicly a factId =>
+      simp only [applyAction]
+      cases getAgentLoc s.env a with
+      | none => rfl
+      | some cur =>
+          cases getBelief s.inner a factId <;> rfl
+  | tempt a target factId => rfl
+  | shareMeal a partner => rfl
+  | linger a locId => rfl
+  | confideTrivial a listener => rfl
   | supplement a lawId label newFact => rfl
+  | transmuteVow a oldVowId newKind newLabel => rfl
 
 /-- **Theorem 1 (Linear Resource Conservation):**
     Every legal narrative `Step` preserves exact linear item identities (Chekhov's guns cannot be cloned or deleted). -/
@@ -88,11 +124,15 @@ theorem non_supplement_no_blocking_vow (s : WorldState) (act : Action)
   unfold legalAction at hLegal
   unfold violatesActiveVow
   cases act with
-  | supplement _ _ _ _ =>
+  | supplement _ _ _ _ | transmuteVow _ _ _ _ =>
       exact absurd rfl hNonSup
   | move _ _ | take _ _ | swap _ _ _ _ | useChekhov _ _ _ _
+  | give _ _ _ | steal _ _ _ | hideItem _ _ _ | summon _ _ | sabotage _ _ _ | catalyst _ _ _ _
   | observe _ _ | deduce _ _ _ | confess _ _ _ | deceive _ _ _ _ | realize _ _
-  | defyLaw _ _ | enforceLaw _ _ _ | forgePact _ _ | betray _ _ =>
+  | eavesdrop _ _ _ | misread _ _ _ _
+  | defyLaw _ _ | enforceLaw _ _ _ | forgePact _ _ | betray _ _
+  | forgive _ _ | blackmail _ _ _ | exposePublicly _ _ | tempt _ _ _
+  | shareMeal _ _ | linger _ _ | confideTrivial _ _ =>
       unfold checkActionBlocked at hLegal
       cases hbv : blockingVow s _ with
       | none => rfl
@@ -127,6 +167,18 @@ theorem step_monotonic_time {s s' : WorldState} {act : Action} (h : Step s act s
       | realize _ _ =>
           simp only [applyAction]
           cases getFact s.env _ <;> rfl
+      | summon _ _ =>
+          simp only [applyAction]
+          cases getAgentLoc s.env _ <;> rfl
+      | eavesdrop _ _ _ =>
+          simp only [applyAction]
+          cases getBelief s.inner _ _ <;> rfl
+      | exposePublicly _ _ =>
+          simp only [applyAction]
+          cases getAgentLoc s.env _ with
+          | none => rfl
+          | some _ =>
+              cases getBelief s.inner _ _ <;> rfl
       | _ => rfl
 
 /-- **Theorem 5 (Computable Soundness — Curry-Howard Bridge):**

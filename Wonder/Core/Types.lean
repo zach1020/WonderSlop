@@ -171,19 +171,36 @@ inductive Action where
   | take (actor : String) (itemId : String)
   | swap (actor : String) (victim : String) (takenItem : String) (plantedItem : String)
   | useChekhov (actor : String) (itemId : String) (target : String) (factId : String)
-  -- Plane 2: Inner-Thought (Epistemic / Psychological)
+  | give (actor : String) (recipient : String) (itemId : String)
+  | steal (actor : String) (victim : String) (itemId : String)
+  | hideItem (actor : String) (itemId : String) (locId : String)
+  | summon (actor : String) (guest : String)
+  | sabotage (actor : String) (itemId : String) (factId : String)
+  | catalyst (actor : String) (locId : String) (factId : String) (label : String)
+  -- Plane 2: Inner-Thought (Epistemic / Psychological / Farce)
   | observe (actor : String) (factId : String)
   | deduce (actor : String) (subject : String) (factId : String)
   | confess (actor : String) (listener : String) (factId : String)
   | deceive (actor : String) (victim : String) (factId : String) (falseVal : Bool)
   | realize (actor : String) (factId : String)
-  -- Plane 3: Extra-Thought (Symbolic / Structural)
+  | eavesdrop (actor : String) (target : String) (factId : String)
+  | misread (actor : String) (subject : String) (factId : String) (wrongVal : Bool)
+  -- Plane 3: Extra-Thought (Symbolic / Social / Moral)
   | defyLaw (actor : String) (lawId : String)
   | enforceLaw (actor : String) (lawId : String) (target : String)
   | forgePact (actor : String) (partner : String)
   | betray (actor : String) (victim : String)
-  -- Derridean Supplement (Frame-Breaking under Aporia)
+  | forgive (actor : String) (other : String)
+  | blackmail (actor : String) (victim : String) (factId : String)
+  | exposePublicly (actor : String) (factId : String)
+  | tempt (actor : String) (target : String) (factId : String)
+  -- Negative-Space / Human-Scale Breathing Beats (Trust & Warmth)
+  | shareMeal (actor : String) (partner : String)
+  | linger (actor : String) (locId : String)
+  | confideTrivial (actor : String) (listener : String)
+  -- Derridean Supplement & Proof-Gated Vow Metamorphosis (under Aporia / Extreme Tension)
   | supplement (actor : String) (lawId : String) (label : String) (newFact : String)
+  | transmuteVow (actor : String) (oldVowId : String) (newKind : VowKind) (newLabel : String)
   deriving Repr, BEq, DecidableEq
 
 def Action.plane : Action → Plane
@@ -191,47 +208,95 @@ def Action.plane : Action → Plane
   | .take .. => .env
   | .swap .. => .env
   | .useChekhov .. => .env
+  | .give .. => .env
+  | .steal .. => .env
+  | .hideItem .. => .env
+  | .summon .. => .env
+  | .sabotage .. => .env
+  | .catalyst .. => .env
   | .observe .. => .inner
   | .deduce .. => .inner
   | .confess .. => .inner
   | .deceive .. => .inner
   | .realize .. => .inner
+  | .eavesdrop .. => .inner
+  | .misread .. => .inner
   | .defyLaw .. => .extra
   | .enforceLaw .. => .extra
   | .forgePact .. => .extra
   | .betray .. => .extra
+  | .forgive .. => .extra
+  | .blackmail .. => .extra
+  | .exposePublicly .. => .extra
+  | .tempt .. => .extra
+  | .shareMeal .. => .extra
+  | .linger .. => .env
+  | .confideTrivial .. => .inner
   | .supplement .. => .supplement
+  | .transmuteVow .. => .supplement
 
 def Action.actor : Action → String
   | .move a _ => a
   | .take a _ => a
   | .swap a _ _ _ => a
   | .useChekhov a _ _ _ => a
+  | .give a _ _ => a
+  | .steal a _ _ => a
+  | .hideItem a _ _ => a
+  | .summon a _ => a
+  | .sabotage a _ _ => a
+  | .catalyst a _ _ _ => a
   | .observe a _ => a
   | .deduce a _ _ => a
   | .confess a _ _ => a
   | .deceive a _ _ _ => a
   | .realize a _ => a
+  | .eavesdrop a _ _ => a
+  | .misread a _ _ _ => a
   | .defyLaw a _ => a
   | .enforceLaw a _ _ => a
   | .forgePact a _ => a
   | .betray a _ => a
+  | .forgive a _ => a
+  | .blackmail a _ _ => a
+  | .exposePublicly a _ => a
+  | .tempt a _ _ => a
+  | .shareMeal a _ => a
+  | .linger a _ => a
+  | .confideTrivial a _ => a
   | .supplement a _ _ _ => a
+  | .transmuteVow a _ _ _ => a
 
 def Action.kindName : Action → String
   | .move .. => "move"
   | .take .. => "take"
   | .swap .. => "swap"
   | .useChekhov .. => "useChekhov"
+  | .give .. => "give"
+  | .steal .. => "steal"
+  | .hideItem .. => "hideItem"
+  | .summon .. => "summon"
+  | .sabotage .. => "sabotage"
+  | .catalyst .. => "catalyst"
   | .observe .. => "observe"
   | .deduce .. => "deduce"
   | .confess .. => "confess"
   | .deceive .. => "deceive"
   | .realize .. => "realize"
+  | .eavesdrop .. => "eavesdrop"
+  | .misread .. => "misread"
   | .defyLaw .. => "defyLaw"
   | .enforceLaw .. => "enforceLaw"
   | .forgePact .. => "forgePact"
   | .betray .. => "betray"
+  | .forgive .. => "forgive"
+  | .blackmail .. => "blackmail"
+  | .exposePublicly .. => "exposePublicly"
+  | .tempt .. => "tempt"
+  | .shareMeal .. => "shareMeal"
+  | .linger .. => "linger"
+  | .confideTrivial .. => "confideTrivial"
   | .supplement .. => "supplement"
+  | .transmuteVow .. => "transmuteVow"
 
 end Wonder

@@ -1106,3 +1106,150 @@ body {
   flex-direction: column;
   gap: 4px;
 }
+
+/* ---------- SCREENPLAY READER (FOUNTAIN LAYOUT) ---------- */
+
+.ws .script-prose {
+  font-family: "IBM Plex Mono", "Courier Prime", "Courier New", monospace;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.ws .script-block {
+  margin: 0 0 14px;
+  white-space: pre-wrap;
+}
+
+.ws .script-slugline {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 22px 0 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.ws .script-character {
+  margin: 14px 0 0;
+  padding-left: 34%;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ws .script-parenthetical {
+  margin: 0;
+  padding-left: 25%;
+  padding-right: 22%;
+  color: var(--soft);
+  font-style: italic;
+}
+
+.ws .script-dialogue {
+  margin: 0 0 8px;
+  padding-left: 16%;
+  padding-right: 16%;
+}
+
+.ws .script-transition {
+  margin: 12px 0 16px;
+  text-align: right;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--claret);
+}
+
+.ws .script-action {
+  margin: 8px 0 12px;
+}
+
+/* ---------- TITLE MAKER BAR ---------- */
+
+.ws .title-maker-box {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ws .title-pill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.ws .title-pill {
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--page);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: inherit;
+}
+
+.ws .title-pill:hover {
+  border-color: var(--claret);
+}
+
+/* ---------- FRACTAL NOVEL / SHOWRUNNER'S CORKBOARD ---------- */
+
+.ws .corkboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 20px;
+}
+
+.ws .cork-card {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.ws .cork-card.active-ch {
+  border-color: var(--claret);
+  box-shadow: inset 0 0 0 1px var(--claret);
+}
+
+.ws .cork-card.locked-ch {
+  background: var(--panel);
+}
+
+.ws .cork-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ws .export-arrow {
+  padding: 10px 12px;
+  border-left: 2px solid var(--gilt);
+  background: var(--panel);
+  font-size: 14.5px;
+  color: var(--ink);
+}
+
+.ws .diff-callout {
+  padding: 10px 12px;
+  border-left: 2px solid var(--claret);
+  background: var(--gold);
+  font-size: 14px;
+}
+
+.ws .offscreen-callout {
+  padding: 10px 12px;
+  border-left: 2px solid var(--blue);
+  background: var(--panel);
+  font-size: 13.5px;
+  color: var(--soft);
+}

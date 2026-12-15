@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from ai_providers import call_anthropic_text, https_json_request
+from ai_providers import DEFAULT_GEMINI_MODEL, call_anthropic_text, call_gemini_text, https_json_request
 from voice_sampler import get_custom_voice, list_custom_voices
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -36,6 +36,7 @@ STYLE_PRESETS: Dict[str, Dict[str, str]] = {
     "gothic_analytical": {
         "id": "gothic_analytical",
         "name": "Poe / Borges — Gothic Analytical",
+        "medium": "short_story",
         "description": "Candlelit geometry, mirrors, razor-sharp interior deduction, and uncanny precision.",
         "voice_guidance": (
             "Write in luminous, tactile literary prose reminiscent of Edgar Allan Poe crossed with Jorge Luis Borges. "
@@ -46,6 +47,7 @@ STYLE_PRESETS: Dict[str, Dict[str, str]] = {
     "lyrical_tragedy": {
         "id": "lyrical_tragedy",
         "name": "Sophocles / Anne Carson — Lyrical Tragedy",
+        "medium": "short_story",
         "description": "Spare stone, salt wind, taut stichomythia dialogue, and unavoidable mythic dread.",
         "voice_guidance": (
             "Write in stark, crystalline, poetically charged literary prose echoing Anne Carson's translations of Sophocles. "
@@ -56,6 +58,7 @@ STYLE_PRESETS: Dict[str, Dict[str, str]] = {
     "rain_noir": {
         "id": "rain_noir",
         "name": "Chandler / Ballard — Glass & Rain Neo-Noir",
+        "medium": "short_story",
         "description": "Rain on glass roofs, cold corridors, clipped dialogue, and haunted epistemic paranoia.",
         "voice_guidance": (
             "Write in atmospheric neo-noir literary prose blending Raymond Chandler's sharp dialogue with J.G. Ballard's "
@@ -66,11 +69,78 @@ STYLE_PRESETS: Dict[str, Dict[str, str]] = {
     "calvino_modernist": {
         "id": "calvino_modernist",
         "name": "Calvino / Literary Modernist",
+        "medium": "short_story",
         "description": "Crystalline clarity, philosophical wit, subtle irony, and graceful structural symmetry.",
         "voice_guidance": (
             "Write in lucid, graceful modernist literary prose in the spirit of Italo Calvino and Stefan Zweig. "
             "Make physical objects gleam with symbolic charge; render the characters' illusions with compassion and sharp irony. "
             "Never mention algorithms, matrices, or formal proofs."
+        ),
+    },
+    "raw_minimalist": {
+        "id": "raw_minimalist",
+        "name": "Carver / Hemingway — Raw Everyday Realism",
+        "medium": "short_story",
+        "description": "Plainspoken, unsentimental dialogue, kitchen-table tension, and iceberg subtext.",
+        "voice_guidance": (
+            "Write in stripped-down, electric realist prose in the tradition of Raymond Carver and Ernest Hemingway. "
+            "Short, plain declarative sentences; zero ornate metaphors or atmospheric throat-clearing. "
+            "Let ordinary objects (a sink, a wet match, a half-drunk mug) and clipped everyday talk carry the entire emotional weight."
+        ),
+    },
+    "witty_satire": {
+        "id": "witty_satire",
+        "name": "Spark / Gogol — Deadpan Comic Escalation",
+        "medium": "short_story",
+        "description": "Dry social wit, absurd pride, crisp comedic timing, and escalating misunderstandings.",
+        "voice_guidance": (
+            "Write in crisp, deadpan comic-literary prose in the spirit of Muriel Spark, Nikolai Gogol, and Evelyn Waugh. "
+            "Treat petty ego, bureaucratic absurdity, and escalating misreads with laser-sharp comedic timing and vivid physical slapstick. "
+            "Keep sentences nimble and dialogue barbed. Never wink at the audience or announce that a joke is funny."
+        ),
+    },
+    "screenplay_sorkin": {
+        "id": "screenplay_sorkin",
+        "name": "Screenplay · Sorkin / Mamet — Rapid-Fire Subtext",
+        "medium": "screenplay",
+        "description": "Overlapping interruptions, rhythmic verbal sparring, crisp prop cues, and relentless forward motion.",
+        "voice_guidance": (
+            "Write a razor-sharp, dialogue-driven screenplay in the spirit of Aaron Sorkin and David Mamet. "
+            "Fast, musical exchanges with interruptions (--), callbacks, oblique answers, and ruthless subtext. "
+            "Keep action lines lean (1–2 lines max), strictly filmable, packed with sharp physical business and cue beats."
+        ),
+    },
+    "screenplay_coen": {
+        "id": "screenplay_coen",
+        "name": "Screenplay · Coen Brothers — Deadpan Escalation",
+        "medium": "screenplay",
+        "description": "Idiosyncratic speech rhythms, polite panic, tactile visual gags, and crisp smash/match cuts.",
+        "voice_guidance": (
+            "Write a deadpan, darkly comic screenplay in the spirit of Joel & Ethan Coen. "
+            "Give every character an unmistakable verbal cadence, polite evasions, and odd fixations. "
+            "Use crisp sound cues (SFX:), telling close-up prop inserts, loaded (beat) pauses, and sharp editorial cuts."
+        ),
+    },
+    "screenplay_pinter": {
+        "id": "screenplay_pinter",
+        "name": "Screenplay · Pinter / Bergman — Loaded Silences",
+        "medium": "screenplay",
+        "description": "Minimalist chamber tension where pauses, eye-lines, and mundane questions hide existential menace.",
+        "voice_guidance": (
+            "Write a taut, subtext-saturated screenplay in the spirit of Harold Pinter and Ingmar Bergman. "
+            "Characters rarely answer the question actually asked. Use surgical (beat) and (silence) cues, "
+            "eye-line shifts, offscreen sounds (O.S.), and ordinary gestures loaded with dread."
+        ),
+    },
+    "screenplay_wilder": {
+        "id": "screenplay_wilder",
+        "name": "Screenplay · Wilder / Lubitsch — Screwball & Caper",
+        "medium": "screenplay",
+        "description": "Clockwork entrances, slamming doors, snappy banter, and ticking visual props.",
+        "voice_guidance": (
+            "Write a sparkling, high-velocity screenplay in the spirit of Billy Wilder and Ernst Lubitsch. "
+            "Prioritize clockwork staging, crisp visual storytelling, snappy double-meaning banter, "
+            "and hilarious/thrilling prop handoffs where the camera shows the audience what the speaker doesn't see."
         ),
     },
 }
@@ -345,16 +415,27 @@ def _compute_delta(prev_state: Dict[str, Any], next_state: Dict[str, Any]) -> Li
                 f"Movement: {ag} travels from {locs.get(prev_locs.get(p['agent'], ''), '?')} to {locs.get(p['loc'], p['loc'])}."
             )
 
-    prev_items = {it["id"]: it["holder"] for it in prev_state.get("env", {}).get("items", [])}
+    prev_items = {it["id"]: (it["holder"], it.get("hidden", False)) for it in prev_state.get("env", {}).get("items", [])}
     for it in next_state.get("env", {}).get("items", []):
-        if prev_items.get(it["id"]) != it["holder"]:
+        cur_pair = (it["holder"], it.get("hidden", False))
+        if prev_items.get(it["id"]) != cur_pair:
             h = it["holder"]
             if h["kind"] == "heldBy":
                 who = agents.get(h["id"], {"name": h["id"]})["name"]
                 deltas.append(f"Linear Object Transfer: {it['name']} is now held exclusively by {who}.")
+            elif h["kind"] == "atLoc":
+                where = locs.get(h["id"], h["id"])
+                hid_txt = " (CONCEALED / HIDDEN)" if it.get("hidden") else ""
+                deltas.append(f"Object Placement: {it['name']} is now at {where}{hid_txt}.")
             elif h["kind"] == "consumed":
                 who = agents.get(h["id"], {"name": h["id"]})["name"]
-                deltas.append(f"Chekhov Discharge: {it['name']} is permanently spent by {who}.")
+                deltas.append(f"Chekhov Discharge / Sabotage: {it['name']} is permanently spent by {who}.")
+
+    prev_facts = {f["id"]: f["value"] for f in prev_state.get("env", {}).get("facts", [])}
+    for f in next_state.get("env", {}).get("facts", []):
+        if prev_facts.get(f["id"]) != f["value"]:
+            fl = facts.get(f["id"], f["id"])
+            deltas.append(f"Physical World Shift: «{fl}» is now {'TRUE' if f['value'] else 'FALSE'}.")
 
     prev_bels = {(b["agent"], b["factId"]): b["value"] for b in prev_state.get("inner", {}).get("beliefs", [])}
     for b in next_state.get("inner", {}).get("beliefs", []):
@@ -373,15 +454,19 @@ def _compute_delta(prev_state: Dict[str, Any], next_state: Dict[str, Any]) -> Li
                 f"Symbolic Order Shift: [{l['name']}] -> active={l['active']}, defied={l['defied']}, enforced={l['enforced']}."
             )
 
-    prev_rels = {(r["src"], r["dst"]): (r["trust"], r["suspicion"]) for r in prev_state.get("extra", {}).get("relations", [])}
+    prev_rels = {
+        (r["src"], r["dst"]): (r["trust"], r["suspicion"], r.get("desire", 0), r.get("debt", 0))
+        for r in prev_state.get("extra", {}).get("relations", [])
+    }
     for r in next_state.get("extra", {}).get("relations", []):
         old = prev_rels.get((r["src"], r["dst"]))
-        cur = (r["trust"], r["suspicion"])
+        cur = (r["trust"], r["suspicion"], r.get("desire", 0), r.get("debt", 0))
         if old != cur:
             s_name = agents.get(r["src"], {"name": r["src"]})["name"]
             d_name = agents.get(r["dst"], {"name": r["dst"]})["name"]
             deltas.append(
-                f"Relational Shift: {s_name} → {d_name} trust {old[0] if old else 0}→{r['trust']}, suspicion {old[1] if old else 0}→{r['suspicion']}."
+                f"Relational Shift: {s_name} → {d_name} trust {old[0] if old else 0}→{r['trust']}, "
+                f"suspicion {old[1] if old else 0}→{r['suspicion']}, desire {old[2] if old else 0}→{r.get('desire', 0)}, debt {old[3] if old else 0}→{r.get('debt', 0)}."
             )
 
     if not prev_state.get("metrics", {}).get("inAporia") and next_state.get("metrics", {}).get("inAporia"):
@@ -471,6 +556,88 @@ def _roman(num: int) -> str:
     return "".join(out)
 
 
+def _is_first_person_style(style: Dict[str, Any]) -> bool:
+    """Detects whether a custom Voice DNA profile is written in first-person ('I') so we never fight it!"""
+    if not style.get("custom"):
+        return False
+    blob = (
+        str(style.get("name", ""))
+        + " "
+        + str(style.get("voice_guidance", ""))
+        + " "
+        + " ".join(style.get("dna", {}).get("rhythmRules", []))
+    ).lower()
+    if any(k in blob for k in ("first-person", "first person", "memoir", "confessional", "i-narrator")):
+        return True
+    excerpt = str(style.get("sampleExcerpt", ""))
+    i_hits = len(re.findall(r"\bI\b", excerpt))
+    return i_hits >= 4
+
+
+def _compute_active_room_scope(state: Dict[str, Any], active_actor: str = "") -> Dict[str, Any]:
+    """Scopes a beat's camera to the active room so the prose doesn't do a 'meanwhile across town' 3-room roll-call!"""
+    agents = _agent_map(state)
+    locs = _loc_map(state)
+    loc_by_ag = {p["agent"]: p["loc"] for p in state.get("env", {}).get("agentLocs", [])}
+    if active_actor and active_actor in loc_by_ag:
+        active_loc_id = loc_by_ag[active_actor]
+    else:
+        # Pick the most populated room!
+        counts: Dict[str, int] = {}
+        for lid in loc_by_ag.values():
+            counts[lid] = counts.get(lid, 0) + 1
+        active_loc_id = max(counts, key=counts.get) if counts else (next(iter(locs.keys()), ""))
+
+    present_ids = [aid for aid, lid in loc_by_ag.items() if lid == active_loc_id]
+    offstage_ids = [aid for aid, lid in loc_by_ag.items() if lid != active_loc_id]
+    present_items = []
+    for it in state.get("env", {}).get("items", []):
+        h = it["holder"]
+        if (h["kind"] == "heldBy" and h["id"] in present_ids) or (h["kind"] == "atLoc" and h["id"] == active_loc_id):
+            who = agents.get(h["id"], {"name": h["id"]})["name"] if h["kind"] == "heldBy" else locs.get(h["id"], h["id"])
+            present_items.append(
+                f"{it['name']} ({'held by ' + who if h['kind'] == 'heldBy' else 'at ' + who})"
+                + (" [hidden]" if it.get("hidden") else "")
+            )
+    return {
+        "locationId": active_loc_id,
+        "locationName": locs.get(active_loc_id, active_loc_id or "The Room"),
+        "presentAgentIds": present_ids,
+        "presentAgentNames": [agents[a]["name"] for a in present_ids if a in agents],
+        "offstageAgentNames": [agents[a]["name"] for a in offstage_ids if a in agents],
+        "presentItems": present_items,
+    }
+
+
+def _scene_directing_pack(
+    world_meta: Dict[str, Any],
+    scene_idx: int,
+    room_scope: Dict[str, Any],
+    beat_action: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Selects a distinct imagery motif, sound cue, and physical business for each scene so scenes never repeat."""
+    palette = world_meta.get("imageryPalette") or {}
+    motifs = palette.get("visualMotifs") or []
+    sounds = palette.get("soundscape") or []
+    business = palette.get("physicalBusiness") or []
+    lighting = palette.get("lightingAndWeather") or ""
+    voices = world_meta.get("characterVoices") or {}
+
+    present_voices = [
+        voices[aid]
+        for aid in room_scope.get("presentAgentIds", [])
+        if aid in voices and (voices[aid].get("speechCadence") or voices[aid].get("physicalTell"))
+    ]
+    return {
+        "visualMotif": motifs[scene_idx % len(motifs)] if motifs else "",
+        "soundCue": sounds[scene_idx % len(sounds)] if sounds else "",
+        "physicalBusiness": business[scene_idx % len(business)] if business else "",
+        "lighting": lighting,
+        "presentVoices": present_voices,
+        "actionKind": (beat_action or {}).get("kind", ""),
+    }
+
+
 def compile_story_blueprint(
     world_meta: Dict[str, Any],
     initial_state: Dict[str, Any],
@@ -484,39 +651,85 @@ def compile_story_blueprint(
     manual_breaks: Optional[List[int]] = None,
     focalizer: str = "omniscient",
     include_subtext: bool = True,
+    opening_mode: Optional[str] = None,
+    ending_mode: Optional[str] = None,
+    camera_mode: Optional[str] = None,
+    director_notes: str = "",
 ) -> Dict[str, Any]:
     """Compiles a Lean-verified PlotCandidate into a medium-agnostic StoryBlueprint (IR).
 
     Supports:
-      - Custom Voice DNA profiles (`voice_*`) or built-in literary presets
-      - Strict POV / Focalizer Epistemic Masking (`focalizer = 'omniscient' | agentId`)
-      - Automatic Character Voice & Subtext Matrix ('Say vs. Mean') per scene
-      - Configurable section breaks (`continuous`, `auto`, `manual`)
+      - Up to 36 book pages (`5..36`) for both literary fiction and dialogue/cue-heavy screenplays (`medium='screenplay'`)
+      - Dynamic Opening Grammars (`in_medias_res`, `cold_dialogue`, `image_hook`, `artifact`, `prologue`)
+      - Dynamic Ending Grammars (`smash_cut`, `quiet_aftermath`, `ironic_echo`, `open_aporia`, `coda`)
+      - Room-Scoped Scene Camera (`active_room`, `focalizer`, `ensemble_cut`, `omniscient_full`) — kills the 3-room roll-call!
+      - Custom Voice DNA profiles (`voice_*`) with automatic first-person / POV alignment
+      - Character Voice Cadences, Physical Tells, Imagery Motifs & Subtext Matrix ('Say vs. Mean')
     """
-    target_pages = max(5, min(20, int(target_pages)))
-    total_words = target_pages * WORDS_PER_BOOK_PAGE
+    target_pages = max(5, min(36, int(target_pages)))
+    medium = "screenplay" if str(medium or "").strip().lower() == "screenplay" else "short_story"
+    words_per_page = 190 if medium == "screenplay" else WORDS_PER_BOOK_PAGE
+    total_words = target_pages * words_per_page
     world_id = world_meta.get("id", "")
-    style = resolve_style_profile(style_id, world_id)
+    dspec = world_meta.get("directorSpec") or {}
+
+    # Preserve classic default ("prologue" + "coda") ONLY when caller didn't pass opening/ending AND world has no directorSpec
+    resolved_opening = str(opening_mode or dspec.get("openingMode") or "prologue").strip().lower()
+    resolved_ending = str(ending_mode or dspec.get("endingMode") or "coda").strip().lower()
+    resolved_camera = str(camera_mode or dspec.get("cameraMode") or ("active_room" if dspec else "active_room")).strip().lower()
+    resolved_notes = str(director_notes or dspec.get("directorNotes") or "").strip()
+
+    default_style = (
+        "screenplay_coen"
+        if medium == "screenplay"
+        else world_meta.get("recommendedStyle") or DEFAULT_STYLE_BY_WORLD.get(world_id, "gothic_analytical")
+    )
+    style = resolve_style_profile(style_id or dspec.get("styleId") or default_style, world_id)
+
+    # Voice ↔ POV Auto-Sync: if a custom Voice DNA is first-person (like Memoir) and focalizer was left at omniscient,
+    # auto-bind to the lead character so the Red-Teamer NEVER forces a Memoir voice back into 3rd-person omniscient!
+    agents_list = initial_state.get("agents", [])
+    voice_is_first_person = _is_first_person_style(style)
+    effective_focalizer = focalizer or "omniscient"
+    if voice_is_first_person and effective_focalizer == "omniscient" and agents_list:
+        effective_focalizer = agents_list[0]["id"]
+    if effective_focalizer != "omniscient":
+        resolved_camera = "focalizer"
 
     beats = plot.get("beats", [])
-    total_chapters = len(beats) + 2  # Prologue (t=0) + N beat scenes + Coda (t=N)
-    # Allocate ~15% Prologue, ~12% Coda, ~73% across core proof beats
-    prologue_words = max(220, int(total_words * 0.15))
-    coda_words = max(180, int(total_words * 0.12))
-    beat_words = max(250, int((total_words - prologue_words - coda_words) / max(1, len(beats))))
-
-    scenes: List[Dict[str, Any]] = []
-
-    # Scene 0: Either the author's existing unfinished draft (Continuation Mode!) OR a generated Prologue (Γ₀)
-    snap0 = _describe_state_snapshot(initial_state)
     source_draft = str(world_meta.get("sourceDraft") or "").strip()
     draft_goal = str(world_meta.get("draftGoalMode") or "ending")
+
+    has_separate_opening = bool(source_draft) or resolved_opening in ("prologue", "image_hook", "artifact")
+    has_separate_ending = resolved_ending in ("coda", "quiet_aftermath", "ironic_echo")
+
+    if has_separate_opening and not source_draft:
+        open_ratio = 0.14 if resolved_opening == "prologue" else 0.08
+        prologue_words = max(120, min(520, int(total_words * open_ratio)))
+    else:
+        prologue_words = 0
+
+    if has_separate_ending:
+        end_ratio = 0.12 if resolved_ending == "coda" else 0.09
+        coda_words = max(130, min(480, int(total_words * end_ratio)))
+    else:
+        coda_words = 0
+
+    remaining_words = max(400, total_words - prologue_words - coda_words)
+    beat_words = max(220, min(1450, int(remaining_words / max(1, len(beats)))))
+
+    scenes: List[Dict[str, Any]] = []
+    idx_counter = 0
+
+    # Optional Opening Scene (Author Draft OR Prologue / Image Hook / Found Artifact)
+    snap0 = _describe_state_snapshot(initial_state)
     if source_draft:
         draft_paras = [p.strip() for p in re.split(r"\n\s*\n+", source_draft) if p.strip()] or [source_draft]
         draft_words = len(source_draft.split())
+        room0 = _compute_active_room_scope(initial_state)
         scenes.append(
             {
-                "index": 0,
+                "index": idx_counter,
                 "beatStep": 0,
                 "chapterLabel": "Your Draft",
                 "title": "Your Story So Far",
@@ -528,84 +741,143 @@ def compile_story_blueprint(
                 "mandatoryEvent": "Author's existing draft — preserved verbatim as the opening of the story.",
                 "stateDeltas": [],
                 "snapshot": snap0,
+                "roomScope": room0,
+                "directing": _scene_directing_pack(world_meta, 0, room0),
                 "dramaticTags": ["YOUR DRAFT"],
                 "hardConstraints": snap0["activeVows"],
             }
         )
-    else:
+        idx_counter += 1
+    elif has_separate_opening:
+        first_actor = beats[0].get("action", {}).get("actor", "") if beats else ""
+        room0 = _compute_active_room_scope(initial_state, active_actor=first_actor)
+        open_meta = {
+            "prologue": (
+                "Prologue",
+                "The Initial Architecture",
+                "Establish the immediate active room, the people in it, the key tangible prop, and the unspoken tension — without resolving anything yet.",
+            ),
+            "image_hook": (
+                "Cold Open",
+                "Opening Image",
+                f"Open tightly on ONE vivid, unforgettable sensory image or object inside {room0['locationName']} before pulling back to the people present. Zero exposition dump or multi-room tour!",
+            ),
+            "artifact": (
+                "Dispatch",
+                "Found Artifact",
+                "Open with a sharp found document, voicemail transcript, scribbled note, or overheard broadcast that immediately hooks the central mystery before cutting straight into the active room.",
+            ),
+        }[resolved_opening]
         scenes.append(
             {
-                "index": 0,
+                "index": idx_counter,
                 "beatStep": 0,
-                "chapterLabel": "Prologue",
-                "title": "The Initial Architecture",
+                "chapterLabel": open_meta[0],
+                "title": open_meta[1],
                 "plane": "premise",
                 "leanRule": "Γ₀ (Initial Axiomatic Matrix)",
                 "targetWords": prologue_words,
-                "mandatoryEvent": "Establish the rooms, the cast, the conserved objects, the unspoken Symbolic Law, and the initial blindness without resolving anything yet.",
+                "openingDirective": resolved_opening,
+                "mandatoryEvent": open_meta[2],
                 "stateDeltas": [],
                 "snapshot": snap0,
+                "roomScope": room0,
+                "directing": _scene_directing_pack(world_meta, 0, room0),
                 "subtextSheet": build_subtext_sheet(initial_state),
-                "focalizerMask": _build_focalizer_mask(initial_state, focalizer),
-                "dramaticTags": ["PREMISE Γ₀"],
+                "focalizerMask": _build_focalizer_mask(initial_state, effective_focalizer),
+                "dramaticTags": [f"OPENING · {resolved_opening.upper()}"],
                 "hardConstraints": snap0["activeVows"],
             }
         )
+        idx_counter += 1
 
     prev = initial_state
     for i, b in enumerate(beats, start=1):
         after = b["stateAfter"]
         snap = _describe_state_snapshot(after)
         deltas = _compute_delta(prev, after)
-        act_actor = b.get("action", {}).get("actor", "")
+        act_obj = b.get("action", {})
+        act_actor = act_obj.get("actor", "")
+        room_sc = _compute_active_room_scope(after, active_actor=act_actor)
+        is_first_scene = idx_counter == 0
+        is_last_scene = (i == len(beats)) and (not has_separate_ending)
+
+        open_dir = resolved_opening if is_first_scene else ""
+        end_dir = resolved_ending if is_last_scene else ""
+
         scenes.append(
             {
-                "index": i,
+                "index": idx_counter,
                 "beatStep": b["step"],
-                "chapterLabel": f"Chapter {i}",
+                "chapterLabel": f"Scene {i}" if medium == "screenplay" else f"Chapter {i}",
                 "title": b["description"],
                 "plane": b["plane"],
-                "leanRule": b["action"]["wire"],
+                "leanRule": act_obj.get("wire", ""),
                 "targetWords": beat_words,
+                "openingDirective": open_dir,
+                "endingDirective": end_dir,
                 "mandatoryEvent": b["description"],
                 "stateDeltas": deltas,
                 "snapshot": snap,
+                "roomScope": room_sc,
+                "directing": _scene_directing_pack(world_meta, idx_counter, room_sc, beat_action=act_obj),
                 "subtextSheet": build_subtext_sheet(after, active_actor=act_actor),
-                "focalizerMask": _build_focalizer_mask(after, focalizer, beat_actor=act_actor),
+                "focalizerMask": _build_focalizer_mask(after, effective_focalizer, beat_actor=act_actor),
                 "dramaticTags": b.get("tags", []),
                 "hardConstraints": snap["activeVows"],
             }
         )
+        idx_counter += 1
         prev = after
 
-    # Final Scene: Coda (Terminal State Γ_N)
-    final_state = plot.get("finalState", prev)
-    snapN = _describe_state_snapshot(final_state)
-    scenes.append(
-        {
-            "index": len(beats) + 1,
-            "beatStep": final_state.get("step", len(beats)),
-            "chapterLabel": "Coda",
-            "title": f"Q.E.D. — {plot.get('archetype', 'Resolution')}",
-            "plane": "coda",
-            "leanRule": f"PlotProof Γ₀ ⊢ Γ_{final_state.get('step', len(beats))}",
-            "targetWords": coda_words,
-            "mandatoryEvent": (
-                f"Crystallize the aftermath of {plot.get('title', 'the plot')} ({plot.get('archetype', '')}). "
-                f"Honor the final positions of all conserved objects, remaining blindspots, and whether Aporia or Inversion closed the frame."
+    # Optional Closing Scene (Coda / Quiet Aftermath / Ironic Echo)
+    if has_separate_ending:
+        final_state = plot.get("finalState", prev)
+        snapN = _describe_state_snapshot(final_state)
+        last_actor = beats[-1].get("action", {}).get("actor", "") if beats else ""
+        roomN = _compute_active_room_scope(final_state, active_actor=last_actor)
+        end_meta = {
+            "coda": (
+                "Coda",
+                f"Aftermath — {plot.get('archetype', 'Resolution')}",
+                f"Close the story cleanly in {roomN['locationName']}, letting the emotional residue and final positions of the key objects land without lecturing or doing a mechanical inventory of every offstage room.",
             ),
-            "stateDeltas": [],
-            "snapshot": snapN,
-            "subtextSheet": build_subtext_sheet(final_state),
-            "focalizerMask": _build_focalizer_mask(final_state, focalizer),
-            "dramaticTags": plot.get("badges", []),
-            "hardConstraints": snapN["activeVows"],
-        }
-    )
+            "quiet_aftermath": (
+                "Aftermath",
+                "Quiet Aftermath",
+                f"A spare, single-room closing beat inside {roomN['locationName']}. No multi-room roll-call, no tidy moral—just one small human gesture or silence after the dust settles.",
+            ),
+            "ironic_echo": (
+                "Echo",
+                "Ironic Echo",
+                f"Callback directly to an opening image, prop, or spoken line—now inverted in meaning inside {roomN['locationName']}. Cut sharply on the resonance.",
+            ),
+        }[resolved_ending]
+        scenes.append(
+            {
+                "index": idx_counter,
+                "beatStep": final_state.get("step", len(beats)),
+                "chapterLabel": end_meta[0],
+                "title": end_meta[1],
+                "plane": "coda",
+                "leanRule": f"PlotProof Γ₀ ⊢ Γ_{final_state.get('step', len(beats))}",
+                "targetWords": coda_words,
+                "endingDirective": resolved_ending,
+                "mandatoryEvent": end_meta[2],
+                "stateDeltas": [],
+                "snapshot": snapN,
+                "roomScope": roomN,
+                "directing": _scene_directing_pack(world_meta, idx_counter, roomN),
+                "subtextSheet": build_subtext_sheet(final_state),
+                "focalizerMask": _build_focalizer_mask(final_state, effective_focalizer),
+                "dramaticTags": plot.get("badges", []),
+                "hardConstraints": snapN["activeVows"],
+            }
+        )
 
     break_indices = compute_section_breaks(
         scenes,
-        section_mode=section_mode,
+        section_mode="continuous" if medium == "screenplay" else section_mode,
         max_sections=max_sections,
         manual_breaks=manual_breaks,
     )
@@ -622,6 +894,12 @@ def compile_story_blueprint(
         "medium": medium,
         "worldId": world_id,
         "worldName": world_meta.get("name", world_id),
+        "topology": world_meta.get("topology", "split"),
+        "openingMode": resolved_opening,
+        "endingMode": resolved_ending,
+        "cameraMode": resolved_camera,
+        "directorNotes": resolved_notes,
+        "voiceIsFirstPerson": voice_is_first_person,
         "isDraftContinuation": bool(source_draft),
         "draftGoalMode": draft_goal if source_draft else "",
         "plotId": plot.get("id", "plot"),
@@ -630,30 +908,154 @@ def compile_story_blueprint(
         "badges": plot.get("badges", []),
         "verified": bool(plot.get("verified", True)),
         "style": style,
-        "focalizer": focalizer or "omniscient",
+        "focalizer": effective_focalizer,
         "includeSubtext": bool(include_subtext),
         "targetPages": target_pages,
         "targetWords": total_words,
-        "wordsPerPage": WORDS_PER_BOOK_PAGE,
-        "sectionMode": section_mode,
+        "wordsPerPage": words_per_page,
+        "sectionMode": "continuous" if medium == "screenplay" else section_mode,
         "maxSections": max(1, min(len(scenes), int(max_sections))),
         "breakStyle": break_style,
         "sectionBreaks": break_indices,
         "sectionCount": len(break_indices) + 1,
         "cast": initial_state.get("agents", []),
+        "imageryPalette": world_meta.get("imageryPalette") or {},
+        "characterVoices": world_meta.get("characterVoices") or {},
         "scenes": scenes,
     }
 
 
-def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_tail: str) -> str:
+def _screenplay_scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_tail: str) -> str:
+    """Specialized prompt for dialogue- & cue-heavy Fountain screenplays grounded in Lean 4 state."""
     style = blueprint["style"]
     snap = scene["snapshot"]
+    room = scene.get("roomScope") or {}
+    direct = scene.get("directing") or {}
+    present_names = room.get("presentAgentNames") or [a["name"] for a in blueprint.get("cast", [])]
+    offstage_names = room.get("offstageAgentNames") or []
+    present_items = room.get("presentItems") or snap.get("items", [])
+
+    voice_lines = []
+    for pv in direct.get("presentVoices", []):
+        bits = [f"{pv['name']} ({pv.get('archetype', '')})"]
+        if pv.get("speechCadence"):
+            bits.append(f"CADENCE: {pv['speechCadence']}")
+        if pv.get("physicalTell"):
+            bits.append(f"TELL: {pv['physicalTell']}")
+        voice_lines.append("- " + " | ".join(bits))
+    if not voice_lines:
+        voice_lines = [f"- {n}" for n in present_names]
+
+    subtext_lines = []
+    for c in scene.get("subtextSheet", []):
+        if c["name"] in present_names or not present_names:
+            subtext_lines.append(
+                f"- {c['name']}: PLAYS ON SURFACE='{c['surfaceMask']}' | HIDES UNDERNEATH='{c['hiddenUndercurrent']}'"
+                + (f" | VOW (NEVER BREAK): {c['cannotSayAloud'][0]}" if c.get("cannotSayAloud") else "")
+            )
+
+    delta_lines = "\n".join(f"- {d}" for d in scene.get("stateDeltas", [])) or "- Establish the immediate scene friction cleanly."
+    irony_lines = "\n".join(f"- {x}" for x in snap.get("ironicBeliefs", [])) or "- None"
+    vow_lines = "\n".join(f"- {v}" for v in snap.get("activeVows", [])) or "- None"
+    law_lines = "\n".join(f"- {l}" for l in snap.get("activeLaws", [])) or "- None"
+
+    open_hook = {
+        "in_medias_res": "OPENING DIRECTIVE: Drop straight into the scene mid-action—NO establishing throat-clearing!",
+        "cold_dialogue": "OPENING DIRECTIVE: Open directly on a sharp line of dialogue (or PRE-LAP over black) before the room is fully explained.",
+        "image_hook": "OPENING DIRECTIVE: Start with a tight INSERT/close-up visual cue on ONE object or sound cue before revealing the speakers.",
+        "artifact": "OPENING DIRECTIVE: Open with a CHYRON / INSERT of a brief note, text, or voice recording (V.O.) before cutting into the room.",
+    }.get(scene.get("openingDirective", ""), "")
+
+    end_hook = {
+        "smash_cut": "ENDING DIRECTIVE: End on a sharp SMASH CUT TO BLACK right on the beat's emotional/comic punchline — NO lingering wrap-up!",
+        "open_aporia": "ENDING DIRECTIVE: Hold on an unanswered question, a locked gaze, or a door handle turning — CUT TO BLACK.",
+        "ironic_echo": "ENDING DIRECTIVE: Mirror an opening prop or line of dialogue in an inverted register, then FADE OUT.",
+        "quiet_aftermath": "ENDING DIRECTIVE: End on one small, loaded physical cue or beat of silence.",
+    }.get(scene.get("endingDirective", ""), "")
+
+    dir_notes = f"\nDIRECTOR'S BLURB / NOTES: {blueprint['directorNotes']}\n" if blueprint.get("directorNotes") else ""
+    imagery_cue = []
+    if direct.get("lighting"):
+        imagery_cue.append(f"LIGHTING/ATMOSPHERE: {direct['lighting']}")
+    if direct.get("visualMotif"):
+        imagery_cue.append(f"VISUAL MOTIF TO WEAVE IN: {direct['visualMotif']}")
+    if direct.get("soundCue"):
+        imagery_cue.append(f"AUDIO / FOLEY CUE: {direct['soundCue']}")
+    if direct.get("physicalBusiness"):
+        imagery_cue.append(f"PHYSICAL BUSINESS: {direct['physicalBusiness']}")
+    imagery_block = "\n".join(f"- {x}" for x in imagery_cue) or "- Ground every beat in crisp visual props and ambient sound."
+
+    return f"""You are an acclaimed screenwriter writing a dialogue- and cue-heavy {blueprint['targetPages']}-page screenplay in strict FOUNTAIN syntax, grounded in a machine-checked Lean 4 dramatic proof.
+
+SCRIPT TITLE: {blueprint['plotTitle']} ({blueprint['worldName']})
+GENRE / ARCHETYPE: {blueprint['archetype']}
+SCREENPLAY VOICE: {style['name']}
+VOICE GUIDANCE: {style['voice_guidance']}{dir_notes}
+
+ACTIVE SCENE LOCATION: {room.get('locationName', 'The Room')}
+CHARACTERS ON SCREEN (KEEP CAMERA HERE — DO NOT DO A ROLL-CALL OF OFFSTAGE ROOMS!):
+{chr(10).join(voice_lines)}
+OFFSTAGE CHARACTERS (only appear if the beat moves/summons them, or via O.S. sound/door/eavesdrop): {', '.join(offstage_names) or 'None'}
+
+VISIBLE PROPS IN THIS ROOM (linearly conserved — never duplicate or vanish!):
+{chr(10).join(f'- {it}' for it in present_items) or '- None'}
+
+SUBTEXT & PLAYABLE OBJECTIVES ('SAY VS. MEAN' — NEVER write on-the-nose exposition!):
+{chr(10).join(subtext_lines) or '- Play oblique subtext.'}
+
+SCENE IMAGERY, AUDIO & PHYSICAL CUES:
+{imagery_block}
+
+CURRENT BEAT (t={scene['beatStep']} · {scene['chapterLabel']}):
+TARGET LENGTH: ~{scene['targetWords']} words (~{round(scene['targetWords']/190, 1)} script pages)
+MANDATORY DRAMATIC TURN (Lean Rule: {scene['leanRule']}):
+{scene['mandatoryEvent']}
+
+EXACT STATE CHANGES THAT MUST PLAY OUT ON SCREEN:
+{delta_lines}
+
+DRAMATIC IRONY / BLINDSPOTS (SHOW ONLY THROUGH EYE-LINES, PROPS, PAUSES & SUBTEXT — NEVER UNFILMABLE THOUGHTS!):
+{irony_lines}
+INVIOLABLE VOWS: {vow_lines}
+ACTIVE SOCIAL/SYMBOLIC CODES: {law_lines}
+
+{open_hook}
+{end_hook}
+
+PREVIOUS SCRIPT TAIL (match rhythm, time-of-day, and physical continuity seamlessly):
+{continuity_tail or "(OPENING OF THE SCRIPT — hook us on page 1!)"}
+
+STRICT SCREENPLAY CRAFT & FOUNTAIN FORMAT RULES:
+1. OUTPUT PURE FOUNTAIN FORMAT ONLY (no markdown code fences, no commentary, no '# ' headers):
+   - Begin with a clean slugline in ALL CAPS: `INT. LOCATION - NIGHT` (or `EXT.` / `CONTINUOUS` / `MOMENTS LATER`).
+   - Action lines: present tense, crisp 1–3 line visual bursts ONLY. ZERO unfilmable internal monologue (NEVER write "he secretly realizes" or "she thinks about her oath" — externalize EVERY belief/realization via an eye-line, a frozen hand, a prop reveal, a clipped hesitation, or an interrupted line!).
+   - Character names in ALL CAPS on their own line before dialogue (`ELLIE`, `CHAD (O.S.)`, `BRAD (CONT'D)`).
+   - Aim for **65–75% sharp, subtextual dialogue** with distinct voices, interruptions (`--`), overlaps, and surgical parenthetical cues (`(beat)`, `(without looking up)`, `(quietly)`, `(cutting in)`).
+   - Include concrete audio/visual cues (`SFX:`, `INSERT -`, `(silence)`, `PRE-LAP:`, or a crisp transition like `SMASH CUT TO:` when earned).
+2. Never mention Lean, beats, logic, matrices, or formal terms.
+3. Honor every conserved prop, room location, blindspot, and inviolable vow with 100% fidelity.
+"""
+
+
+def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_tail: str) -> str:
+    if blueprint.get("medium") == "screenplay":
+        return _screenplay_scene_prompt(blueprint, scene, continuity_tail)
+
+    style = blueprint["style"]
+    snap = scene["snapshot"]
+    room = scene.get("roomScope") or {}
+    direct = scene.get("directing") or {}
+    camera_mode = blueprint.get("cameraMode", "active_room")
+    present_names = room.get("presentAgentNames") or [a["name"] for a in blueprint.get("cast", [])]
+    offstage_names = room.get("offstageAgentNames") or []
+    present_items = room.get("presentItems") or snap.get("items", [])
+
     cast_lines = "\n".join(
         f"- {a['name']} ({a['archetype']})" for a in blueprint.get("cast", [])
     )
-    delta_lines = "\n".join(f"- {d}" for d in scene.get("stateDeltas", [])) or "- Establish the baseline world cleanly."
+    delta_lines = "\n".join(f"- {d}" for d in scene.get("stateDeltas", [])) or "- Establish the immediate scene cleanly."
     staging_lines = "\n".join(f"- {s}" for s in snap.get("staging", []))
-    item_lines = "\n".join(f"- {it}" for it in snap.get("items", []))
+    item_lines = "\n".join(f"- {it}" for it in (present_items if camera_mode == "active_room" else snap.get("items", [])))
     irony_lines = "\n".join(f"- {x}" for x in snap.get("ironicBeliefs", [])) or "- None"
     meta_lines = "\n".join(f"- {x}" for x in snap.get("metaBlindspots", [])) or "- None"
     vow_lines = "\n".join(f"- {v}" for v in snap.get("activeVows", [])) or "- None"
@@ -690,8 +1092,9 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
         dna = style.get("dna", {})
         rules = "; ".join(dna.get("rhythmRules", []))
         anti = "; ".join(dna.get("antiPatterns", []))
+        fp_note = "\n- FIRST-PERSON VOICE: Write in first-person ('I') from the focalizer's perspective!\n" if blueprint.get("voiceIsFirstPerson") else ""
         voice_dna_block = (
-            f"\nCUSTOM VOICE DNA (MATCH THIS AUTHOR'S EXACT STYLE WITHOUT COPYING ITS PLOT):\n"
+            f"\nCUSTOM VOICE DNA (MATCH THIS AUTHOR'S EXACT STYLE WITHOUT COPYING ITS PLOT):{fp_note}"
             f"- Rhythm & Syntax: {rules}\n"
             f"- Dialogue Style: {dna.get('dialogueStyle', '')}\n"
             f"- Never Write (Anti-Patterns): {anti}\n"
@@ -703,35 +1106,80 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
     if fmask:
         forb = "\n".join(f"  * {x}" for x in fmask.get("forbiddenToReveal", [])) or "  * None"
         known = "\n".join(f"  * {x}" for x in fmask.get("focalizerBeliefs", [])) or "  * Standard awareness"
+        pov_person = "FIRST-PERSON ('I')" if blueprint.get("voiceIsFirstPerson") else "CLOSE THIRD-PERSON"
         focalizer_block = (
-            f"\nSTRICT LIMITED POV / FOCALIZER LENS: {fmask['agentName']} ONLY (NO HEAD-HOPPING!)\n"
+            f"\nSTRICT LIMITED POV / FOCALIZER LENS ({pov_person}): {fmask['agentName']} ONLY (NO HEAD-HOPPING!)\n"
             f"- Staging Rule: {fmask['offstageNote']}\n"
             f"- What {fmask['agentName']} currently believes:\n{known}\n"
             f"- STRICTLY FORBIDDEN TO REVEAL YET (focalizer does NOT know these — keep the reader in suspense!):\n{forb}\n"
         )
 
+    camera_block = ""
+    if camera_mode == "active_room" and not fmask:
+        camera_block = (
+            f"\nSCENE CAMERA DISCIPLINE (NO MULTI-ROOM ROLL-CALL!):\n"
+            f"- Keep this entire passage grounded inside: {room.get('locationName', 'the active room')}\n"
+            f"- Characters physically present here: {', '.join(present_names)}\n"
+            f"- Offstage characters (DO NOT cut away with 'Meanwhile, three floors down...' or 'Half a mile away...' unless this beat's action explicitly moves/summons/eavesdrops across rooms!): {', '.join(offstage_names) or 'None'}\n"
+        )
+
+    directing_bits = []
+    if direct.get("lighting"):
+        directing_bits.append(f"- Atmosphere & Light: {direct['lighting']}")
+    if direct.get("visualMotif"):
+        directing_bits.append(f"- Concrete Visual Image to Anchor This Scene: {direct['visualMotif']}")
+    if direct.get("soundCue"):
+        directing_bits.append(f"- Acoustic / Foley Texture: {direct['soundCue']}")
+    if direct.get("physicalBusiness"):
+        directing_bits.append(f"- Physical Business (what hands/bodies are doing while people talk): {direct['physicalBusiness']}")
+    for pv in direct.get("presentVoices", []):
+        if pv.get("speechCadence") or pv.get("physicalTell"):
+            directing_bits.append(f"- {pv['name']} voice/tell: {pv.get('speechCadence', '')} / {pv.get('physicalTell', '')}")
+    directing_block = ("\nSCENE IMAGERY & CHARACTER PHYSICALITY:\n" + "\n".join(directing_bits) + "\n") if directing_bits else ""
+
+    open_hook = {
+        "in_medias_res": "\nOPENING HOOK (IN MEDIAS RES): Drop straight into the middle of the action — ZERO multi-room exposition or backstory summary!\n",
+        "cold_dialogue": "\nOPENING HOOK (COLD DIALOGUE): Your very first sentence MUST be a sharp spoken line of dialogue mid-moment!\n",
+        "image_hook": "\nOPENING HOOK (IMAGE HOOK): Open on one arresting physical object, gesture, or sound before introducing anyone else.\n",
+        "artifact": "\nOPENING HOOK (ARTIFACT): Open with a short verbatim note, receipt, voicemail, or dispatch before sliding into the scene.\n",
+    }.get(scene.get("openingDirective", ""), "")
+
+    end_hook = {
+        "smash_cut": "\nENDING HOOK (SMASH CUT): Stop abruptly right on the final beat's shock or punchline — NO summary wrap-up or check-in on other rooms!\n",
+        "open_aporia": "\nENDING HOOK (OPEN APORIA): End on an unanswered look, threshold, or impossible decision — do NOT tie a neat bow on it.\n",
+        "ironic_echo": "\nENDING HOOK (IRONIC ECHO): Echo a physical detail or line from the opening with inverted meaning.\n",
+        "quiet_aftermath": "\nENDING HOOK (QUIET AFTERMATH): End on one spare, grounded image in the active room—no grand philosophical summary.\n",
+    }.get(scene.get("endingDirective", ""), "")
+
+    dir_notes_block = f"\nDIRECTOR'S CREATIVE BRIEF: {blueprint['directorNotes']}\n" if blueprint.get("directorNotes") else ""
+
     subtext_block = ""
     if blueprint.get("includeSubtext", True) and scene.get("subtextSheet"):
+        sub_list = [
+            c for c in scene["subtextSheet"]
+            if (camera_mode != "active_room") or (c["name"] in present_names) or not present_names
+        ]
         sub_lines = [
             f"- {c['name']} [{c['location']}]: SURFACE='{c['surfaceMask']}' | UNDERCURRENT='{c['hiddenUndercurrent']}'"
             + (f" | CANNOT SAY: {c['cannotSayAloud'][0]}" if c.get("cannotSayAloud") else "")
-            for c in scene["subtextSheet"]
+            for c in sub_list
         ]
-        subtext_block = "\nCHARACTER SUBTEXT MATRIX ('SAY VS. MEAN' — drive dialogue through unspoken tension):\n" + "\n".join(sub_lines) + "\n"
+        if sub_lines:
+            subtext_block = "\nCHARACTER SUBTEXT MATRIX ('SAY VS. MEAN' — drive dialogue through unspoken tension):\n" + "\n".join(sub_lines) + "\n"
 
-    return f"""You are a literary short-story author writing a cohesive {blueprint['targetPages']}-page short story grounded STRICTLY in a machine-checked Lean 4 narrative proof.
+    return f"""You are a literary fiction author writing a vivid, original {blueprint['targetPages']}-page story grounded STRICTLY in a machine-checked Lean 4 narrative proof.
 
 STORY WORLD: {blueprint['worldName']}
 STORY TITLE: {blueprint['plotTitle']} ({blueprint['archetype']})
 LITERARY VOICE: {style['name']}
 VOICE GUIDANCE: {style['voice_guidance']}
-STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s)){continuation_note}{voice_dna_block}{focalizer_block}{subtext_block}
+STRUCTURE MODE: {blueprint.get('sectionMode', 'continuous')} ({blueprint.get('sectionCount', 1)} total section(s)){dir_notes_block}{continuation_note}{voice_dna_block}{focalizer_block}{camera_block}{directing_block}{open_hook}{end_hook}{subtext_block}
 
 CAST:
 {cast_lines}
 
 CURRENT PASSAGE: Beat t={scene['beatStep']} ({scene['chapterLabel']} — {scene['title']})
-TARGET LENGTH: ~{scene['targetWords']} words (rich sensory prose, vivid interiority, realistic dialogue — NO summary bullets!)
+TARGET LENGTH: ~{scene['targetWords']} words (rich sensory prose, vivid physical business, sharp natural dialogue — NO summary bullets!)
 
 MANDATORY EVENT TO DRAMATIZE (Lean Rule: {scene['leanRule']}):
 {scene['mandatoryEvent']}
@@ -739,11 +1187,11 @@ MANDATORY EVENT TO DRAMATIZE (Lean Rule: {scene['leanRule']}):
 EXACT STATE CHANGES THAT MUST HAPPEN IN THIS PASSAGE:
 {delta_lines}
 
-EXACT WORLD STATE AT END OF THIS PASSAGE (DO NOT CONTRADICT):
-Locations:
-{staging_lines}
-Conserved Physical Objects (never duplicate or invent missing copies):
+WORLD STATE GUARDRAILS (DO NOT CONTRADICT — ONLY DRAMATIZE THE ACTIVE ROOM!):
+Active Room Objects (conserved — never duplicate or vanish):
 {item_lines}
+All Locations (reference only — do NOT visit offstage rooms unnecessarily):
+{staging_lines}
 Dramatic Irony (characters' active blindspots):
 {irony_lines}
 2nd-Order Theory of Mind (what A falsely assumes B thinks):
@@ -754,12 +1202,13 @@ Symbolic Order / Laws:
 {law_lines}
 
 CONTINUITY FROM PREVIOUS PASSAGE (match prose rhythm, sensory motifs, and emotional residue):
-{continuity_tail or "(Opening of the story — draw the reader in immediately.)"}
+{continuity_tail or "(Opening of the story — draw the reader in immediately without a tour of all rooms.)"}
 
 OUTPUT RULES:
 {pacing_rule}
 2. Do NOT mention Lean, logic, proof steps, matrices, scores, or structuralist jargon in the prose.
 3. Honor every physical location, conserved item, belief blindspot, and inviolable vow with 100% fidelity.
+4. NEVER cut away to check on every offstage character just to summarize where they are — stay riveted to the live dramatic scene!
 """
 
 
@@ -828,25 +1277,23 @@ def _call_openai_compat(prompt: str, api_key: str, model: str, max_tokens: int =
     return data["choices"][0]["message"]["content"].strip()
 
 
-def _call_gemini(prompt: str, api_key: str, model: str = "gemini-2.5-flash", max_tokens: int = 1200) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    data = https_json_request(
-        url,
-        method="POST",
-        payload={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.82, "maxOutputTokens": max_tokens},
-        },
+def _call_gemini(prompt: str, api_key: str, model: str = DEFAULT_GEMINI_MODEL, max_tokens: int = 1200) -> str:
+    return call_gemini_text(
+        prompt,
+        api_key=api_key,
+        model=model or DEFAULT_GEMINI_MODEL,
+        max_tokens=max_tokens,
+        temperature=0.82,
         timeout=120,
-        track_provider="gemini",
-        track_model=model,
     )
-    parts = data["candidates"][0]["content"]["parts"]
-    return "".join(p.get("text", "") for p in parts).strip()
 
 
 def _parse_generated_scene(raw_text: str, fallback_title: str) -> Tuple[str, List[str]]:
-    lines = [ln.rstrip() for ln in raw_text.strip().splitlines()]
+    cleaned = raw_text.strip()
+    m_fence = re.match(r"^```(?:fountain|markdown|text|script)?\s*\n(.*?)\n```\s*$", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    if m_fence:
+        cleaned = m_fence.group(1).strip()
+    lines = [ln.rstrip() for ln in cleaned.splitlines()]
     title = fallback_title
     body_lines: List[str] = []
     found_title = False
@@ -860,7 +1307,7 @@ def _parse_generated_scene(raw_text: str, fallback_title: str) -> Tuple[str, Lis
     body = "\n".join(body_lines).strip()
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
     if not paragraphs:
-        paragraphs = [raw_text.strip()]
+        paragraphs = [cleaned]
     return title, paragraphs
 
 
@@ -942,7 +1389,7 @@ def weave_story(
         models = detect_ollama_models()
         chosen_model = model or (models[0] if models else "qwen2.5-coder:7b")
     elif provider == "gemini":
-        chosen_model = model or "gemini-2.5-flash"
+        chosen_model = model or DEFAULT_GEMINI_MODEL
         api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not api_key:
             raise ValueError("Gemini API key required (provide in Story Studio or GEMINI_API_KEY env).")
@@ -975,7 +1422,7 @@ def weave_story(
             continue
 
         prompt = _scene_prompt(blueprint, sc, continuity_tail)
-        max_tok = max(360, min(1100, int(sc["targetWords"] * 1.45)))
+        max_tok = max(420, min(2400, int(sc["targetWords"] * 1.55)))
 
         if provider == "ollama":
             raw = _call_ollama(prompt, chosen_model, max_tokens=max_tok)
@@ -1007,6 +1454,7 @@ def weave_story(
 
     return {
         "id": f"{blueprint['worldId']}_{blueprint['plotId']}_{int(time.time())}",
+        "medium": blueprint.get("medium", "short_story"),
         "worldId": blueprint["worldId"],
         "worldName": blueprint["worldName"],
         "plotId": blueprint["plotId"],
@@ -1082,7 +1530,7 @@ def weave_single_segment(
         models = detect_ollama_models()
         chosen_model = model or (models[0] if models else "qwen2.5-coder:7b")
     elif provider == "gemini":
-        chosen_model = model or "gemini-2.5-flash"
+        chosen_model = model or DEFAULT_GEMINI_MODEL
         api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not api_key:
             raise ValueError("Gemini API key required (enter in Story Studio or GEMINI_API_KEY env).")
@@ -1101,7 +1549,7 @@ def weave_single_segment(
 
     sc = scenes[scene_index]
     prompt = _scene_prompt(blueprint, sc, continuity_tail)
-    max_tok = max(360, min(1100, int(sc["targetWords"] * 1.45)))
+    max_tok = max(420, min(2400, int(sc["targetWords"] * 1.55)))
 
     t0 = time.time()
     if provider == "ollama":
@@ -1195,19 +1643,14 @@ def _call_provider_raw(provider: str, prompt: str, model: str, api_key: str, max
         with _local_opener().open(req, timeout=180) as resp:
             return json.loads(resp.read().decode("utf-8")).get("response", "").strip()
     if provider == "gemini":
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        data = https_json_request(
-            url,
-            method="POST",
-            payload={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": temp, "maxOutputTokens": max_tokens},
-            },
+        return call_gemini_text(
+            prompt,
+            api_key=api_key,
+            model=model or DEFAULT_GEMINI_MODEL,
+            max_tokens=max_tokens,
+            temperature=temp,
             timeout=120,
-            track_provider="gemini",
-            track_model=model,
         )
-        return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
     if provider == "anthropic":
         return call_anthropic_text(
             prompt,
@@ -1259,12 +1702,24 @@ def _redteam_passage_prompt(
     snap = sc.get("snapshot", {})
 
     fmask = sc.get("focalizerMask")
-    pov_audit_line = (
-        f"- STRICT POV/FOCALIZER RULE: Must stay exclusively inside {fmask['agentName']}'s limited perspective! "
-        f"Flag as logic/spoiler failure if it head-hops or reveals: {'; '.join(fmask.get('forbiddenToReveal', [])) or 'anything unknown to focalizer'}."
-        if fmask
-        else "- POV: Omniscient / flexible third-person."
-    )
+    is_screenplay = blueprint.get("medium") == "screenplay"
+    fp_voice = bool(blueprint.get("voiceIsFirstPerson"))
+    if is_screenplay:
+        pov_audit_line = (
+            "- SCREENPLAY CRAFT & FOUNTAIN AUDIT: Must be strictly filmable Fountain format (sluglines, lean present-tense action, ALL-CAPS speaker cues, subtextual dialogue, audio/visual cues). "
+            "Flag as slop/logic failure ANY unfilmable internal monologue ('he secretly thought...', 'she realized internally...'), on-the-nose exposition, or identical character voices!"
+        )
+    elif fmask:
+        person_lbl = "first-person ('I')" if fp_voice else "close third-person"
+        pov_audit_line = (
+            f"- STRICT POV/FOCALIZER RULE ({person_lbl}): Must stay exclusively inside {fmask['agentName']}'s limited perspective! "
+            f"Flag as logic/spoiler failure if it head-hops or reveals: {'; '.join(fmask.get('forbiddenToReveal', [])) or 'anything unknown to focalizer'}."
+        )
+    else:
+        pov_audit_line = (
+            "- CAMERA & POV: Stay focused inside the active room (flag mechanical 'meanwhile across town' roll-calls of offstage rooms as slop/pacing issues!)."
+            + (" First-person voice is allowed." if fp_voice else "")
+        )
 
     return f"""You are an adversarial literary red-teamer and continuity auditor (think a ruthless Paris Review editor paired with a formal verifier).
 Critically audit the DRAFT PASSAGE below against its formal story contract. Be strict and honest — never give rubber-stamp 10s.
@@ -1431,7 +1886,7 @@ def _resolve_provider_creds(provider: str, model: Optional[str], api_key: Option
         key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
         if not key:
             raise ValueError("Gemini API key required (open AI Model in top bar or set GEMINI_API_KEY).")
-        return (model or "gemini-2.5-flash"), key
+        return (model or DEFAULT_GEMINI_MODEL), key
     if provider == "anthropic":
         key = api_key or os.environ.get("ANTHROPIC_API_KEY") or ""
         if not key:
@@ -1513,7 +1968,7 @@ def weave_single_segment_redteamed(
 
     chosen_model, resolved_key = _resolve_provider_creds(provider, model, api_key)
     prompt = _scene_prompt(blueprint, sc, continuity_tail)
-    max_tok = max(380, min(1150, int(sc["targetWords"] * 1.45)))
+    max_tok = max(420, min(2400, int(sc["targetWords"] * 1.55)))
 
     t0 = time.time()
     if redteam_mode == "montecarlo":

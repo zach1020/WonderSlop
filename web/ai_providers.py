@@ -21,19 +21,25 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 OLLAMA_URL = "http://127.0.0.1:11434"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 # ============================================================================
 # LIVE TOKEN USAGE LEDGER & HARD SESSION SPEND CIRCUIT-BREAKER
 # ============================================================================
 
 # Conservative per-1M-token USD pricing table (input, output) so estimates never under-report!
+# Order matters: most-specific prefixes MUST appear before broader prefixes.
 _PRICING_PER_M: List[Tuple[str, float, float]] = [
+    ("gemini-3.5-flash-lite", 0.30, 2.50),
+    ("gemini-3.1-flash-lite", 0.25, 1.50),
+    ("gemini-3.5-flash", 1.50, 9.00),
+    ("gemini-3-flash", 0.50, 3.00),
+    ("gemini-3", 2.00, 12.00),
+    ("gemini-4", 2.50, 15.00),
     ("gemini-2.5-flash-lite", 0.10, 0.40),
     ("gemini-2.0-flash", 0.10, 0.40),
     ("gemini-2.5-flash", 0.30, 2.50),
     ("gemini-2.5-pro", 1.25, 10.00),
-    ("gemini-3", 2.00, 12.00),
-    ("gemini-4", 2.50, 15.00),
     ("claude-haiku", 0.80, 4.00),
     ("claude-sonnet", 3.00, 15.00),
     ("claude-opus", 15.00, 75.00),
@@ -254,6 +260,13 @@ def https_json_request(
     return data
 
 
+def _parse_gemini_version(mid: str) -> Tuple[int, int]:
+    m = re.search(r"gemini-(\d+)(?:\.(\d+))?", mid.lower())
+    if not m:
+        return (0, 0)
+    return (int(m.group(1)), int(m.group(2) or 0))
+
+
 def _fetch_gemini_models(api_key: str) -> List[Dict[str, str]]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}&pageSize=100"
     data = https_json_request(url, method="GET", timeout=20)
@@ -270,35 +283,37 @@ def _fetch_gemini_models(api_key: str) -> List[Dict[str, str]]:
         if any(skip in low for skip in ("embedding", "imagen", "veo", "aqa", "tts", "audio", "robotics", "computer-use")):
             continue
         display = str(m.get("displayName") or mid)
-        models.append({"id": mid, "label": f"{display} ({mid})" if display != mid else mid})
+        major, _minor = _parse_gemini_version(mid)
+        is_legacy = major > 0 and major < 3
+        label = f"{display} ({mid})" if display != mid else mid
+        if is_legacy:
+            label = f"{label} [legacy]"
+        models.append({"id": mid, "label": label})
 
     def _rank(item: Dict[str, str]) -> tuple:
         mid = item["id"].lower()
-        # Default to fast, free-tier-friendly Flash models first so new keys work immediately,
-        # while keeping Pro and newer preview models right below in the dropdown.
+        major, minor = _parse_gemini_version(mid)
+        # Gemini 1.x / 2.x models (including 2.5-flash) are retired for new API keys;
+        # always sink them below Gemini 3+ so fresh keys auto-select a live model.
         is_preview = 1 if ("exp" in mid or "preview" in mid or "latest" in mid) else 0
-        tier = 50
-        if mid == "gemini-2.5-flash":
+        if major > 0 and major < 3:
+            tier = 90
+            return (tier, -major, -minor, is_preview, mid)
+        if mid == DEFAULT_GEMINI_MODEL:
             tier = 1
-        elif mid == "gemini-2.5-flash-lite":
+        elif "flash-lite" in mid and is_preview == 0:
             tier = 2
-        elif mid == "gemini-2.0-flash":
+        elif "flash" in mid and is_preview == 0:
             tier = 3
-        elif "gemini-2.5-flash" in mid:
+        elif "flash-lite" in mid:
             tier = 4
-        elif mid == "gemini-2.5-pro":
-            tier = 5
-        elif "gemini-2.5-pro" in mid:
-            tier = 6
-        elif "gemini-3" in mid and "flash" in mid:
-            tier = 8
-        elif "gemini-3" in mid or "gemini-4" in mid:
-            tier = 10
         elif "flash" in mid:
-            tier = 12
-        elif "pro" in mid:
-            tier = 16
-        return (tier, is_preview, mid)
+            tier = 5
+        elif major >= 4 or "pro" in mid:
+            tier = 8
+        else:
+            tier = 15
+        return (tier, is_preview, -major, -minor, mid)
 
     models.sort(key=_rank)
     return models
@@ -425,6 +440,133 @@ def fetch_provider_models(provider: str, api_key: Optional[str] = None) -> Dict[
         return {"ok": False, "provider": prov, "error": f"Unknown provider: {prov}", "models": []}
     except Exception as exc:
         return {"ok": False, "provider": prov, "error": str(exc), "models": []}
+
+
+def _extract_gemini_text(data: Dict[str, Any]) -> str:
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return ""
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    visible = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
+    if visible:
+        return "".join(visible).strip()
+    return "".join(str(p.get("text", "")) for p in parts if p.get("text")).strip()
+
+
+def _gemini_finish_reason(data: Dict[str, Any]) -> str:
+    candidates = data.get("candidates") or []
+    if candidates and isinstance(candidates[0], dict):
+        return str(candidates[0].get("finishReason") or "")
+    pf = data.get("promptFeedback") or {}
+    if isinstance(pf, dict) and pf.get("blockReason"):
+        return f"BLOCKED:{pf.get('blockReason')}"
+    return ""
+
+
+def _build_gemini_gen_config(
+    target_model: str,
+    max_tokens: int,
+    temperature: float,
+    response_mime_type: Optional[str],
+    include_thinking_cfg: bool = True,
+    thinking_level: str = "low",
+) -> Dict[str, Any]:
+    # Thinking models share maxOutputTokens between internal thoughts and visible output,
+    # so always leave generous headroom (>= 8192) so thinking never starves the reply.
+    out_cap = max(int(max_tokens), 8192)
+    gen_cfg: Dict[str, Any] = {"temperature": temperature, "maxOutputTokens": out_cap}
+    if response_mime_type:
+        gen_cfg["responseMimeType"] = response_mime_type
+    if include_thinking_cfg:
+        major, minor = _parse_gemini_version(target_model)
+        if major >= 3:
+            gen_cfg["thinkingConfig"] = {"thinkingLevel": thinking_level}
+        elif major == 2 and minor >= 5:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 1024}
+    return gen_cfg
+
+
+def call_gemini_text(
+    prompt: str,
+    api_key: str,
+    model: str = DEFAULT_GEMINI_MODEL,
+    max_tokens: int = 1200,
+    temperature: float = 0.82,
+    response_mime_type: Optional[str] = None,
+    timeout: int = 120,
+) -> str:
+    chosen = (model or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    if chosen.startswith("models/"):
+        chosen = chosen[len("models/"):]
+
+    def _invoke(
+        target_model: str,
+        *,
+        out_tokens: int = max_tokens,
+        include_thinking_cfg: bool = True,
+        thinking_level: str = "low",
+    ) -> Dict[str, Any]:
+        gen_cfg = _build_gemini_gen_config(
+            target_model,
+            max_tokens=out_tokens,
+            temperature=temperature,
+            response_mime_type=response_mime_type,
+            include_thinking_cfg=include_thinking_cfg,
+            thinking_level=thinking_level,
+        )
+        payload: Dict[str, Any] = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": gen_cfg,
+        }
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent?key={api_key}"
+        return https_json_request(
+            url,
+            method="POST",
+            payload=payload,
+            timeout=timeout,
+            track_provider="gemini",
+            track_model=target_model,
+        )
+
+    active_model = chosen
+    try:
+        data = _invoke(active_model)
+    except RuntimeError as exc:
+        msg = str(exc)
+        low = msg.lower()
+        if "(404)" in msg and "no longer available to new users" in low:
+            suggested = re.search(r"models/([a-zA-Z0-9._-]+)", msg.split("Please update", 1)[-1])
+            fallback = suggested.group(1) if suggested else DEFAULT_GEMINI_MODEL
+            if fallback != active_model:
+                active_model = fallback
+                data = _invoke(active_model)
+            else:
+                raise
+        elif "(400)" in msg and ("thinking" in low or "thinkingconfig" in low or "thinkinglevel" in low or "thinkingbudget" in low):
+            data = _invoke(active_model, out_tokens=max(int(max_tokens), 16384), include_thinking_cfg=False)
+        else:
+            raise
+
+    text = _extract_gemini_text(data)
+    if not text:
+        reason = _gemini_finish_reason(data)
+        if reason == "MAX_TOKENS":
+            # Retry once with higher output ceiling & minimal thinking if thinking starved the response
+            try:
+                data = _invoke(active_model, out_tokens=max(int(max_tokens), 16384), thinking_level="minimal")
+            except RuntimeError:
+                data = _invoke(active_model, out_tokens=max(int(max_tokens), 16384), include_thinking_cfg=False)
+            text = _extract_gemini_text(data)
+            reason = _gemini_finish_reason(data)
+        if not text:
+            usage = data.get("usageMetadata") or {}
+            t_tok = usage.get("thoughtsTokenCount", 0)
+            raise RuntimeError(
+                f"Gemini ({active_model}) returned empty output "
+                f"(finishReason={reason or 'unknown'}, thinkingTokens={t_tok}). "
+                f"Try a faster Flash model or retry."
+            )
+    return text
 
 
 def call_anthropic_text(prompt: str, api_key: str, model: str = "claude-sonnet-4-20250514", max_tokens: int = 2000, system: str = "") -> str:

@@ -20,9 +20,40 @@ if str(WEB_DIR) not in sys.path:
 
 from ai_providers import fetch_provider_models, get_usage_stats, set_budget_usd
 from book_eater import eat_classic_book, list_classic_seeds, transplant_world_skeleton
-from book_export import build_anthology_export, build_epub_bytes, build_pdf_bytes
-from lean_bridge import LeanEngineError, list_theorems, list_worlds, solve_world, step_world
+from book_export import (
+    build_anthology_export,
+    build_docx_bytes,
+    build_epub_bytes,
+    build_fountain_bytes,
+    build_pdf_bytes,
+)
+from lean_bridge import LeanEngineError, list_theorems, list_worlds, run_offscreen_ticks, solve_world, step_world
 from narrator import narrate_plot
+from novel_engine import (
+    MACRO_TOPOLOGIES,
+    TENSION_WAVEFORMS,
+    delete_novel,
+    export_novel_bytes,
+    generate_random_novel_pitch,
+    get_novel,
+    list_novels,
+    reroll_novel_chapter,
+    run_retro_seeding_pass,
+    save_novel,
+    spin_up_novel,
+    toggle_lock_chapter,
+    weave_novel_chapter,
+)
+from story_director import (
+    CAMERA_MODES,
+    DRAMATIC_LENSES,
+    ENDING_MODES,
+    OPENING_MODES,
+    STAGE_TOPOLOGIES,
+    generate_random_scenario_blurb,
+    generate_title_candidates,
+    spin_up_from_blurb,
+)
 from story_library import (
     delete_library_story,
     get_library_story,
@@ -120,6 +151,39 @@ class WonderHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "voices": list_custom_voices()})
             elif path == "/api/world/classics":
                 self._send_json({"ok": True, "classics": list_classic_seeds()})
+            elif path == "/api/director/options":
+                self._send_json(
+                    {
+                        "ok": True,
+                        "lenses": DRAMATIC_LENSES,
+                        "topologies": STAGE_TOPOLOGIES,
+                        "openings": OPENING_MODES,
+                        "endings": ENDING_MODES,
+                        "cameras": CAMERA_MODES,
+                        "macroTopologies": MACRO_TOPOLOGIES,
+                        "waveforms": TENSION_WAVEFORMS,
+                        "maxBookPages": 36,
+                    }
+                )
+            elif path == "/api/novel/options":
+                self._send_json(
+                    {
+                        "ok": True,
+                        "macroTopologies": MACRO_TOPOLOGIES,
+                        "waveforms": TENSION_WAVEFORMS,
+                        "lenses": DRAMATIC_LENSES,
+                    }
+                )
+            elif path == "/api/novel/list":
+                self._send_json({"ok": True, "novels": list_novels()})
+            elif path == "/api/novel/get":
+                qs = parse_qs(parsed.query)
+                nid = (qs.get("id") or [""])[0]
+                nov = get_novel(nid)
+                if not nov:
+                    self._send_json({"ok": False, "error": f"Novel '{nid}' not found."}, status=HTTPStatus.NOT_FOUND)
+                else:
+                    self._send_json({"ok": True, "novel": nov})
             elif path == "/api/library/list":
                 self._send_json({"ok": True, "stories": list_library_stories()})
             elif path == "/api/library/get":
@@ -148,6 +212,22 @@ class WonderHandler(BaseHTTPRequestHandler):
                     depth=int(body.get("depth", 5)),
                     beam=int(body.get("beam", 18)),
                     top_k=int(body.get("topK", 5)),
+                    allow_supplements=body.get("allowSupplements"),
+                    mutations=body.get("mutations"),
+                    seed=int(body.get("seed", 0) or 0),
+                    chaos=int(body.get("chaos", 0) or 0),
+                    lens=str(body.get("lens", "balanced") or "balanced"),
+                    require_kinds=body.get("requireKinds"),
+                    waveform=str(body.get("waveform", "flat") or "flat"),
+                )
+                self._send_json(res)
+            elif path == "/api/offscreen":
+                res = run_offscreen_ticks(
+                    world_id=str(body.get("worldId", "glass-alibi")),
+                    ticks=int(body.get("ticks", 2)),
+                    exclude_agents=body.get("excludeAgents"),
+                    seed=int(body.get("seed", 17) or 17),
+                    chaos=int(body.get("chaos", 55) or 55),
                     allow_supplements=body.get("allowSupplements"),
                     mutations=body.get("mutations"),
                 )
@@ -194,6 +274,10 @@ class WonderHandler(BaseHTTPRequestHandler):
                     manual_breaks=body.get("manualBreaks"),
                     focalizer=str(body.get("focalizer", "omniscient")),
                     include_subtext=bool(body.get("includeSubtext", True)),
+                    opening_mode=body.get("openingMode"),
+                    ending_mode=body.get("endingMode"),
+                    camera_mode=body.get("cameraMode"),
+                    director_notes=str(body.get("directorNotes", "")),
                 )
                 self._send_json(
                     {
@@ -216,6 +300,10 @@ class WonderHandler(BaseHTTPRequestHandler):
                     manual_breaks=body.get("manualBreaks"),
                     focalizer=str(body.get("focalizer", "omniscient")),
                     include_subtext=bool(body.get("includeSubtext", True)),
+                    opening_mode=body.get("openingMode"),
+                    ending_mode=body.get("endingMode"),
+                    camera_mode=body.get("cameraMode"),
+                    director_notes=str(body.get("directorNotes", "")),
                 )
                 story = weave_story(
                     blueprint=bp,
@@ -414,6 +502,132 @@ class WonderHandler(BaseHTTPRequestHandler):
                     section_breaks=body.get("sectionBreaks"),
                 )
                 self._send_binary(pdf_bytes, "application/pdf", f"{slug}.pdf")
+            elif path == "/api/story/export-docx":
+                story = body.get("story", {})
+                slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(story.get("title", "wonderslop")).lower()).strip("-") or "wonderslop"
+                docx_bytes = build_docx_bytes(
+                    story,
+                    section_mode=body.get("sectionMode"),
+                    break_style=body.get("breakStyle"),
+                    section_breaks=body.get("sectionBreaks"),
+                )
+                self._send_binary(
+                    docx_bytes,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    f"{slug}.docx",
+                )
+            elif path == "/api/story/export-fountain":
+                story = body.get("story", {})
+                slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(story.get("title", "wonderslop")).lower()).strip("-") or "wonderslop"
+                fountain_bytes = build_fountain_bytes(story)
+                self._send_binary(fountain_bytes, "text/plain; charset=utf-8", f"{slug}.fountain")
+            elif path == "/api/story/titles":
+                res = generate_title_candidates(
+                    ctx=body,
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/director/random-blurb":
+                rolled = generate_random_scenario_blurb(
+                    medium=str(body.get("medium", "short_story")),
+                    seed=body.get("seed"),
+                )
+                self._send_json({"ok": True, **rolled})
+            elif path == "/api/director/spin-up":
+                res = spin_up_from_blurb(
+                    blurb=str(body.get("blurb", "")),
+                    overrides=body.get("overrides") or body,
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/random-pitch":
+                rolled = generate_random_novel_pitch(seed=body.get("seed"))
+                self._send_json({"ok": True, **rolled})
+            elif path == "/api/novel/spin-up":
+                nov = spin_up_novel(
+                    blurb=str(body.get("blurb", "")),
+                    options=body.get("options") or body,
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({"ok": True, "novel": nov, "usage": get_usage_stats()})
+            elif path == "/api/novel/reroll-chapter":
+                nov = reroll_novel_chapter(
+                    novel_id=str(body.get("novelId", "")),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    lens=body.get("lens"),
+                    medium=body.get("medium"),
+                    style_id=body.get("styleId"),
+                    waveform=body.get("waveform"),
+                    chaos=body.get("chaos"),
+                    nudge_blurb=body.get("nudgeBlurb"),
+                )
+                self._send_json({"ok": True, "novel": nov})
+            elif path == "/api/novel/lock-chapter":
+                nov = toggle_lock_chapter(
+                    novel_id=str(body.get("novelId", "")),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                )
+                self._send_json({"ok": True, "novel": nov})
+            elif path == "/api/novel/weave-chapter":
+                res = weave_novel_chapter(
+                    novel_id=str(body.get("novelId", "")),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    provider=str(body.get("provider", "gemini")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                    redteam_mode=str(body.get("redteamMode", "fast")),
+                    max_segments=body.get("maxSegments"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/retro-seed":
+                res = run_retro_seeding_pass(
+                    novel_id=str(body.get("novelId", "")),
+                    apply_suggestions=bool(body.get("apply", False)),
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/title":
+                nid = str(body.get("novelId", ""))
+                nov = get_novel(nid)
+                if not nov:
+                    self._send_json({"ok": False, "error": "Novel not found"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                new_t = str(body.get("title", "")).strip()
+                if new_t:
+                    nov["title"] = new_t
+                    save_novel(nov)
+                    self._send_json({"ok": True, "novel": nov})
+                else:
+                    res = generate_title_candidates(
+                        ctx={
+                            "medium": "short_story",
+                            "worldName": nov["title"],
+                            "premise": nov.get("blurb", ""),
+                            "archetype": nov.get("macroTopologyMeta", {}).get("name", ""),
+                            "items": [e["name"] for e in nov.get("echoLedger", []) if e["kind"] == "linear_object"],
+                        },
+                        provider=str(body.get("provider", "instant")),
+                        model=body.get("model"),
+                        api_key=body.get("apiKey"),
+                    )
+                    self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/export":
+                raw_b, ctype, fname = export_novel_bytes(
+                    novel_id=str(body.get("novelId", "")),
+                    fmt=str(body.get("format", "docx")),
+                )
+                self._send_binary(raw_b, ctype, fname)
+            elif path == "/api/novel/delete":
+                ok = delete_novel(str(body.get("novelId", "")))
+                self._send_json({"ok": ok})
             elif path == "/api/world/conjure":
                 user_prompt = str(body.get("prompt", "")).strip()
                 if not user_prompt:
@@ -425,6 +639,9 @@ class WonderHandler(BaseHTTPRequestHandler):
                     provider=str(body.get("provider", "ollama")),
                     model=body.get("model"),
                     api_key=body.get("apiKey"),
+                    topology=str(body.get("topology", "auto")),
+                    medium=str(body.get("medium", "short_story")),
+                    lens=str(body.get("lens", "balanced")),
                 )
                 solved = solve_world(
                     world_id=world_meta["id"],
@@ -432,6 +649,10 @@ class WonderHandler(BaseHTTPRequestHandler):
                     beam=18,
                     top_k=5,
                     allow_supplements=True,
+                    seed=int(body.get("seed", 0) or 0),
+                    chaos=int(body.get("chaos", 0) or 0),
+                    lens=str(body.get("lens", "balanced") or "balanced"),
+                    require_kinds=body.get("requireKinds"),
                 )
                 self._send_json(
                     {

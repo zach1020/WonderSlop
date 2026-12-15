@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from ai_providers import call_anthropic_text, https_json_request
+from ai_providers import DEFAULT_GEMINI_MODEL, call_anthropic_text, call_gemini_text, https_json_request
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 VOICES_DIR = ROOT_DIR / "voices"
@@ -129,19 +129,16 @@ Return ONLY valid JSON:
             key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
             if not key:
                 return None
-            m = model or "gemini-2.5-flash"
-            data = https_json_request(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={key}",
-                method="POST",
-                payload={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.4, "maxOutputTokens": 900, "responseMimeType": "application/json"},
-                },
+            m = model or DEFAULT_GEMINI_MODEL
+            txt = call_gemini_text(
+                prompt,
+                api_key=key,
+                model=m,
+                max_tokens=900,
+                temperature=0.4,
+                response_mime_type="application/json",
                 timeout=60,
-                track_provider="gemini",
-                track_model=m,
             )
-            txt = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
             return _extract_json(txt)
         if provider == "anthropic":
             key = api_key or os.environ.get("ANTHROPIC_API_KEY") or ""

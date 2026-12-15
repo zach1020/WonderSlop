@@ -12,6 +12,13 @@ structure CliConfig where
   depth : Nat := 5
   beam : Nat := 18
   topK : Nat := 5
+  seed : Nat := 0
+  chaos : Nat := 0
+  lens : String := "balanced"
+  waveform : String := "flat"
+  requireKinds : List String := []
+  offscreenTicks : Nat := 2
+  excludeAgents : List String := []
   allowSupplements : Option Bool := none
   mutations : List String := []
   actions : List String := []
@@ -22,6 +29,7 @@ def parseArgs : List String → CliConfig → CliConfig
   | "--theorems" :: rest, cfg => parseArgs rest { cfg with mode := "theorems" }
   | "--solve" :: rest, cfg => parseArgs rest { cfg with mode := "solve" }
   | "--step" :: rest, cfg => parseArgs rest { cfg with mode := "step" }
+  | "--offscreen" :: rest, cfg => parseArgs rest { cfg with mode := "offscreen" }
   | "--world" :: w :: rest, cfg => parseArgs rest { cfg with worldId := w }
   | "--world-file" :: wf :: rest, cfg => parseArgs rest { cfg with worldFile := some wf }
   | "--depth" :: d :: rest, cfg =>
@@ -33,6 +41,23 @@ def parseArgs : List String → CliConfig → CliConfig
   | "--topk" :: k :: rest, cfg =>
       let kn := k.toNat?.getD 5
       parseArgs rest { cfg with topK := kn }
+  | "--seed" :: s :: rest, cfg =>
+      let sn := s.toNat?.getD 0
+      parseArgs rest { cfg with seed := sn }
+  | "--chaos" :: c :: rest, cfg =>
+      let cn := c.toNat?.getD 0
+      parseArgs rest { cfg with chaos := cn }
+  | "--lens" :: l :: rest, cfg =>
+      parseArgs rest { cfg with lens := l }
+  | "--waveform" :: wf :: rest, cfg =>
+      parseArgs rest { cfg with waveform := wf }
+  | "--require" :: rk :: rest, cfg =>
+      parseArgs rest { cfg with requireKinds := cfg.requireKinds ++ [rk] }
+  | "--ticks" :: t :: rest, cfg =>
+      let tn := t.toNat?.getD 2
+      parseArgs rest { cfg with offscreenTicks := tn }
+  | "--exclude" :: ex :: rest, cfg =>
+      parseArgs rest { cfg with excludeAgents := cfg.excludeAgents ++ [ex] }
   | "--no-supplements" :: rest, cfg =>
       parseArgs rest { cfg with allowSupplements := some false }
   | "--allow-supplements" :: rest, cfg =>
@@ -81,7 +106,7 @@ def main (args : List String) : IO UInt32 := do
           let canonicalOpt :=
             if w.canonicalActions.isEmpty then none
             else buildPlotFromActions s0 "canonical" w.canonicalTitle w.canonicalActions
-          let emergent := searchPlots s0 cfg.depth cfg.beam cfg.topK
+          let emergent := searchPlots s0 cfg.depth cfg.beam cfg.topK cfg.seed cfg.chaos cfg.lens cfg.requireKinds cfg.waveform
           let plots :=
             match canonicalOpt with
             | some cp => cp :: emergent
@@ -92,6 +117,10 @@ def main (args : List String) : IO UInt32 := do
             ("ok", jBool true),
             ("worldId", jStr w.id),
             ("worldName", jStr w.name),
+            ("seed", jNat cfg.seed),
+            ("chaos", jNat cfg.chaos),
+            ("lens", jStr cfg.lens),
+            ("waveform", jStr cfg.waveform),
             ("initialState", worldStateToJson s0),
             ("canonicalStillLegal", jBool (w.canonicalActions.isEmpty || canonicalOpt.isSome)),
             ("plots", jArr (plots.map (plotToJson s0))),
@@ -131,6 +160,33 @@ def main (args : List String) : IO UInt32 := do
               ]
               IO.println out
               return 0
+  | "offscreen" =>
+      match ← loadTargetWorld cfg with
+      | none =>
+          IO.println (jObj [("ok", jBool false), ("error", jStr s!"Unknown world: {cfg.worldId}")])
+          return 1
+      | some w =>
+          let muts := cfg.mutations.filterMap parseMutationWire
+          let s1 := applyMutations w.initialState muts
+          let s0 := match cfg.allowSupplements with
+            | some allow => { s1 with allowSupplements := allow }
+            | none => s1
+          let (sFinal, offBeats) := runOffscreenTicks s0 cfg.offscreenTicks cfg.excludeAgents cfg.seed cfg.chaos
+          let acts := offBeats.map (·.action)
+          let verified := (execActions s0 acts) == some sFinal
+          let rec encodeB (prev : WorldState) : List BeatRecord → List String
+            | [] => []
+            | b :: rest => beatToJson prev b :: encodeB b.stateAfter rest
+          let out := jObj [
+            ("ok", jBool true),
+            ("worldId", jStr w.id),
+            ("verified", jBool verified),
+            ("ticks", jNat offBeats.length),
+            ("beats", jArr (encodeB s0 offBeats)),
+            ("finalState", worldStateToJson sFinal)
+          ]
+          IO.println out
+          return 0
   | other =>
       IO.println (jObj [("ok", jBool false), ("error", jStr s!"Unknown mode: {other}")])
       return 1

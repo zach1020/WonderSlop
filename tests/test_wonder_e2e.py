@@ -520,6 +520,203 @@ def test_http_e2e():
         _post_json(base, "/api/library/delete", {"storyId": "e2e_test_story_lib"})
         print("[PASS] Persistent Story Library (save, list, get, snapshot, restore, delete) verified")
 
+        # 17. Expanded 26-verb Lean Solver: Dramatic Lenses + Seeded Stochastic Novelty + Depth up to 10
+        _, farce_run = _post_json(
+            base,
+            "/api/solve",
+            {"worldId": "glass-alibi", "depth": 6, "topK": 4, "lens": "farce", "seed": 77, "chaos": 65},
+        )
+        assert farce_run["ok"] is True and farce_run["lens"] == "farce" and farce_run["seed"] == 77
+        assert all(p["verified"] is True for p in farce_run["plots"])
+        _, redemp_run = _post_json(
+            base,
+            "/api/solve",
+            {"worldId": "glass-alibi", "depth": 6, "topK": 4, "lens": "redemption", "seed": 99, "chaos": 50, "requireKinds": ["forgive"]},
+        )
+        assert redemp_run["ok"] is True and all(p["verified"] is True for p in redemp_run["plots"])
+        print("[PASS] Expanded 26-verb Lean Solver (lenses, chaos, seeds, requireKinds) verified")
+
+        # 18. Blurb-to-Pipes Director + Random Scenario + Dynamic Opening/Ending + 36-Page Support
+        opts = _get_json(base, "/api/director/options")
+        assert opts["ok"] is True and opts["maxBookPages"] == 36 and len(opts["lenses"]) >= 8
+        status, rand_b = _post_json(base, "/api/director/random-blurb", {"medium": "screenplay", "seed": 42})
+        assert status == 200 and rand_b["ok"] is True and len(rand_b["blurb"]) > 40
+
+        status, spun = _post_json(
+            base,
+            "/api/director/spin-up",
+            {
+                "blurb": "A chaotic 6-character comedy of errors screenplay on a stalled sleeper train, open mid-argument, smash cut ending, 36 pages",
+                "provider": "instant",
+            },
+        )
+        assert status == 200 and spun["ok"] is True
+        assert spun["directorSpec"]["medium"] == "screenplay"
+        assert spun["directorSpec"]["lens"] == "farce"
+        assert spun["directorSpec"]["targetPages"] == 36
+        assert len(spun["solved"]["plots"]) >= 2 and all(p["verified"] for p in spun["solved"]["plots"])
+
+        # Verify dynamic opening/ending (in_medias_res + smash_cut -> NO prologue/coda wrapper!)
+        status, bp_36 = _post_json(
+            base,
+            "/api/story/blueprint",
+            {
+                "worldMeta": spun["world"],
+                "initialState": spun["solved"]["initialState"],
+                "plot": spun["solved"]["plots"][0],
+                "targetPages": 36,
+                "medium": "screenplay",
+                "openingMode": "cold_dialogue",
+                "endingMode": "smash_cut",
+                "cameraMode": "active_room",
+            },
+        )
+        assert status == 200 and bp_36["ok"] is True
+        assert bp_36["blueprint"]["targetPages"] == 36
+        assert bp_36["blueprint"]["medium"] == "screenplay"
+        assert len(bp_36["blueprint"]["scenes"]) == len(spun["solved"]["plots"][0]["beats"])
+        print("[PASS] Blurb-to-Pipes Director, Randomizer, Dynamic Openings/Endings & 36-Page Screenplay IR verified")
+
+        # 19. Title Maker
+        status, tm = _post_json(
+            base,
+            "/api/story/titles",
+            {
+                "medium": "screenplay",
+                "worldName": spun["world"]["name"],
+                "items": ["Brass Whistle", "Forged Manifest"],
+                "locations": ["Dining Car 4"],
+                "agents": ["Elena Voss", "Marco"],
+                "provider": "instant",
+            },
+        )
+        assert status == 200 and tm["ok"] is True and len(tm["titles"]) == 6
+        print("[PASS] Title Maker (6 candidates) verified")
+
+        # 20. Microsoft Word (.docx) Export (Fiction & Screenplay), Fountain (.fountain), & Courier Screenplay PDF
+        script_sample = {
+            "title": "THE STALLED SLEEPER",
+            "subtitle": "Comedy of Errors · Screenplay",
+            "medium": "screenplay",
+            "badges": ["LEAN VERIFIED", "COMIC MISREAD"],
+            "wordCount": 140,
+            "bookPages": 1.0,
+            "chapters": [
+                {
+                    "index": 0,
+                    "beatStep": 1,
+                    "title": "Scene 1",
+                    "paragraphs": [
+                        "INT. DINING CAR - NIGHT\n\nRain lashes the brass window frames. Half-empty champagne flutes rattle.",
+                        "ELENA\n(without looking up)\nYou told the conductor the dog was yours.\n\nMARCO\nI said it looked like mine. In dim light.",
+                        "SMASH CUT TO:",
+                    ],
+                }
+            ],
+        }
+        for ep, payload_obj, magic_bytes in [
+            ("/api/story/export-docx", {"story": weave_res["story"]}, b"PK"),
+            ("/api/story/export-docx", {"story": script_sample}, b"PK"),
+            ("/api/story/export-fountain", {"story": script_sample}, b"Title: THE STALLED SLEEPER"),
+            ("/api/story/export-pdf", {"story": script_sample}, b"%PDF-1.4"),
+        ]:
+            req_x = urllib.request.Request(
+                f"{base}{ep}",
+                data=json.dumps(payload_obj).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with _opener().open(req_x, timeout=15) as r:
+                assert r.status == 200
+                raw_x = r.read()
+                assert raw_x.startswith(magic_bytes), f"{ep} bad magic: {raw_x[:40]!r}"
+        print("[PASS] Word (.docx) [Book + Screenplay], Fountain (.fountain) & Courier Screenplay PDF exports verified")
+
+        # 21. v3 Tension Waveforms, Negative-Space Beats & Silent Offscreen World Simulator
+        _, wf_run = _post_json(
+            base,
+            "/api/solve",
+            {"worldId": "glass-alibi", "depth": 6, "topK": 3, "lens": "ensemble", "waveform": "breather", "seed": 55, "chaos": 45},
+        )
+        assert wf_run["ok"] is True and wf_run["waveform"] == "breather"
+        assert all(p["verified"] is True for p in wf_run["plots"])
+        _, off_run = _post_json(
+            base,
+            "/api/offscreen",
+            {"worldId": "glass-alibi", "ticks": 2, "excludeAgents": ["vance"], "seed": 42, "chaos": 55},
+        )
+        assert off_run["ok"] is True and off_run["verified"] is True and off_run["ticks"] >= 1
+        assert all(b["action"]["actor"] != "vance" for b in off_run["beats"])
+        print("[PASS] v3 Tension Waveforms (breather) & Silent Offscreen World Ticks verified in Lean 4")
+
+        # 22. v3 Fractal Novel Engine (Showrunner's Corkboard, Macro-Topologies, Unreliable Diff, Echo Ledger, Retro-Seeding, Exports)
+        n_opts = _get_json(base, "/api/novel/options")
+        assert n_opts["ok"] is True and len(n_opts["macroTopologies"]) == 7 and len(n_opts["waveforms"]) >= 4
+        _, n_rand = _post_json(base, "/api/novel/random-pitch", {"seed": 123})
+        assert n_rand["ok"] is True and len(n_rand["blurb"]) > 40
+
+        status, n_spun = _post_json(
+            base,
+            "/api/novel/spin-up",
+            {
+                "blurb": n_rand["blurb"],
+                "options": {
+                    "macroTopology": "scheherazade",
+                    "waveform": "breather",
+                    "chapterCount": 4,
+                    "chaos": 55,
+                    "multiMedium": True,
+                    "enableUnreliable": True,
+                    "enableOffscreen": True,
+                },
+                "provider": "instant",
+            },
+        )
+        assert status == 200 and n_spun["ok"] is True
+        nov = n_spun["novel"]
+        nid = nov["id"]
+        assert len(nov["chapters"]) == 4
+        assert len(nov["echoLedger"]) >= 2
+        assert any(c.get("unreliableDiff", {}) and c["unreliableDiff"].get("enabled") for c in nov["chapters"])
+        assert any(c.get("medium") == "screenplay" for c in nov["chapters"])
+
+        # Corkboard lock, reroll, weave, retro-seed, title, export & cleanup
+        _, locked = _post_json(base, "/api/novel/lock-chapter", {"novelId": nid, "chapterIndex": 0})
+        assert locked["novel"]["chapters"][0]["locked"] is True
+        _, rerolled = _post_json(
+            base,
+            "/api/novel/reroll-chapter",
+            {"novelId": nid, "chapterIndex": 1, "lens": "farce", "nudgeBlurb": "Force a quiet meal and comic misread"},
+        )
+        assert rerolled["novel"]["chapters"][1]["lens"] == "farce"
+
+        _, woven_ch = _post_json(
+            base,
+            "/api/novel/weave-chapter",
+            {"novelId": nid, "chapterIndex": 0, "provider": "instant", "maxSegments": 2},
+        )
+        assert woven_ch["ok"] is True and woven_ch["chapter"]["wovenStory"]["wordCount"] > 0
+
+        _, retro = _post_json(base, "/api/novel/retro-seed", {"novelId": nid, "apply": True, "provider": "instant"})
+        assert retro["ok"] is True and len(retro["retroSeeds"]) >= 2
+
+        _, nt = _post_json(base, "/api/novel/title", {"novelId": nid, "title": "The Observatory of Borrowed Tales"})
+        assert nt["novel"]["title"] == "The Observatory of Borrowed Tales"
+
+        for fmt, magic_b in [("docx", b"PK"), ("pdf", b"%PDF-1.4"), ("epub", b"PK"), ("md", b"# The Observatory")]:
+            req_n = urllib.request.Request(
+                f"{base}/api/novel/export",
+                data=json.dumps({"novelId": nid, "format": fmt}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with _opener().open(req_n, timeout=15) as r:
+                assert r.status == 200
+                assert r.read().startswith(magic_b)
+
+        _post_json(base, "/api/novel/delete", {"novelId": nid})
+        print("[PASS] v3 Fractal Novel Engine (7 Macro-Topologies, Corkboard, Unreliable Diff, Echo Ledger, Retro-Seeding, DOCX/PDF/EPUB/MD) verified")
+
     finally:
         httpd.shutdown()
         httpd.server_close()

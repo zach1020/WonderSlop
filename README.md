@@ -1,7 +1,7 @@
 # WonderSlop (The Wonder Engine)
 
-> **Formal Narrative Calculus in Lean 4 + Literary Story Studio**  
-> *"Reduce the plot of stories to a series of inviolable, yet surprising and emergent, logical propositions in Lean — then wrap them in 5–20 pages of literary fiction with zero plot holes."*
+> **Formal Narrative Calculus in Lean 4 + Fiction, Screenplay & Fractal Novel Studio**  
+> *"Reduce the plot of stories—and nested novels—to inviolable, surprising, emergent logical propositions in Lean 4, then weave them into 5–36 page short stories, dialogue-heavy Fountain screenplays, or multi-chapter fractal novels with zero plot holes."*
 
 ![WonderSlop Library — Stories that keep their promises](docs/screenshots/library-home.png)
 
@@ -30,8 +30,9 @@ Not a coder? No problem. Open **Claude Code, Antigravity, Cursor, Codex, or Gemi
 
 Once it opens in your browser:
 1. Click the **AI Model** button in the top-right corner, pick **Google Gemini**, **Anthropic Claude**, **OpenAI** *(paste your API key — it automatically lists every model your key can use!)*, or **Local Ollama** (free & offline).
-2. Click **✨ New Story** *(interactive designer with "Figure it out for me" buttons)* or **✍️ Continue My Draft** *(paste a half-baked story to extract its hidden logic and generate airtight endings/continuations)*.
-3. Weave segment by segment with the live progress bar & **Red-Team / Monte-Carlo** quality pass, then export directly to **PDF (`6×9"` paperback)**, **EPUB 3 (Apple Books / Kindle)**, or **Markdown**!
+2. Click **✨ New Story** *(Blurb-to-Pipes Story Director with **🎲 Randomize scenario**, Short Story vs. Fountain Screenplay, Dramatic Lenses, Stage Topologies, Openings/Endings & up to **36 pages**)*, **📚 Novel** *(v3 **Fractal Novel Studio & Showrunner's Corkboard** with stories-within-stories, Unreliable Narrator Diffs, Dormant Chekhov Ledgers, Silent Offscreen Ticks & Retro-Seeding)*, or **✍️ Continue My Draft** *(paste a half-baked story to extract its hidden logic and generate airtight endings/continuations)*.
+3. Use the **Title Maker** to type or generate 6 title options, weave with **Red-Team / Monte-Carlo**, and export directly to **Microsoft Word (`.docx`)**, **PDF** (`6×9"` paperback or US Letter Courier 12pt screenplay), **Fountain (`.fountain`)**, **EPUB 3**, or **Markdown**!
+4. Browse real exported outputs in **[zach1020/WonderSlop-samples](https://github.com/zach1020/WonderSlop-samples)**!
 
 ---
 
@@ -93,14 +94,16 @@ Then open `http://127.0.0.1:8788` in the user's browser (`open http://127.0.0.1:
 - **Keep Zero Pip Dependencies:** `web/` uses only Python 3 standard library (`http.server`, `urllib`, `zipfile`, `json`, `subprocess`, etc.) so any user can run it with zero `pip install` friction.
 - **Never Commit Secrets or Runtime Artifacts:** `.gitignore` excludes `.lake/`, `worlds_custom/`, and `Wonder/Worlds/Generated/`.
 - **Architecture Map for Quick Edits:**
-  - `Wonder/Core/{Types,Semantics,Theorems,WorldSpec,Json}.lean` — Formal 3-plane narrative calculus (`Env × Inner × Extra`), linear item conservation, inviolable vows, formal Aporia, and `PlotProof` soundness.
-  - `Wonder/Engine/Search.lean` & `Main.lean` — Beam-search proof explorer + CLI (`--worlds`, `--theorems`, `--solve`, `--step`, `--world-file`).
+  - `Wonder/Core/{Types,Semantics,Theorems,WorldSpec,Json}.lean` — Formal 3-plane narrative calculus (`Env × Inner × Extra`, **30 verified verbs** including negative-space beats and proof-gated Vow Metamorphosis), linear item conservation, inviolable vows, formal Aporia, and `PlotProof` soundness.
+  - `Wonder/Engine/Search.lean` & `Main.lean` — Seeded stochastic beam-search explorer (`--seed`, `--chaos`, `--lens`, `--waveform`, `--require`, `--offscreen` silent offscreen ticks, depth `3..10`).
   - `Wonder/Worlds/{PurloinedLetter,Antigone,NoirChamber}.lean` — 3 machine-checked canonical literary worlds.
-  - `web/ai_providers.py` — Live `/api/ai/models` discovery (Gemini, Anthropic Claude, OpenAI, Ollama).
-  - `web/world_architect.py` — Prompt → Lean `.wspec` compiler, Half-Baked Draft Rescue (`/api/world/from-draft`), and live `.lean` theorem kernel verifier (`/api/world/verify-lean`).
-  - `web/story_weaver.py` — Medium-agnostic `StoryBlueprint` IR, segment-by-segment weaving (`/api/story/weave-segment`), Adversarial Red-Teamer + Monte-Carlo Best-of-2, and whole-story audit (`/api/story/redteam`).
-  - `web/book_export.py` — Pure-Python `6×9"` PDF 1.4 and EPUB 3 exporters.
-  - `web/static/{index.html,styles.css,app.js}` — Calm Writer Studio (default) + 1-click `🔬 Formal Lab` toggle.
+  - `web/story_director.py` — **Blurb-to-Pipes Story Director**, Random Scenario Generator, and **Title Maker**.
+  - `web/novel_engine.py` — **v3 Fractal Novel Engine & Showrunner's Corkboard** (7 Macro-Topologies, Boundary Exports, `TrueProof vs. ToldProof` Unreliable Narrator Diffs, Dormant Chekhov & Semantic Drift Ledger, Silent Offscreen Ticks, Tension Waveforms, Multi-Voice/Medium Chapters, Second-Draft Retro-Seeding Pass).
+  - `web/ai_providers.py` — Live `/api/ai/models` discovery (Gemini, Anthropic Claude, OpenAI, Ollama) + spend cap circuit-breaker.
+  - `web/world_architect.py` — Variable-topology (`2–7` cast, `1–5` rooms) Prompt → Lean `.wspec` compiler with Imagery Palettes, character voice cadences/tells, Half-Baked Draft Rescue, and live `.lean` theorem verifier.
+  - `web/story_weaver.py` — Medium-agnostic `StoryBlueprint` IR (`5–36` pages, dynamic openings/endings, room-scoped camera, Prose + **Fountain Screenplay engine**), Adversarial Red-Teamer + Monte-Carlo Best-of-2.
+  - `web/book_export.py` — Zero-dep **Microsoft Word (`.docx`)**, **`6×9"` Book PDF**, **US Letter Courier 12pt Screenplay PDF**, **`.fountain`**, **EPUB 3**, and **Split-Timeline Anthology** exporters.
+  - `web/static/{index.html,styles.css,app.js}` — Editorial Paper & Obsidian Ink UI across 10 views (including **Novel / Showrunner's Corkboard** and 1-click **`🔬 Formal Lab`**).
 
 ---
 
