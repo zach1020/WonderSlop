@@ -1034,6 +1034,8 @@ STRICT SCREENPLAY CRAFT & FOUNTAIN FORMAT RULES:
    - Include concrete audio/visual cues (`SFX:`, `INSERT -`, `(silence)`, `PRE-LAP:`, or a crisp transition like `SMASH CUT TO:` when earned).
 2. Never mention Lean, beats, logic, matrices, or formal terms.
 3. Honor every conserved prop, room location, blindspot, and inviolable vow with 100% fidelity.
+4. NATURAL CAPITALIZATION: Outside ALL-CAPS sluglines/character cues/transitions, NEVER Title-Case ordinary objects, rooms, or social rules in action lines or dialogue (write "the brass key", "the upstairs hall", "the unspoken rule" — NEVER "the Brass Key" or "the Unspoken Rule" unless it is genuinely a proper noun!).
+5. ORIGINAL NAMES ONLY: Never introduce derivative names recycled from famous authors or cliché AI names.
 """
 
 
@@ -1209,6 +1211,8 @@ OUTPUT RULES:
 2. Do NOT mention Lean, logic, proof steps, matrices, scores, or structuralist jargon in the prose.
 3. Honor every physical location, conserved item, belief blindspot, and inviolable vow with 100% fidelity.
 4. NEVER cut away to check on every offstage character just to summarize where they are — stay riveted to the live dramatic scene!
+5. NATURAL PROSE CAPITALIZATION (CRITICAL): NEVER capitalize ordinary nouns, props, rooms, or unspoken social rules just because they are important to the plot! Write "the brass key", "the ledger", "the cold corridor", "the unspoken rule about silence" — NEVER "the Brass Key", "the Cold Corridor", or "the Silence Protocol" unless it is genuinely a real proper noun (a person, city, or official titled institution).
+6. ORIGINAL NAMES: If naming any incidental minor figure or place, invent something fresh and grounded — never rehash names from famous classic authors or cliché AI defaults.
 """
 
 
@@ -1755,8 +1759,8 @@ Return ONLY valid JSON:
   "verdict": "PASS" | "REVISE",
   "logicFlags": ["specific continuity/vow/item violation if any"],
   "spoilerFlags": ["specific premature spoiler or heavy-handed telegraphing if any"],
-  "slopFlags": ["specific AI clichés, purple prose, meta-jargon, or flat summary lines if any"],
-  "fixInstructions": "1-3 concrete surgical rewrite instructions to make this passage genuinely compelling, crisp, and spotless."
+  "slopFlags": ["specific AI clichés, purple prose, meta-jargon, RPG-style Title-Case capitalization of non-proper nouns (e.g. 'the Brass Key' or 'the Silence Mandate'), or flat summary lines if any"],
+  "fixInstructions": "1-3 concrete surgical rewrite instructions to make this passage genuinely compelling, crisp, naturally capitalized, and spotless."
 }}
 """
 

@@ -152,7 +152,7 @@ RETURN ONLY VALID JSON (no commentary before or after) matching this EXACT schem
     }}
   ],
   "locations": [
-    {{"id": "loc_id", "name": "Vivid Location Name (usable as a slugline or scene setting)"}}
+    {{"id": "loc_id", "name": "natural location name in ordinary sentence case unless a genuine proper noun (e.g. 'the conservatory', 'the back parlor', 'Hotel Miramar')"}}
   ],
   "edges": [
     ["loc_a", "loc_b"]
@@ -161,7 +161,7 @@ RETURN ONLY VALID JSON (no commentary before or after) matching this EXACT schem
     {{"agent": "agent_id", "loc": "loc_id"}}
   ],
   "items": [
-    {{"id": "item_id", "name": "Conserved Physical Prop/Artifact Name", "holderKind": "heldBy" | "atLoc", "holderId": "agent_or_loc_id", "chekhovWeight": 9, "hidden": false}}
+    {{"id": "item_id", "name": "ordinary lowercase physical prop name unless a genuine proper noun (e.g. 'a chipped brass key', 'the folded ferry stub', 'an unmarked ledger')", "holderKind": "heldBy" | "atLoc", "holderId": "agent_or_loc_id", "chekhovWeight": 9, "hidden": false}}
   ],
   "facts": [
     {{"id": "fact_id", "label": "Clear proposition about the world, secret, or catalyst", "value": true, "locHint": "loc_id"}}
@@ -182,7 +182,7 @@ RETURN ONLY VALID JSON (no commentary before or after) matching this EXACT schem
     {{"src": "agent_a", "dst": "agent_b", "trust": 2, "desire": 1, "suspicion": 3, "debt": 1}}
   ],
   "laws": [
-    {{"id": "law_1", "name": "Symbolic Law, Social Code, or Institutional Taboo", "enforcer": "agent_id", "forbiddenFact": "fact_id"}}
+    {{"id": "law_1", "name": "unspoken social code or rule in natural lowercase unless a real named statute (e.g. 'the unspoken rule against naming the debt', 'house silence after midnight')", "enforcer": "agent_id", "forbiddenFact": "fact_id"}}
   ],
   "oppositions": [
     {{"id": "opp_1", "poleA": "Structural Pole A", "poleB": "Structural Pole B", "tension": 6}}
@@ -200,6 +200,8 @@ STRUCTURAL RULES:
 5. Provide 3 to 6 vows whose `target` matches a valid agent/fact/law/item ID for that vow `kind`.
 6. Provide 1 to 2 Symbolic Laws / Social Codes whose `enforcer` is a valid agent ID and `forbiddenFact` is a valid fact ID.
 7. Include rich `relations` (mix of trust, desire, suspicion, debt — not just hostility!) and genuinely distinct `speechCadence` + `physicalTell` for every agent.
+8. ORIGINAL, UNEXPECTED CHARACTER NAMES (CRITICAL): NEVER recycle or rehash names from authors/books that inspired the prompt (e.g. NEVER use Ivan, Alyosha, Fyodor, Semyon, Marfa, Dmitri, Marcel, Swann, Albertine, Odette, Borges, Pierre, Menard, Dupin, Poe, Tolstoy) and NEVER use overused AI names (Vance, Sterling, Kael, Lyra, Elara, Thorne, Sable, Rostova, Kestrel, Elena, Marco, Julian, Clara, Silas). Invent fresh, ordinary, culturally grounded, surprising human names with distinct first letters so the cast feels unmistakably alive!
+9. NATURAL CAPITALIZATION (CRITICAL): Do NOT Title-Case ordinary physical objects, rooms, habits, or unspoken social rules! Write `"a dented tin of mints"`, `"the upstairs hallway"`, `"the house rule against borrowing"` — NEVER `"The Dented Tin of Mints"` or `"The Unspoken Silence Protocol"`. Only capitalize true proper nouns (people, cities, specific named buildings/businesses).
 """
 
 

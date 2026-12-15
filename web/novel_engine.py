@@ -671,6 +671,7 @@ def _compose_chapter_memory_bible(novel: Dict[str, Any], chapter_index: int) -> 
         f"NOVEL: «{novel['title']}» ({novel['macroTopologyMeta']['name']})",
         f"CHAPTER {ch['roman']} ({ch['label']} · role={ch['role']})",
         f"BOUNDARY EXPORT TO MACRO-NOVEL: {ch['boundaryExport']}",
+        "STYLE GUARD: Use completely natural English capitalization (NEVER Title-Case ordinary props, rooms, or unspoken rules in prose!) and never recycle character names from classic authors.",
     ]
 
     # Dormancy & Semantic Drift instructions
