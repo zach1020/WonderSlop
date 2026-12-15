@@ -1142,8 +1142,21 @@ def _scene_prompt(blueprint: Dict[str, Any], scene: Dict[str, Any], continuity_t
     if direct.get("physicalBusiness"):
         directing_bits.append(f"- Physical Business (what hands/bodies are doing while people talk): {direct['physicalBusiness']}")
     for pv in direct.get("presentVoices", []):
-        if pv.get("speechCadence") or pv.get("physicalTell"):
-            directing_bits.append(f"- {pv['name']} voice/tell: {pv.get('speechCadence', '')} / {pv.get('physicalTell', '')}")
+        if pv.get("speechCadence") or pv.get("physicalTell") or pv.get("sentenceLength") or pv.get("deflectionHabit"):
+            bits = []
+            if pv.get("sentenceLength"):
+                bits.append(f"syntax={pv['sentenceLength']}")
+            if pv.get("formality"):
+                bits.append(f"register={pv['formality']}")
+            if pv.get("speechCadence"):
+                bits.append(f"cadence={pv['speechCadence']}")
+            if pv.get("deflectionHabit"):
+                bits.append(f"deflection={pv['deflectionHabit']}")
+            if pv.get("physicalTell"):
+                bits.append(f"tell={pv['physicalTell']}")
+            directing_bits.append(f"- {pv['name']} DIALOGUE FINGERPRINT (must sound audibly distinct on a blindfold test!): " + " | ".join(bits))
+    if any("DIALOGUE FINGERPRINT" in b for b in directing_bits):
+        directing_bits.append("- BLINDFOLD DIALOGUE RULE: Never let two characters speak with the same sentence length, formality, or rhetorical rhythm — a reader should tell who is speaking without speaker tags!")
     directing_block = ("\nSCENE IMAGERY & CHARACTER PHYSICALITY:\n" + "\n".join(directing_bits) + "\n") if directing_bits else ""
 
     open_hook = {

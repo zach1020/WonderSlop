@@ -748,6 +748,72 @@ def test_http_e2e():
             {"novelId": sym_nov["id"], "chapterIndex": 1, "provider": "instant"},
         )
         assert ch_art["ok"] is True and ch_art["chapter"]["wovenStory"]["wordCount"] > 0
+
+        # 22b. Verify v4.2: Prompt-a-Style, Voice Audition Booth, Global Cast Rename + Dialogue Fingerprint, Novel Audit Radar + Blindfold Test + Surgical Polish
+        _, pv = _post_json(
+            base,
+            "/api/voice/from-prompt",
+            {
+                "name": "E2E Lisbon Proust-Noir",
+                "stylePrompt": "Proustian sensory memory blended with dry Nabokovian wit and clipped dialogue.",
+                "provider": "instant",
+            },
+        )
+        assert pv["ok"] is True and pv["voice"]["custom"] is True and pv["voice"]["prompted"] is True
+        pvid = pv["voice"]["id"]
+
+        _, aud_res = _post_json(
+            base,
+            "/api/voice/audition",
+            {
+                "voiceIds": [pvid, "rain_noir", "witty_satire"],
+                "scenePrompt": "Rain ticks against glazed tiles as a map restorer spots a 1949 watermark.",
+                "tweakNote": "20% drier",
+                "provider": "instant",
+            },
+        )
+        assert aud_res["ok"] is True and len(aud_res["snippets"]) == 3
+
+        _, locked_v = _post_json(base, "/api/novel/set-voice", {"novelId": sym_nov["id"], "styleId": pvid})
+        assert locked_v["ok"] is True and locked_v["novel"]["styleId"] == pvid
+        _post_json(base, "/api/voice/delete", {"voiceId": pvid})
+
+        first_ag = sym_nov["macroWorld"]["initialState"]["agents"][0]
+        _, rr_names = _post_json(base, "/api/novel/reroll-name", {"novelId": sym_nov["id"], "kind": "agent"})
+        assert rr_names["ok"] is True and len(rr_names["candidates"]) >= 3
+        _, ren = _post_json(
+            base,
+            "/api/novel/rename",
+            {
+                "novelId": sym_nov["id"],
+                "kind": "agent",
+                "targetId": first_ag["id"],
+                "newName": "Mafalda Correia",
+                "sentenceLength": "short & clipped",
+                "formality": "dry & guarded",
+                "replaceInProse": True,
+            },
+        )
+        assert ren["ok"] is True and ren["novel"]["macroWorld"]["initialState"]["agents"][0]["name"] == "Mafalda Correia"
+        assert ren["novel"]["macroWorld"]["characterVoices"][first_ag["id"]]["sentenceLength"] == "short & clipped"
+
+        _, n_aud = _post_json(base, "/api/novel/audit", {"novelId": sym_nov["id"], "provider": "instant"})
+        assert n_aud["ok"] is True and "blindfoldTest" in n_aud["audit"] and n_aud["audit"]["paragraphsScanned"] >= 2
+
+        _, pol = _post_json(
+            base,
+            "/api/novel/polish-flag",
+            {
+                "novelId": sym_nov["id"],
+                "chapterIndex": 1,
+                "segmentIndex": 0,
+                "paragraphIndex": 0,
+                "issueDesc": "Vary repeated phrase",
+                "provider": "instant",
+            },
+        )
+        assert pol["ok"] is True and len(pol["rewritten"]) > 0
+
         for fmt, magic_b in [("docx", b"PK"), ("pdf", b"%PDF-1.4"), ("epub", b"PK")]:
             req_v4 = urllib.request.Request(
                 f"{base}/api/novel/export",

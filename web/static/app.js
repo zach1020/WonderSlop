@@ -366,7 +366,20 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       graphPrompt: "",
       graphBusy: false,
       lastGraphDiff: [],
-      atlasTab: "motifs", // "motifs" | "orbiting" | "sensory" | "meta"
+      atlasTab: "pacing", // "pacing" | "cast" | "audition" | "audit" | "motifs" | "orbiting" | "sensory" | "meta"
+      renameReplaceProse: true,
+      rerollCandidates: {}, // { "<kind>:<id>": ["Name 1", ...] }
+      promptStyleName: "",
+      promptStyleText: "",
+      promptStyleBusy: false,
+      auditionVoiceIds: ["gothic_analytical", "lyrical_tragedy", "rain_noir"],
+      auditionScene: "",
+      auditionTweak: "",
+      auditionBusy: false,
+      auditionResults: [],
+      auditBusy: false,
+      polishBusyKey: "",
+      blindfoldRevealed: false,
       busy: false,
       weaving: false,
       weavingAll: false,
@@ -5315,7 +5328,8 @@ She did what the Service required of a keeper who finds an irregularity. She ini
           n.weavingDoneSteps += 1;
           n.weavingTotalSteps = Math.max(n.weavingTotalSteps, n.weavingDoneSteps + (res.chapterDone ? 0 : segTotal - segIdx - 1));
           const chWords = ch.wovenStory?.wordCount || 0;
-          n.weaveStatusNote = `Chapter ${ch.roman} · Passage ${segIdx + 1}/${segTotal} done (${chWords.toLocaleString()} words in ch.)`;
+          const rtTxt = res.redteam ? ` · Red-Team ${res.redteam.finalScore}/10${res.redteam.revised ? ", polished" : ""}` : "";
+          n.weaveStatusNote = `Chapter ${ch.roman} · Passage ${segIdx + 1}/${segTotal} done (${chWords.toLocaleString()} w in ch.${rtTxt})`;
           renderCurrentView();
           segIdx += 1;
           if (res.chapterDone) break;
@@ -5418,6 +5432,180 @@ She did what the Service required of a keeper who finds an irregularity. She ini
       renderCurrentView();
     } catch (err) {
       showError("Could not update chapter plan", err.message);
+    }
+  }
+
+  async function saveNovelEntityRename(kind, targetId, payload) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/rename", {
+        novelId: nov.id,
+        kind,
+        targetId,
+        replaceInProse: Boolean(state.novel.renameReplaceProse),
+        ...payload,
+      });
+      state.novel.active = res.novel;
+      delete state.novel.rerollCandidates[`${kind}:${targetId}`];
+      await refreshNovelList();
+      showToast(
+        res.oldName && res.newName && res.oldName !== res.newName
+          ? `Renamed “${res.oldName}” → “${res.newName}” across the novel.`
+          : `Saved voice & nomenclature updates for “${res.newName || targetId}”.`
+      );
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not update character / entity", err.message);
+    }
+  }
+
+  async function rollNovelEntityNames(kind, targetId) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/reroll-name", { novelId: nov.id, kind });
+      state.novel.rerollCandidates[`${kind}:${targetId}`] = res.candidates || [];
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not roll name ideas", err.message);
+    }
+  }
+
+  async function savePromptedVoiceFromBooth() {
+    const n = state.novel;
+    const promptTxt = String(n.promptStyleText || "").trim();
+    if (promptTxt.length < 10) {
+      showToast("Describe the prose style you want in a sentence or two first.");
+      return;
+    }
+    n.promptStyleBusy = true;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/voice/from-prompt", {
+        name: String(n.promptStyleName || "").trim() || "Custom Prompted Voice",
+        stylePrompt: promptTxt,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      const vList = await apiGet("/api/voice/list");
+      state.customVoices = vList.voices || [];
+      if (res.voice?.id) {
+        n.auditionVoiceIds = [res.voice.id, ...(n.auditionVoiceIds || []).filter((id) => id !== res.voice.id)].slice(0, 3);
+      }
+      n.promptStyleName = "";
+      n.promptStyleText = "";
+      showToast(`Created custom voice “${res.voice?.name || "Custom Style"}” and loaded it into Slot 1 for audition.`);
+    } catch (err) {
+      showError("Could not create custom style", err.message);
+    } finally {
+      n.promptStyleBusy = false;
+      renderCurrentView();
+    }
+  }
+
+  async function runVoiceAuditionBooth() {
+    const n = state.novel;
+    const nov = n.active;
+    const ids = (n.auditionVoiceIds || []).filter(Boolean);
+    if (!ids.length) {
+      showToast("Pick at least one voice to audition.");
+      return;
+    }
+    const defaultScene = nov
+      ? `Opening moment of «${nov.title}»: ${(nov.blurb || "").slice(0, 260)}`
+      : "Late afternoon rain ticks against a tall window as a solitary figure holds a disputed document up to a brass lamp.";
+    const sceneTxt = String(n.auditionScene || "").trim() || defaultScene;
+    n.auditionBusy = true;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/voice/audition", {
+        voiceIds: ids,
+        scenePrompt: sceneTxt,
+        tweakNote: String(n.auditionTweak || "").trim(),
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      n.auditionResults = res.snippets || [];
+      showToast(`Auditioned ${n.auditionResults.length} voice${n.auditionResults.length === 1 ? "" : "s"} side by side.`);
+    } catch (err) {
+      showError("Voice audition failed", err.message);
+    } finally {
+      n.auditionBusy = false;
+      renderCurrentView();
+    }
+  }
+
+  async function lockAuditionVoiceForNovel(styleId) {
+    const nov = state.novel.active;
+    if (!nov) return;
+    try {
+      const res = await apiPost("/api/novel/set-voice", { novelId: nov.id, styleId, applyToAllChapters: true });
+      state.novel.active = res.novel;
+      state.novel.styleId = styleId;
+      showToast(`Locked “${res.voiceName}” as the unified Novel Voice.`);
+      renderCurrentView();
+    } catch (err) {
+      showError("Could not set novel voice", err.message);
+    }
+  }
+
+  async function runNovelAuditRadar() {
+    const nov = state.novel.active;
+    if (!nov || state.novel.auditBusy) return;
+    state.novel.auditBusy = true;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/novel/audit", {
+        novelId: nov.id,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      state.novel.active = res.novel;
+      state.novel.blindfoldRevealed = false;
+      showToast(`Novel Audit complete · Health ${res.audit?.healthScore || 0}/10 · Blindfold Separation ${res.audit?.blindfoldTest?.separationScore || 0}/10.`);
+    } catch (err) {
+      showError("Novel audit failed", err.message);
+    } finally {
+      state.novel.auditBusy = false;
+      renderCurrentView();
+    }
+  }
+
+  async function polishNovelAuditFlag(chapterIndex, segmentIndex, paragraphIndex, issueDesc, key) {
+    const nov = state.novel.active;
+    if (!nov || state.novel.polishBusyKey) return;
+    state.novel.polishBusyKey = key;
+    renderCurrentView();
+    const ai = hasUsableAi() ? getActiveAi() : { provider: "instant", model: undefined, apiKey: undefined };
+    try {
+      const res = await apiPost("/api/novel/polish-flag", {
+        novelId: nov.id,
+        chapterIndex,
+        segmentIndex,
+        paragraphIndex,
+        issueDesc,
+        provider: ai.provider,
+        model: ai.model,
+        apiKey: ai.apiKey,
+      });
+      if (res.usage) state.usage = res.usage;
+      state.novel.active = res.novel;
+      showToast("Surgically polished flagged paragraph — re-run Audit to confirm.");
+    } catch (err) {
+      showError("Surgical polish failed", err.message);
+    } finally {
+      state.novel.polishBusyKey = "";
+      renderCurrentView();
     }
   }
 
@@ -5994,6 +6182,257 @@ She did what the Service required of a keeper who finds an irregularity. She ini
               .join("")}
           </div>
         `;
+      } else if (n.atlasTab === "cast") {
+        const mw = nov.macroWorld || {};
+        const coreAgents = mw.initialState?.agents || mw.agents || [];
+        const charVoices = mw.characterVoices || {};
+        const locs = mw.initialState?.env?.locations || mw.locations || [];
+        const items = mw.initialState?.env?.items || mw.items || [];
+        const coreHtml = coreAgents
+          .map((ag) => {
+            const cv = charVoices[ag.id] || {};
+            const cands = n.rerollCandidates[`agent:${ag.id}`] || [];
+            return `
+              <div class="export-arrow" style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                  <input class="cast-name-inp" data-kind="agent" data-tid="${esc(ag.id)}" type="text" value="${esc(ag.name)}" style="flex:1 1 170px;min-height:36px;font-weight:600" />
+                  <button class="btn q cast-reroll-btn" data-kind="agent" data-tid="${esc(ag.id)}" type="button" style="min-height:36px;padding:0 10px">🎲 Names</button>
+                  <button class="btn p cast-save-btn" data-kind="agent" data-tid="${esc(ag.id)}" type="button" style="min-height:36px;padding:0 12px">Save</button>
+                </div>
+                ${
+                  cands.length
+                    ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${cands
+                        .map((cn) => `<button class="tg-suggest-chip cast-pick-name" data-kind="agent" data-tid="${esc(ag.id)}" data-name="${esc(cn)}" type="button">${esc(cn)}</button>`)
+                        .join("")}</div>`
+                    : ""
+                }
+                <div class="eb" style="font-size:10px;color:var(--blue)">Dialogue Voice Fingerprint (#3E Blindfold Separation)</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px">
+                  <input class="cast-fp-inp" data-tid="${esc(ag.id)}" data-field="sentenceLength" type="text" placeholder="Sentence length…" value="${esc(cv.sentenceLength || "")}" style="min-height:32px;font-size:13px" />
+                  <input class="cast-fp-inp" data-tid="${esc(ag.id)}" data-field="formality" type="text" placeholder="Formality / register…" value="${esc(cv.formality || "")}" style="min-height:32px;font-size:13px" />
+                  <input class="cast-fp-inp" data-tid="${esc(ag.id)}" data-field="deflectionHabit" type="text" placeholder="Deflection habit…" value="${esc(cv.deflectionHabit || "")}" style="min-height:32px;font-size:13px" />
+                  <input class="cast-fp-inp" data-tid="${esc(ag.id)}" data-field="physicalTell" type="text" placeholder="Physical tell…" value="${esc(cv.physicalTell || "")}" style="min-height:32px;font-size:13px" />
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        const satHtml = (nov.orbitingCast || [])
+          .map((s) => {
+            const cands = n.rerollCandidates[`satellite:${s.id}`] || [];
+            return `
+              <div class="export-arrow" style="display:flex;flex-direction:column;gap:6px">
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                  <input class="cast-name-inp" data-kind="satellite" data-tid="${esc(s.id)}" type="text" value="${esc(s.name)}" style="flex:1 1 150px;min-height:34px;font-weight:600" />
+                  <button class="btn q cast-reroll-btn" data-kind="satellite" data-tid="${esc(s.id)}" type="button" style="min-height:34px;padding:0 8px">🎲</button>
+                  <button class="btn cast-save-btn" data-kind="satellite" data-tid="${esc(s.id)}" type="button" style="min-height:34px;padding:0 10px">Save</button>
+                </div>
+                <span style="font-size:12.5px;color:var(--soft);font-style:italic">${esc(s.role)}</span>
+                ${
+                  cands.length
+                    ? `<div style="display:flex;flex-wrap:wrap;gap:5px">${cands
+                        .map((cn) => `<button class="tg-suggest-chip cast-pick-name" data-kind="satellite" data-tid="${esc(s.id)}" data-name="${esc(cn)}" type="button">${esc(cn)}</button>`)
+                        .join("")}</div>`
+                    : ""
+                }
+              </div>
+            `;
+          })
+          .join("");
+        const locItemHtml = [
+          ...locs.map((l) => ({ kind: "location", id: l.id, name: l.name, tag: "Location" })),
+          ...items.map((it) => ({ kind: "item", id: it.id, name: it.name, tag: "Conserved Prop" })),
+        ]
+          .map(
+            (x) => `
+            <div class="export-arrow" style="display:flex;gap:6px;align-items:center">
+              <span class="chip" style="font-size:10px">${esc(x.tag)}</span>
+              <input class="cast-name-inp" data-kind="${x.kind}" data-tid="${esc(x.id)}" type="text" value="${esc(x.name)}" style="flex:1 1 140px;min-height:34px" />
+              <button class="btn cast-save-btn" data-kind="${x.kind}" data-tid="${esc(x.id)}" type="button" style="min-height:34px;padding:0 10px">Rename</button>
+            </div>
+          `
+          )
+          .join("");
+        atlasBodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+              <div class="eb">Rename any character, satellite, place, or prop globally + tune Dialogue Voice Fingerprints</div>
+              <button class="tog" id="btnToggleRenameProse" type="button" style="margin-left:auto;width:auto;gap:10px" aria-pressed="${n.renameReplaceProse}">
+                <span>Also replace in already-woven chapters</span><span class="sw ${n.renameReplaceProse ? "on" : ""}"></span>
+              </button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px">${coreHtml}</div>
+            ${satHtml ? `<div class="eb" style="margin-top:4px">Orbiting Pop-In Characters</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${satHtml}</div>` : ""}
+            ${locItemHtml ? `<div class="eb" style="margin-top:4px">Locations &amp; Conserved Objects</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">${locItemHtml}</div>` : ""}
+          </div>
+        `;
+      } else if (n.atlasTab === "audition") {
+        const allV = getAllVoices();
+        const slots = [0, 1, 2].map((sIdx) => n.auditionVoiceIds?.[sIdx] || (allV[sIdx]?.id || "gothic_analytical"));
+        const defaultSc = `Opening moment of «${nov.title}»: ${(nov.blurb || "").slice(0, 220)}`;
+        atlasBodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:16px">
+            <div class="export-arrow" style="display:flex;flex-direction:column;gap:10px">
+              <div class="eb" style="color:var(--claret)">1. Prompt a New Prose Style (Compiles into Reusable Voice DNA)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <input id="boothStyleName" type="text" placeholder="Style name (e.g. Lisbon Proust-Noir)…" value="${esc(n.promptStyleName || "")}" style="flex:0 1 240px;min-height:38px" />
+                <input id="boothStylePrompt" type="text" placeholder="Describe the prose style in plain English — e.g., “Proustian sensory memory blended with Clarice Lispector's sharp interiority and dry Nabokovian wit; clipped dialogue”…" value="${esc(n.promptStyleText || "")}" style="flex:1 1 360px;min-height:38px" />
+                <button class="btn p" id="btnCompilePromptStyle" type="button" ${n.promptStyleBusy ? "disabled" : ""}>${SPARKLE_SVG}${n.promptStyleBusy ? "Compiling…" : "Save style"}</button>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="eb" style="color:var(--blue)">2. Side-by-Side Voice Audition Booth · compare 3 voices on the exact same moment before weaving</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+                ${slots
+                  .map(
+                    (sid, idx) => `
+                  <div>
+                    <label class="eb" style="font-size:10px">Audition Voice ${idx + 1}</label>
+                    <select class="audition-voice-sel" data-slot="${idx}" style="margin-top:4px">
+                      <option value="">(None)</option>
+                      ${allV.map((v) => `<option value="${esc(v.id)}" ${sid === v.id ? "selected" : ""}>${esc(v.name)}${v.custom ? " ★" : ""}</option>`).join("")}
+                    </select>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+              <textarea id="auditionSceneInp" rows="2" placeholder="${esc(defaultSc)}">${esc(n.auditionScene || "")}</textarea>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <input id="auditionTweakInp" type="text" placeholder="Optional tweak (e.g., “20% drier, fewer adjectives, sharper dialogue”)…" value="${esc(n.auditionTweak || "")}" style="flex:1 1 300px;min-height:38px" />
+                <button class="btn p" id="btnRunVoiceAudition" type="button" ${n.auditionBusy ? "disabled" : ""}>${SPARKLE_SVG}${n.auditionBusy ? "Auditioning voices…" : "Audition side-by-side"}</button>
+              </div>
+            </div>
+
+            ${
+              (n.auditionResults || []).length
+                ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px">
+                    ${n.auditionResults
+                      .map(
+                        (sn) => `
+                      <article class="plate" style="padding:18px 20px;display:flex;flex-direction:column;gap:10px;border-color:${nov.styleId === sn.voiceId ? "var(--claret)" : "var(--line)"}">
+                        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                          <strong style="font-size:17px">${esc(sn.voiceName)}</strong>
+                          <span class="mono" style="font-size:11px;color:var(--soft)">${sn.wordCount}w · ~${sn.metrics?.avgSentenceLength || 0}w/sent</span>
+                        </div>
+                        <div style="font-size:15.5px;line-height:1.65;color:var(--ink);white-space:pre-line;flex:1">${esc(sn.text)}</div>
+                        <button class="btn ${nov.styleId === sn.voiceId ? "" : "p"} btn-lock-audition-voice" data-vid="${esc(sn.voiceId)}" type="button">${nov.styleId === sn.voiceId ? "✓ Active Novel Voice" : "Lock as Novel Voice"}</button>
+                      </article>
+                    `
+                      )
+                      .join("")}
+                  </div>`
+                : `<p style="margin:0;color:var(--soft);font-style:italic">Pick 2 or 3 styles above and click <strong>Audition side-by-side</strong> to compare ~150-word test snippets from your novel before committing tokens to a full weave.</p>`
+            }
+          </div>
+        `;
+      } else if (n.atlasTab === "audit") {
+        const rep = nov.lastAudit;
+        const bt = rep?.blindfoldTest || {};
+        atlasBodyHtml = `
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+              <div>
+                <div class="eb" style="color:var(--claret)">#3A Repetition &amp; Continuity Radar + #3E Blindfold Dialogue Test</div>
+                <div style="font-size:14.5px;color:var(--soft)">Scans every woven chapter for overused physical tics, clichés, exposition recaps, Echo payoffs, and whether characters sound audibly distinct without speaker tags.</div>
+              </div>
+              <button class="btn p" id="btnRunNovelAudit" type="button" style="margin-left:auto" ${n.auditBusy ? "disabled" : ""}>${SPARKLE_SVG}${n.auditBusy ? "Scanning manuscript…" : "Run Novel Audit & Blindfold Test"}</button>
+            </div>
+            ${
+              rep
+                ? `
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+                  <div class="export-arrow"><div class="eb" style="font-size:10px">Manuscript Health</div><strong style="font-size:24px;color:${rep.healthScore >= 8 ? "var(--blue)" : "var(--claret)"}">${rep.healthScore}/10</strong></div>
+                  <div class="export-arrow"><div class="eb" style="font-size:10px">Blindfold Separation</div><strong style="font-size:24px;color:${(bt.separationScore || 0) >= 7.5 ? "var(--blue)" : "var(--claret)"}">${bt.separationScore || 0}/10</strong></div>
+                  <div class="export-arrow"><div class="eb" style="font-size:10px">Repeated Tics</div><strong style="font-size:24px">${(rep.repeatedTics || []).length}</strong></div>
+                  <div class="export-arrow"><div class="eb" style="font-size:10px">Clichés / Recaps</div><strong style="font-size:24px">${(rep.slopFlags || []).length + (rep.recapFlags || []).length}</strong></div>
+                </div>
+
+                ${
+                  (rep.repeatedTics || []).length || (rep.slopFlags || []).length || (rep.recapFlags || []).length
+                    ? `<div style="display:flex;flex-direction:column;gap:8px">
+                        <div class="eb">Pinpoint Flags · 1-click Surgical Polish rewrites only the flagged paragraph</div>
+                        ${(rep.repeatedTics || [])
+                          .map((t, i) => {
+                            const loc = t.sampleLocation || {};
+                            const pkey = `tic_${i}`;
+                            return `
+                              <div class="diff-callout" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+                                <div style="flex:1 1 360px">
+                                  <strong>Repeated Tic (${t.count}× · Ch. ${esc((t.chapters || []).join(", "))}):</strong> «${esc(t.phrase)}»<br>
+                                  <span style="font-size:13px;color:var(--soft)">Ch. ${esc(loc.chapterRoman)} · «${esc(loc.excerpt || "")}…»</span>
+                                </div>
+                                <button class="btn p btn-polish-flag" data-pkey="${pkey}" data-ci="${loc.chapterIndex}" data-si="${loc.segmentIndex}" data-pi="${loc.paragraphIndex}" data-issue="${esc(t.suggestion)}" type="button" ${n.polishBusyKey ? "disabled" : ""}>${n.polishBusyKey === pkey ? "Polishing…" : "✨ Surgical polish"}</button>
+                              </div>
+                            `;
+                          })
+                          .join("")}
+                        ${(rep.slopFlags || [])
+                          .map((sf, i) => {
+                            const pkey = `slop_${i}`;
+                            return `
+                              <div class="diff-callout" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+                                <div style="flex:1 1 360px">
+                                  <strong>AI Cliché (Ch. ${esc(sf.chapterRoman)}):</strong> «${esc(sf.cliche)}»<br>
+                                  <span style="font-size:13px;color:var(--soft)">«${esc(sf.excerpt || "")}…»</span>
+                                </div>
+                                <button class="btn p btn-polish-flag" data-pkey="${pkey}" data-ci="${sf.chapterIndex}" data-si="${sf.segmentIndex}" data-pi="${sf.paragraphIndex}" data-issue="${esc(sf.suggestion)}" type="button" ${n.polishBusyKey ? "disabled" : ""}>${n.polishBusyKey === pkey ? "Polishing…" : "✨ Surgical polish"}</button>
+                              </div>
+                            `;
+                          })
+                          .join("")}
+                        ${(rep.recapFlags || [])
+                          .map((rf, i) => {
+                            const pkey = `recap_${i}`;
+                            return `
+                              <div class="diff-callout" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+                                <div style="flex:1 1 360px">
+                                  <strong>Possible Recap Loop (Ch. ${esc(rf.chapterRoman)} · ${rf.overlapPct}% Ch. I overlap):</strong><br>
+                                  <span style="font-size:13px;color:var(--soft)">«${esc(rf.excerpt || "")}…»</span>
+                                </div>
+                                <button class="btn p btn-polish-flag" data-pkey="${pkey}" data-ci="${rf.chapterIndex}" data-si="${rf.segmentIndex}" data-pi="${rf.paragraphIndex}" data-issue="${esc(rf.suggestion)}" type="button" ${n.polishBusyKey ? "disabled" : ""}>${n.polishBusyKey === pkey ? "Polishing…" : "✨ Surgical polish"}</button>
+                              </div>
+                            `;
+                          })
+                          .join("")}
+                      </div>`
+                    : `<div class="export-arrow" style="color:var(--blue)"><strong>Clean radar:</strong> Zero repeated physical tics, clichés, or recap loops detected across ${rep.wordsScanned.toLocaleString()} scanned words.</div>`
+                }
+
+                <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+                    <div class="eb" style="color:var(--blue)">#3E The Blindfold Dialogue Test · Can you tell who is speaking without speaker tags?</div>
+                    <button class="btn q" id="btnToggleBlindfold" type="button" style="margin-left:auto;min-height:30px;padding:0 12px;font-size:12.5px">${n.blindfoldRevealed ? "Hide speaker names" : "Reveal speakers"}</button>
+                  </div>
+                  ${
+                    (bt.convergenceWarnings || []).length
+                      ? bt.convergenceWarnings.map((w) => `<div class="diff-callout"><strong>Voice Convergence Warning:</strong> ${esc(w)}</div>`).join("")
+                      : ""
+                  }
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+                    ${(bt.speakers || [])
+                      .map(
+                        (sp, idx) => `
+                      <div class="export-arrow">
+                        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                          <strong>${n.blindfoldRevealed ? esc(sp.name) : `Mystery Speaker ${String.fromCharCode(65 + idx)}`}</strong>
+                          <span class="mono" style="font-size:11px;color:var(--soft)">${sp.avgWordsPerLine} w/line · ${sp.questionPct}% ? · ${sp.contractionPct}% contr.</span>
+                        </div>
+                        <ul style="margin:6px 0 0;padding-left:16px;font-size:13.5px;font-style:italic">
+                          ${(sp.blindfoldSamples || []).map((q) => `<li style="margin:3px 0">“${esc(q)}”</li>`).join("")}
+                        </ul>
+                      </div>
+                    `
+                      )
+                      .join("") || `<p style="margin:0;color:var(--soft);font-style:italic">Weave at least one chapter with dialogue to run the Blindfold Test.</p>`}
+                  </div>
+                </div>
+              `
+                : `<p style="margin:0;color:var(--soft);font-style:italic">Weave one or more chapters, then click <strong>Run Novel Audit &amp; Blindfold Test</strong> to catch repeated physical tics, clichés, recap loops, and voice convergence.</p>`
+            }
+          </div>
+        `;
       } else if (n.atlasTab === "pacing") {
         const pp = nov.pacingPlan || {};
         const entList = pp.entranceSchedule || [];
@@ -6081,10 +6520,13 @@ She did what the Service required of a keeper who finds an irregularity. She ini
         <section class="plate" style="margin-top:20px;padding:20px 24px;display:flex;flex-direction:column;gap:14px">
           <div class="v4-tab-bar">
             <button class="btn ${n.atlasTab === "pacing" ? "p" : "q"} v4-atlas-tab" data-tab="pacing" type="button">Pacing &amp; Entrances (${esc(nov.pacingPlan?.resolvedProfile || "auto")})</button>
+            <button class="btn ${n.atlasTab === "cast" ? "p" : "q"} v4-atlas-tab" data-tab="cast" type="button">Cast &amp; Names</button>
+            <button class="btn ${n.atlasTab === "audition" ? "p" : "q"} v4-atlas-tab" data-tab="audition" type="button">Voice Audition Booth</button>
+            <button class="btn ${n.atlasTab === "audit" ? "p" : "q"} v4-atlas-tab" data-tab="audit" type="button">Audit Radar &amp; Blindfold</button>
             <button class="btn ${n.atlasTab === "motifs" ? "p" : "q"} v4-atlas-tab" data-tab="motifs" type="button">Living Motifs (${(nov.livingMotifs || []).length})</button>
-            <button class="btn ${n.atlasTab === "orbiting" ? "p" : "q"} v4-atlas-tab" data-tab="orbiting" type="button">Orbiting Pop-In Cast (${(nov.orbitingCast || []).length})</button>
-            <button class="btn ${n.atlasTab === "sensory" ? "p" : "q"} v4-atlas-tab" data-tab="sensory" type="button">5-Sense Place Atlas (${(nov.sensoryAtlas?.locations || []).length})</button>
-            <button class="btn ${n.atlasTab === "meta" ? "p" : "q"} v4-atlas-tab" data-tab="meta" type="button">Literary Meta Layers</button>
+            <button class="btn ${n.atlasTab === "orbiting" ? "p" : "q"} v4-atlas-tab" data-tab="orbiting" type="button">Orbiting Cast (${(nov.orbitingCast || []).length})</button>
+            <button class="btn ${n.atlasTab === "sensory" ? "p" : "q"} v4-atlas-tab" data-tab="sensory" type="button">5-Sense Atlas (${(nov.sensoryAtlas?.locations || []).length})</button>
+            <button class="btn ${n.atlasTab === "meta" ? "p" : "q"} v4-atlas-tab" data-tab="meta" type="button">Meta Layers</button>
           </div>
           ${atlasBodyHtml}
         </section>
@@ -6135,6 +6577,11 @@ She did what the Service required of a keeper who finds an irregularity. She ini
             <button class="btn p" id="btnWeaveEntireNovel" type="button" ${n.weaving ? "disabled" : ""}>${SPARKLE_SVG}${n.weaving && n.weavingAll ? "Weaving entire novel…" : (totalSegsWritten > 0 && totalSegsWritten < totalSegsExpected ? "Resume weaving novel" : "Weave entire novel")}</button>
             <button class="btn" id="btnNovelPause" type="button" ${!n.weaving ? "disabled" : ""}>Pause after passage</button>
             <button class="btn" id="btnNovelStop" type="button" ${!n.weaving ? "disabled" : ""} style="${n.weaving ? "border-color:var(--claret);color:var(--claret);font-weight:600" : ""}">■ Stop now</button>
+            <select id="novelRedteamSelect" aria-label="Novel Red-Team Quality Mode" style="width:auto;min-height:38px;font-size:13.5px;padding:4px 10px" ${n.weaving ? "disabled" : ""}>
+              <option value="fast" ${state.redteamMode === "fast" ? "selected" : ""}>Quality: Fast Draft (1 pass)</option>
+              <option value="redteam" ${state.redteamMode === "redteam" ? "selected" : ""}>Quality: Red-Team Critic &amp; Polish (Recommended)</option>
+              <option value="montecarlo" ${state.redteamMode === "montecarlo" ? "selected" : ""}>Quality: Monte Carlo Best-of-2 + Polish</option>
+            </select>
             <span style="margin-left:auto;font-size:14.5px;color:${n.weaving ? "var(--ink)" : "var(--soft)"}">${esc(n.weaveStatusNote || `${totalSegsWritten} of ${totalSegsExpected} passages woven · ${barPct}%`)}</span>
           </div>
           <div role="progressbar" aria-label="Novel weave progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${barPct}" style="height:6px;background:var(--line);border-radius:3px;overflow:hidden">
@@ -6361,6 +6808,82 @@ She did what the Service required of a keeper who finds an irregularity. She ini
     }
     const novStopBtn = root.querySelector("#btnNovelStop");
     if (novStopBtn) novStopBtn.onclick = stopAllGenerationNow;
+    const novRtSel = root.querySelector("#novelRedteamSelect");
+    if (novRtSel) {
+      novRtSel.onchange = () => {
+        state.redteamMode = novRtSel.value;
+        showToast(`Novel weave quality set to ${novRtSel.options[novRtSel.selectedIndex].text}.`);
+        renderCurrentView();
+      };
+    }
+
+    // #1 Cast & Names Editor bindings
+    const togRP = root.querySelector("#btnToggleRenameProse");
+    if (togRP) togRP.onclick = () => { n.renameReplaceProse = !n.renameReplaceProse; renderCurrentView(); };
+    root.querySelectorAll(".cast-reroll-btn").forEach((b) => {
+      b.onclick = () => rollNovelEntityNames(b.dataset.kind, b.dataset.tid);
+    });
+    root.querySelectorAll(".cast-pick-name").forEach((b) => {
+      b.onclick = () => {
+        const inp = root.querySelector(`.cast-name-inp[data-kind="${b.dataset.kind}"][data-tid="${b.dataset.tid}"]`);
+        if (inp) inp.value = b.dataset.name;
+      };
+    });
+    root.querySelectorAll(".cast-save-btn").forEach((b) => {
+      b.onclick = () => {
+        const kind = b.dataset.kind;
+        const tid = b.dataset.tid;
+        const nameInp = root.querySelector(`.cast-name-inp[data-kind="${kind}"][data-tid="${tid}"]`);
+        const payload = { newName: nameInp ? nameInp.value : "" };
+        if (kind === "agent") {
+          root.querySelectorAll(`.cast-fp-inp[data-tid="${tid}"]`).forEach((fi) => {
+            payload[fi.dataset.field] = fi.value;
+          });
+        }
+        saveNovelEntityRename(kind, tid, payload);
+      };
+    });
+
+    // #2 Prompt-a-Style & Side-by-Side Voice Audition Booth bindings
+    const bsName = root.querySelector("#boothStyleName");
+    if (bsName) bsName.oninput = () => { n.promptStyleName = bsName.value; };
+    const bsPrompt = root.querySelector("#boothStylePrompt");
+    if (bsPrompt) bsPrompt.oninput = () => { n.promptStyleText = bsPrompt.value; };
+    const btnCompileStyle = root.querySelector("#btnCompilePromptStyle");
+    if (btnCompileStyle) btnCompileStyle.onclick = savePromptedVoiceFromBooth;
+    root.querySelectorAll(".audition-voice-sel").forEach((sel) => {
+      sel.onchange = () => {
+        const slot = Number(sel.dataset.slot);
+        const cur = [...(n.auditionVoiceIds || ["gothic_analytical", "lyrical_tragedy", "rain_noir"])];
+        cur[slot] = sel.value;
+        n.auditionVoiceIds = cur;
+      };
+    });
+    const audSc = root.querySelector("#auditionSceneInp");
+    if (audSc) audSc.oninput = () => { n.auditionScene = audSc.value; };
+    const audTw = root.querySelector("#auditionTweakInp");
+    if (audTw) audTw.oninput = () => { n.auditionTweak = audTw.value; };
+    const btnRunAud = root.querySelector("#btnRunVoiceAudition");
+    if (btnRunAud) btnRunAud.onclick = runVoiceAuditionBooth;
+    root.querySelectorAll(".btn-lock-audition-voice").forEach((b) => {
+      b.onclick = () => lockAuditionVoiceForNovel(b.dataset.vid);
+    });
+
+    // #3A Audit Radar & #3E Blindfold Dialogue Test bindings
+    const btnAud = root.querySelector("#btnRunNovelAudit");
+    if (btnAud) btnAud.onclick = runNovelAuditRadar;
+    const btnBf = root.querySelector("#btnToggleBlindfold");
+    if (btnBf) btnBf.onclick = () => { n.blindfoldRevealed = !n.blindfoldRevealed; renderCurrentView(); };
+    root.querySelectorAll(".btn-polish-flag").forEach((b) => {
+      b.onclick = () =>
+        polishNovelAuditFlag(
+          Number(b.dataset.ci),
+          Number(b.dataset.si),
+          Number(b.dataset.pi),
+          b.dataset.issue || "Vary repeated phrase or polish prose",
+          b.dataset.pkey || "flag"
+        );
+    });
     const togUn = root.querySelector("#btnNovUnrel");
     if (togUn) togUn.onclick = () => { n.enableUnreliable = !n.enableUnreliable; renderCurrentView(); };
     const togOff = root.querySelector("#btnNovOffscreen");

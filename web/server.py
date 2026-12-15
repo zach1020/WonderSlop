@@ -34,15 +34,20 @@ from novel_engine import (
     MACRO_TOPOLOGIES,
     PACING_PROFILES,
     TENSION_WAVEFORMS,
+    audit_novel_manuscript,
     delete_novel,
     direct_novel_graph,
     export_novel_bytes,
     generate_random_novel_pitch,
     get_novel,
     list_novels,
+    polish_novel_flag,
+    rename_novel_entity,
+    reroll_entity_name,
     reroll_novel_chapter,
     run_retro_seeding_pass,
     save_novel,
+    set_novel_voice,
     spin_up_novel,
     toggle_lock_chapter,
     undo_novel_graph,
@@ -77,12 +82,19 @@ from story_weaver import (
     list_providers,
     list_showcase_stories,
     redteam_whole_story,
+    resolve_style_profile,
     rewrite_story_selection,
     weave_single_segment,
     weave_single_segment_redteamed,
     weave_story,
 )
-from voice_sampler import analyze_and_save_voice, delete_custom_voice, list_custom_voices
+from voice_sampler import (
+    analyze_and_save_voice,
+    audition_voices,
+    create_voice_from_prompt,
+    delete_custom_voice,
+    list_custom_voices,
+)
 from world_architect import conjure_world, emit_and_verify_lean_world, extract_world_from_draft
 
 
@@ -404,6 +416,26 @@ class WonderHandler(BaseHTTPRequestHandler):
                     api_key=body.get("apiKey"),
                 )
                 self._send_json({"ok": True, "voice": profile, "usage": get_usage_stats()})
+            elif path == "/api/voice/from-prompt":
+                profile = create_voice_from_prompt(
+                    name=str(body.get("name", "Custom Style")),
+                    style_prompt=str(body.get("stylePrompt", "")),
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({"ok": True, "voice": profile, "usage": get_usage_stats()})
+            elif path == "/api/voice/audition":
+                res = audition_voices(
+                    voice_ids=list(body.get("voiceIds") or []),
+                    scene_prompt=str(body.get("scenePrompt", "")),
+                    tweak_note=str(body.get("tweakNote", "")),
+                    resolve_fn=resolve_style_profile,
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
             elif path == "/api/voice/delete":
                 deleted = delete_custom_voice(str(body.get("voiceId", "")))
                 self._send_json({"ok": True, "deleted": deleted})
@@ -640,6 +672,54 @@ class WonderHandler(BaseHTTPRequestHandler):
                     pacing_profile=body.get("pacingProfile"),
                 )
                 self._send_json(res)
+            elif path == "/api/novel/rename":
+                res = rename_novel_entity(
+                    novel_id=str(body.get("novelId", "")),
+                    kind=str(body.get("kind", "agent")),
+                    target_id=str(body.get("targetId", "")),
+                    new_name=str(body.get("newName", "")),
+                    replace_in_prose=bool(body.get("replaceInProse", True)),
+                    speech_cadence=body.get("speechCadence"),
+                    physical_tell=body.get("physicalTell"),
+                    sentence_length=body.get("sentenceLength"),
+                    formality=body.get("formality"),
+                    deflection_habit=body.get("deflectionHabit"),
+                )
+                self._send_json(res)
+            elif path == "/api/novel/reroll-name":
+                res = reroll_entity_name(
+                    novel_id=str(body.get("novelId", "")),
+                    kind=str(body.get("kind", "agent")),
+                    era_hint=str(body.get("eraHint", "")),
+                )
+                self._send_json(res)
+            elif path == "/api/novel/set-voice":
+                res = set_novel_voice(
+                    novel_id=str(body.get("novelId", "")),
+                    style_id=str(body.get("styleId", "")),
+                    apply_to_all_chapters=bool(body.get("applyToAllChapters", True)),
+                )
+                self._send_json(res)
+            elif path == "/api/novel/audit":
+                res = audit_novel_manuscript(
+                    novel_id=str(body.get("novelId", "")),
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
+            elif path == "/api/novel/polish-flag":
+                res = polish_novel_flag(
+                    novel_id=str(body.get("novelId", "")),
+                    chapter_index=int(body.get("chapterIndex", 0)),
+                    segment_index=int(body.get("segmentIndex", 0)),
+                    paragraph_index=int(body.get("paragraphIndex", 0)),
+                    issue_desc=str(body.get("issueDesc", "")),
+                    provider=str(body.get("provider", "instant")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                )
+                self._send_json({**res, "usage": get_usage_stats()})
             elif path == "/api/novel/title":
                 nid = str(body.get("novelId", ""))
                 nov = get_novel(nid)

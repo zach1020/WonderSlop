@@ -28,8 +28,10 @@ from book_export import build_docx_bytes, build_epub_bytes, build_pdf_bytes
 from lean_bridge import run_offscreen_ticks, solve_world
 from story_director import _extract_json_block, generate_title_candidates
 from story_weaver import (
+    SLOP_CLICHES,
     compile_story_blueprint,
     export_story_markdown,
+    resolve_style_profile,
     weave_single_segment,
     weave_single_segment_redteamed,
 )
@@ -861,6 +863,87 @@ def _build_pacing_plan(
     }
 
 
+_DIALOGUE_FINGERPRINT_PRESETS: List[Dict[str, str]] = [
+    {
+        "sentenceLength": "short & clipped (4–10 words, crisp stops)",
+        "formality": "plainspoken & guarded",
+        "deflectionHabit": "answers uncomfortable questions with a flat counter-question",
+        "speechCadence": "economical, pauses before naming people or money",
+        "physicalTell": "checks cufflinks or aligns an object along the table edge",
+    },
+    {
+        "sentenceLength": "long, winding clauses with polite parentheticals (18–28 words)",
+        "formality": "polished, formal, lightly aristocratic",
+        "deflectionHabit": "redirects tension toward weather, etiquette, or an old anecdote",
+        "speechCadence": "unhurried, musical, drops the sharpest truth at the very end of a sentence",
+        "physicalTell": "rests fingertips briefly against porcelain or folds a handkerchief twice",
+    },
+    {
+        "sentenceLength": "uneven bursts — sudden declarations cut off mid-thought (8–16 words)",
+        "formality": "candid, slightly abrasive, colloquial",
+        "deflectionHabit": "laughs half a beat too early or changes the subject to practical arithmetic",
+        "speechCadence": "impatient, interrupts polite silences",
+        "physicalTell": "leans forward on both elbows or taps knuckles against wood",
+    },
+    {
+        "sentenceLength": "measured, dry aphoristic statements (11–18 words)",
+        "formality": "scholarly, understated, ironic",
+        "deflectionHabit": "corrects a minor date or word choice instead of answering the real accusation",
+        "speechCadence": "soft-spoken, deliberate, rarely raises volume",
+        "physicalTell": "removes spectacles to clean them before delivering bad news",
+    },
+    {
+        "sentenceLength": "hesitant fragments that gather sudden certainty (6–15 words)",
+        "formality": "intimate, observant, unadorned",
+        "deflectionHabit": "falls silent for two beats and looks at a doorway or window",
+        "speechCadence": "quiet, notices small contradictions aloud",
+        "physicalTell": "turns a ring or pencil slowly between thumb and forefinger",
+    },
+]
+
+_REROLL_NAME_POOLS: Dict[str, List[str]] = {
+    "european": [
+        "Matilda Lindner", "Clemens Bauer", "Helena Novakova", "Anselm Vogt", "Klara Breitenbach",
+        "Simeon Krall", "Dorothea Weissgerber", "Lukas Halvorsen", "Paulina Marek", "Frederik Holm",
+        "Agnes Kottler", "Bastian Reuter", "Nadia Kowalska", "Oskar Lindholm",
+    ],
+    "iberian": [
+        "Mafalda Correia", "Beatriz Mendonça", "Henrique Tavares", "Duarte Silveira", "Clara Nogueira",
+        "Inês Echeverría", "Tomás Salgado", "Rafael Mendizábal", "Nicanor Pezoa", "Leonor Azevedo",
+        "Gaspar Vasconcelos", "Catarina Magalhães", "Sebastião Mendes", "Paloma Quiroga",
+    ],
+    "general": [
+        "Maren Halvorsen", "Gideon Talsma", "Sabine Falk", "Celia Pinter", "Willem Broek",
+        "Oskarina Varga", "Ludvik Horak", "Hanna Sorensen", "Anselm Dietz", "Balthasar Kroll",
+        "Corinne Delacroix", "Tadeusz Zielinski", "Miriam Adler", "Ronan Gallagher",
+    ],
+}
+
+
+def _ensure_dialogue_fingerprints(novel: Dict[str, Any]) -> None:
+    """Ensures every core character has a distinct Dialogue Voice Fingerprint (#3E Blindfold Separation)."""
+    mw = novel.get("macroWorld") or {}
+    init_st = mw.get("initialState") or {}
+    agents = init_st.get("agents") or mw.get("agents") or []
+    voices = mw.setdefault("characterVoices", {})
+    for idx, ag in enumerate(agents):
+        aid = ag.get("id")
+        if not aid:
+            continue
+        preset = _DIALOGUE_FINGERPRINT_PRESETS[idx % len(_DIALOGUE_FINGERPRINT_PRESETS)]
+        cur = dict(voices.get(aid) or {})
+        cur.setdefault("name", ag.get("name", aid))
+        cur.setdefault("archetype", ag.get("archetype", ""))
+        cur.setdefault("sentenceLength", preset["sentenceLength"])
+        cur.setdefault("formality", preset["formality"])
+        cur.setdefault("deflectionHabit", preset["deflectionHabit"])
+        if not cur.get("speechCadence"):
+            cur["speechCadence"] = preset["speechCadence"]
+        if not cur.get("physicalTell"):
+            cur["physicalTell"] = preset["physicalTell"]
+        voices[aid] = cur
+
+
 def _ensure_v4_novel_fields(novel: Dict[str, Any]) -> Dict[str, Any]:
     """Lazily backfills v4 Grand Novel fields on legacy v3 novels so existing saved projects open cleanly in the Time-Graph."""
     if not isinstance(novel, dict):
@@ -897,6 +980,7 @@ def _ensure_v4_novel_fields(novel: Dict[str, Any]) -> Dict[str, Any]:
     novel.setdefault("pacingProfile", novel["pacingPlan"].get("requestedProfile", "ai_auto"))
     novel.setdefault("illustrations", [])
     novel.setdefault("graphHistory", [])
+    _ensure_dialogue_fingerprints(novel)
 
     for idx, ch in enumerate(chs):
         ch.setdefault("plate", None)
@@ -1523,6 +1607,7 @@ def spin_up_novel(
         "createdAt": int(time.time()),
         "updatedAt": int(time.time()),
     }
+    _ensure_dialogue_fingerprints(novel)
     return save_novel(novel)
 
 
@@ -2065,6 +2150,7 @@ def weave_novel_segment(
             tail = "\n\n".join(prev_p[-2:])[-900:]
 
     sc = scenes[segment_index]
+    rt_report = None
     if provider == "instant":
         if ch.get("medium") == "screenplay":
             paras = [
@@ -2105,6 +2191,7 @@ def weave_novel_segment(
             redteam_mode=redteam_mode,
         )
         woven_seg = res["chapter"]
+        rt_report = res.get("redteam")
     else:
         res = weave_single_segment(
             blueprint=bp,
@@ -2139,6 +2226,7 @@ def weave_novel_segment(
         "segmentIndex": segment_index,
         "segmentsTotal": len(scenes),
         "chapterDone": segment_index + 1 >= len(scenes),
+        "redteam": rt_report,
     }
 
 
@@ -2936,6 +3024,528 @@ Return ONLY valid JSON with ANY subset of these keys that fulfill the user's req
         "graphDiff": diff_items,
         "summary": " · ".join(diff_items[:5]),
     }
+
+
+def _replace_whole_word_in_obj(obj: Any, old_name: str, new_name: str, skip_keys: Optional[set] = None) -> Any:
+    """Recursively replaces `old_name` (and its distinct first/last name if exact full name matched) with `new_name`."""
+    if not old_name or old_name == new_name:
+        return obj
+    pat = re.compile(rf"(?<!\w){re.escape(old_name)}(?!\w)")
+    sk = skip_keys or set()
+
+    def _walk(val: Any) -> Any:
+        if isinstance(val, str):
+            return pat.sub(new_name, val)
+        if isinstance(val, list):
+            return [_walk(v) for v in val]
+        if isinstance(val, dict):
+            return {k: (v if k in sk else _walk(v)) for k, v in val.items()}
+        return val
+
+    return _walk(obj)
+
+
+def rename_novel_entity(
+    novel_id: str,
+    kind: str,
+    target_id: str,
+    new_name: str = "",
+    *,
+    replace_in_prose: bool = True,
+    speech_cadence: Optional[str] = None,
+    physical_tell: Optional[str] = None,
+    sentence_length: Optional[str] = None,
+    formality: Optional[str] = None,
+    deflection_habit: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Renames any Core Character, Orbiting Satellite, Location, or Conserved Item across the entire novel
+    (world, Lean state labels, threads, entrance schedule, motifs, and optionally woven prose) and updates
+    optional Dialogue Voice Fingerprint fields (#1 & #3E)."""
+    novel = get_novel(novel_id)
+    if not novel:
+        raise ValueError(f"Novel '{novel_id}' not found.")
+    clean_new = (new_name or "").strip()
+    old_name = ""
+    mw = novel.get("macroWorld") or {}
+    init_st = mw.get("initialState") or {}
+
+    if kind == "agent":
+        for ag in init_st.get("agents") or []:
+            if ag.get("id") == target_id:
+                old_name = ag.get("name", "")
+                if clean_new:
+                    ag["name"] = clean_new
+        for ag in mw.get("agents") or []:
+            if ag.get("id") == target_id:
+                old_name = old_name or ag.get("name", "")
+                if clean_new:
+                    ag["name"] = clean_new
+        voices = mw.setdefault("characterVoices", {})
+        cv = dict(voices.get(target_id) or {"name": clean_new or old_name})
+        if clean_new:
+            cv["name"] = clean_new
+        if speech_cadence is not None:
+            cv["speechCadence"] = speech_cadence.strip()
+        if physical_tell is not None:
+            cv["physicalTell"] = physical_tell.strip()
+        if sentence_length is not None:
+            cv["sentenceLength"] = sentence_length.strip()
+        if formality is not None:
+            cv["formality"] = formality.strip()
+        if deflection_habit is not None:
+            cv["deflectionHabit"] = deflection_habit.strip()
+        voices[target_id] = cv
+    elif kind == "satellite":
+        for sat in novel.get("orbitingCast") or []:
+            if sat.get("id") == target_id:
+                old_name = sat.get("name", "")
+                if clean_new:
+                    sat["name"] = clean_new
+                if speech_cadence is not None:
+                    sat["speechCadence"] = speech_cadence.strip()
+                if physical_tell is not None:
+                    sat["physicalTell"] = physical_tell.strip()
+    elif kind == "location":
+        for loc in (init_st.get("env") or {}).get("locations") or []:
+            if loc.get("id") == target_id:
+                old_name = loc.get("name", "")
+                if clean_new:
+                    loc["name"] = clean_new
+        for loc in mw.get("locations") or []:
+            if loc.get("id") == target_id:
+                old_name = old_name or loc.get("name", "")
+                if clean_new:
+                    loc["name"] = clean_new
+        for loc in (novel.get("sensoryAtlas") or {}).get("locations") or []:
+            if loc.get("id") == target_id:
+                old_name = old_name or loc.get("name", "")
+                if clean_new:
+                    loc["name"] = clean_new
+    elif kind == "item":
+        for it in (init_st.get("env") or {}).get("items") or []:
+            if it.get("id") == target_id:
+                old_name = it.get("name", "")
+                if clean_new:
+                    it["name"] = clean_new
+        for it in mw.get("items") or []:
+            if it.get("id") == target_id:
+                old_name = old_name or it.get("name", "")
+                if clean_new:
+                    it["name"] = clean_new
+    else:
+        raise ValueError(f"Unsupported entity kind: {kind}")
+
+    if clean_new and old_name and clean_new != old_name:
+        _push_graph_snapshot(novel, f"Rename {old_name} → {clean_new}")
+        skip = set() if replace_in_prose else {"wovenStory"}
+        for key in ("plotThreads", "sensoryAtlas", "livingMotifs", "orbitingCast", "echoLedger", "rhymePlan", "pacingPlan", "metaLayers", "retroSeeds", "chapters", "macroSpine"):
+            if key in novel and novel[key] is not None:
+                novel[key] = _replace_whole_word_in_obj(novel[key], old_name, clean_new, skip_keys=skip)
+        # Also handle first-name references safely if full two-word person name changed
+        old_parts = old_name.split()
+        new_parts = clean_new.split()
+        if kind in ("agent", "satellite") and len(old_parts) >= 2 and len(new_parts) >= 2:
+            old_first = old_parts[0]
+            new_first = new_parts[0]
+            if len(old_first) >= 4 and old_first not in ("Lord", "Lady", "Father", "Sister", "Doctor", "Count"):
+                for key in ("plotThreads", "pacingPlan", "chapters"):
+                    if key in novel and novel[key] is not None:
+                        novel[key] = _replace_whole_word_in_obj(novel[key], old_first, new_first, skip_keys=skip)
+
+    # Invalidate unwoven blueprints so updated names & dialogue fingerprints take effect immediately!
+    for ch in novel.get("chapters", []):
+        if not (ch.get("wovenStory") and ch["wovenStory"].get("chapters")):
+            ch["blueprint"] = None
+
+    save_novel(novel)
+    return {"ok": True, "novel": novel, "oldName": old_name, "newName": clean_new or old_name}
+
+
+def reroll_entity_name(novel_id: str, kind: str = "agent", era_hint: str = "") -> Dict[str, Any]:
+    """Generates 4 fresh, era/region-appropriate, non-cliché candidate names unused in the novel."""
+    novel = get_novel(novel_id)
+    if not novel:
+        raise ValueError(f"Novel '{novel_id}' not found.")
+    blurb_low = (novel.get("blurb", "") + " " + era_hint).lower()
+    if any(k in blurb_low for k in ("lisbon", "portug", "valpara", "chile", "spain", "madrid", "buenos", "sintra", "tagus")):
+        pool = list(_REROLL_NAME_POOLS["iberian"]) + list(_REROLL_NAME_POOLS["general"])
+    elif any(k in blurb_low for k in ("vienna", "prague", "altenbrunn", "poland", "russia", "germany", "austria", "baltic", "189", "190")):
+        pool = list(_REROLL_NAME_POOLS["european"]) + list(_REROLL_NAME_POOLS["general"])
+    else:
+        pool = list(_REROLL_NAME_POOLS["general"]) + list(_REROLL_NAME_POOLS["european"]) + list(_REROLL_NAME_POOLS["iberian"])
+
+    used = set()
+    for a in (novel.get("macroWorld", {}).get("initialState", {}).get("agents") or []):
+        used.add(str(a.get("name", "")).lower())
+    for s in (novel.get("orbitingCast") or []):
+        used.add(str(s.get("name", "")).lower())
+
+    avail = [n for n in pool if n.lower() not in used]
+    rng = random.Random(int(time.time() * 1000) % 999983)
+    rng.shuffle(avail)
+    return {"ok": True, "candidates": avail[:4]}
+
+
+def set_novel_voice(novel_id: str, style_id: str, apply_to_all_chapters: bool = True) -> Dict[str, Any]:
+    """Locks a chosen Voice (built-in or prompted/sampled custom Voice DNA) onto the novel."""
+    novel = get_novel(novel_id)
+    if not novel:
+        raise ValueError(f"Novel '{novel_id}' not found.")
+    profile = resolve_style_profile(style_id)
+    resolved_id = profile.get("id", style_id)
+    novel["styleId"] = resolved_id
+    novel["unifiedVoice"] = True
+    if apply_to_all_chapters:
+        for ch in novel.get("chapters", []):
+            if ch.get("medium", "short_story") != "screenplay" and not ch.get("locked"):
+                ch["styleId"] = resolved_id
+                if not (ch.get("wovenStory") and ch["wovenStory"].get("chapters")):
+                    ch["blueprint"] = None
+    save_novel(novel)
+    return {"ok": True, "novel": novel, "voiceName": profile.get("name", resolved_id)}
+
+
+_STOPWORDS = {
+    "the", "and", "that", "with", "from", "this", "into", "their", "there", "were", "have", "been",
+    "would", "could", "about", "which", "when", "what", "they", "them", "then", "than", "just",
+    "like", "only", "over", "back", "down", "upon", "through", "before", "after", "again", "where",
+    "while", "still", "never", "even", "much", "more", "some", "such", "very", "your", "hers", "his",
+    "she", "her", "him", "its", "not", "but", "for", "was", "are", "had", "has", "all", "one", "two",
+    "out", "off", "who", "did", "does", "you", "our", "said", "asked", "replied",
+}
+
+
+def audit_novel_manuscript(
+    novel_id: str,
+    provider: str = "instant",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """#3A Whole-Novel Repetition & Continuity Radar + #3E Character Dialogue Separation ('The Blindfold Test').
+    Deterministic zero-token scan across every woven chapter with pinpoint paragraph coordinates for 1-click Surgical Polish!"""
+    novel = get_novel(novel_id)
+    if not novel:
+        raise ValueError(f"Novel '{novel_id}' not found.")
+
+    chs = novel.get("chapters") or []
+    agents = (novel.get("macroWorld", {}).get("initialState", {}).get("agents") or [])
+    agent_names = [a["name"] for a in agents if a.get("name")]
+
+    # Collect all woven paragraphs with coordinates
+    all_paras: List[Dict[str, Any]] = []
+    for c_idx, ch in enumerate(chs):
+        ws = ch.get("wovenStory")
+        if not ws or not ws.get("chapters"):
+            continue
+        for s_idx, seg in enumerate(ws["chapters"]):
+            for p_idx, text in enumerate(seg.get("paragraphs") or []):
+                clean = str(text or "").strip()
+                if clean:
+                    all_paras.append(
+                        {
+                            "chapterIndex": c_idx,
+                            "chapterRoman": ch.get("roman", str(c_idx + 1)),
+                            "segmentIndex": s_idx,
+                            "paragraphIndex": p_idx,
+                            "text": clean,
+                        }
+                    )
+
+    total_words = sum(len(p["text"].split()) for p in all_paras)
+
+    # 1. Overused Physical Tics & Repeated 3-4 Word Phrases (#3A)
+    ngram_locs: Dict[str, List[Dict[str, Any]]] = {}
+    for p in all_paras:
+        toks = re.findall(r"[a-z']+", p["text"].lower())
+        seen_in_para = set()
+        for n_len in (3, 4):
+            for i in range(0, max(0, len(toks) - n_len + 1)):
+                gram = toks[i : i + n_len]
+                # Require at least 2 meaningful non-stopword tokens so we catch real tics, not "at the door"
+                content_w = [w for w in gram if len(w) >= 4 and w not in _STOPWORDS]
+                if len(content_w) < 2:
+                    continue
+                phrase = " ".join(gram)
+                if phrase not in seen_in_para:
+                    seen_in_para.add(phrase)
+                    ngram_locs.setdefault(phrase, []).append(p)
+
+    # Filter out substrings of longer repeated phrases and keep top repeated tics (count >= 3, or >= 2 for small drafts)
+    min_rep = 3 if len(all_paras) >= 12 else 2
+    raw_tics = sorted(
+        [(ph, locs) for ph, locs in ngram_locs.items() if len(locs) >= min_rep],
+        key=lambda x: (-len(x[1]), -len(x[0])),
+    )
+    repeated_tics: List[Dict[str, Any]] = []
+    kept_phrases: List[str] = []
+    for ph, locs in raw_tics:
+        if any(ph in kp or kp in ph for kp in kept_phrases):
+            continue
+        kept_phrases.append(ph)
+        first_loc = locs[-1]  # Suggest polishing a later repetition first!
+        repeated_tics.append(
+            {
+                "phrase": ph,
+                "count": len(locs),
+                "chapters": sorted({l["chapterRoman"] for l in locs}),
+                "sampleLocation": {
+                    "chapterIndex": first_loc["chapterIndex"],
+                    "chapterRoman": first_loc["chapterRoman"],
+                    "segmentIndex": first_loc["segmentIndex"],
+                    "paragraphIndex": first_loc["paragraphIndex"],
+                    "excerpt": first_loc["text"][:220],
+                },
+                "suggestion": f"Phrase «{ph}» repeats {len(locs)}× across Ch. {', '.join(sorted({l['chapterRoman'] for l in locs}))}. Vary this physical gesture or sensory cue.",
+            }
+        )
+        if len(repeated_tics) >= 8:
+            break
+
+    # 2. AI Slop / Cliché Radar
+    slop_flags: List[Dict[str, Any]] = []
+    for p in all_paras:
+        low = p["text"].lower()
+        for cl in SLOP_CLICHES:
+            if cl in low:
+                slop_flags.append(
+                    {
+                        "cliche": cl,
+                        "chapterIndex": p["chapterIndex"],
+                        "chapterRoman": p["chapterRoman"],
+                        "segmentIndex": p["segmentIndex"],
+                        "paragraphIndex": p["paragraphIndex"],
+                        "excerpt": p["text"][:220],
+                        "suggestion": f"Replace AI cliché «{cl}» with a concrete, era-authentic physical detail.",
+                    }
+                )
+                break
+        if len(slop_flags) >= 8:
+            break
+
+    # 3. Unintended Exposition Recap Detector (Ch. II+ echoing Ch. I setup vocabulary heavily)
+    recap_flags: List[Dict[str, Any]] = []
+    ch1_words = set()
+    for p in all_paras:
+        if p["chapterIndex"] == 0:
+            ch1_words.update(w for w in re.findall(r"[a-z]{5,}", p["text"].lower()) if w not in _STOPWORDS)
+    if ch1_words:
+        for p in all_paras:
+            if p["chapterIndex"] >= 1 and p["segmentIndex"] == 0 and p["paragraphIndex"] <= 1:
+                p_words = {w for w in re.findall(r"[a-z]{5,}", p["text"].lower()) if w not in _STOPWORDS}
+                if len(p_words) >= 12:
+                    overlap = len(p_words & ch1_words) / float(len(p_words))
+                    if overlap >= 0.62:
+                        recap_flags.append(
+                            {
+                                "chapterIndex": p["chapterIndex"],
+                                "chapterRoman": p["chapterRoman"],
+                                "segmentIndex": p["segmentIndex"],
+                                "paragraphIndex": p["paragraphIndex"],
+                                "overlapPct": round(overlap * 100),
+                                "excerpt": p["text"][:220],
+                                "suggestion": f"Ch. {p['chapterRoman']} opening shares {round(overlap * 100)}% vocabulary with Ch. I — check for unnecessary premise recap and drop straight into the new moment.",
+                            }
+                        )
+
+    # 4. Echo Ledger Coverage Check
+    echo_checks: List[Dict[str, Any]] = []
+    for entry in novel.get("echoLedger") or []:
+        if entry.get("kind") != "linear_object":
+            continue
+        nm = str(entry.get("name", "")).strip()
+        key_word = max(re.findall(r"[a-zA-Z]{4,}", nm), key=len, default=nm).lower()
+        pay_ch = int(entry.get("payoffChapter", len(chs) - 1))
+        hits_chs = sorted({p["chapterRoman"] for p in all_paras if key_word and key_word in p["text"].lower()})
+        pay_woven = any(p["chapterIndex"] == pay_ch for p in all_paras)
+        status = "confirmed" if (pay_woven and chs[pay_ch]["roman"] in hits_chs) else ("missing_payoff" if pay_woven else "pending")
+        echo_checks.append(
+            {
+                "name": nm,
+                "plantedChapter": int(entry.get("plantedChapter", 0)) + 1,
+                "payoffChapter": pay_ch + 1,
+                "seenInChapters": hits_chs,
+                "status": status,
+            }
+        )
+
+    # 5. #3E Character Dialogue Separation ('The Blindfold Test')
+    lines_by_speaker: Dict[str, List[str]] = {nm: [] for nm in agent_names}
+    unattributed_lines: List[str] = []
+    quote_re = re.compile(r'[“"]([^“”"]{6,260})[”"]')
+    for p in all_paras:
+        quotes = quote_re.findall(p["text"])
+        if not quotes:
+            continue
+        # Attribute to the first mentioned core character in this paragraph (fallback: first name match)
+        matched_speaker = None
+        for nm in agent_names:
+            first = nm.split()[0]
+            if nm in p["text"] or (len(first) >= 4 and re.search(rf"\b{re.escape(first)}\b", p["text"])):
+                matched_speaker = nm
+                break
+        for q in quotes:
+            if matched_speaker:
+                lines_by_speaker[matched_speaker].append(q.strip())
+            else:
+                unattributed_lines.append(q.strip())
+
+    speaker_profiles: List[Dict[str, Any]] = []
+    for nm, qlines in lines_by_speaker.items():
+        if not qlines:
+            continue
+        lens = [len(re.findall(r"[A-Za-z0-9']+", q)) for q in qlines]
+        avg_w = round(sum(lens) / len(lens), 1)
+        q_pct = round(100.0 * sum(1 for q in qlines if "?" in q) / len(qlines), 1)
+        contr_pct = round(100.0 * sum(1 for q in qlines if re.search(r"\b\w+'(?:t|re|ve|ll|d|m|s)\b", q)) / len(qlines), 1)
+        speaker_profiles.append(
+            {
+                "name": nm,
+                "lineCount": len(qlines),
+                "avgWordsPerLine": avg_w,
+                "questionPct": q_pct,
+                "contractionPct": contr_pct,
+                "blindfoldSamples": qlines[:3],
+            }
+        )
+
+    # Compute Dialogue Separation Score (0–10) & detect converging speaker pairs
+    convergence_warnings: List[str] = []
+    if len(speaker_profiles) >= 2:
+        diffs = []
+        for i in range(len(speaker_profiles)):
+            for j in range(i + 1, len(speaker_profiles)):
+                a, b = speaker_profiles[i], speaker_profiles[j]
+                w_diff = abs(a["avgWordsPerLine"] - b["avgWordsPerLine"])
+                q_diff = abs(a["questionPct"] - b["questionPct"])
+                c_diff = abs(a["contractionPct"] - b["contractionPct"])
+                pair_sep = min(10.0, w_diff * 0.7 + q_diff * 0.06 + c_diff * 0.05)
+                diffs.append(pair_sep)
+                if w_diff < 2.2 and q_diff < 15.0 and a["lineCount"] >= 2 and b["lineCount"] >= 2:
+                    convergence_warnings.append(
+                        f"{a['name']} ({a['avgWordsPerLine']} w/line) and {b['name']} ({b['avgWordsPerLine']} w/line) are converging in spoken cadence — sharpen one character's Dialogue Fingerprint in Cast & Names."
+                    )
+        sep_score = round(min(10.0, max(4.5, 5.0 + (sum(diffs) / len(diffs)) * 0.55)), 1)
+    else:
+        sep_score = 8.0 if speaker_profiles else 0.0
+
+    # Overall manuscript health score
+    penalty = len(repeated_tics) * 0.35 + len(slop_flags) * 0.6 + len(recap_flags) * 0.5 + len(convergence_warnings) * 0.4
+    health_score = round(max(4.0, min(9.8, 9.5 - penalty)), 1) if all_paras else 0.0
+
+    report = {
+        "scannedAt": int(time.time()),
+        "paragraphsScanned": len(all_paras),
+        "wordsScanned": total_words,
+        "healthScore": health_score,
+        "repeatedTics": repeated_tics,
+        "slopFlags": slop_flags,
+        "recapFlags": recap_flags,
+        "echoChecks": echo_checks,
+        "blindfoldTest": {
+            "separationScore": sep_score,
+            "speakers": speaker_profiles,
+            "unattributedLineCount": len(unattributed_lines),
+            "convergenceWarnings": convergence_warnings,
+        },
+    }
+    novel["lastAudit"] = report
+    save_novel(novel)
+    return {"ok": True, "novel": novel, "audit": report}
+
+
+def polish_novel_flag(
+    novel_id: str,
+    chapter_index: int,
+    segment_index: int,
+    paragraph_index: int,
+    issue_desc: str,
+    *,
+    provider: str = "instant",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Surgically polishes ONE flagged paragraph inside a woven novel chapter (eliminating a repeated tic,
+    cliché, or recap loop) while keeping surrounding prose and Lean facts 100% intact."""
+    novel = get_novel(novel_id)
+    if not novel:
+        raise ValueError(f"Novel '{novel_id}' not found.")
+    chs = novel.get("chapters") or []
+    if chapter_index < 0 or chapter_index >= len(chs):
+        raise ValueError("Invalid chapterIndex")
+    ch = chs[chapter_index]
+    ws = ch.get("wovenStory")
+    if not ws or segment_index < 0 or segment_index >= len(ws.get("chapters") or []):
+        raise ValueError("Target passage is not woven yet.")
+    seg = ws["chapters"][segment_index]
+    paras = list(seg.get("paragraphs") or [])
+    if paragraph_index < 0 or paragraph_index >= len(paras):
+        raise ValueError("Invalid paragraphIndex")
+
+    original = paras[paragraph_index]
+    prev_ctx = paras[paragraph_index - 1] if paragraph_index > 0 else ""
+    next_ctx = paras[paragraph_index + 1] if paragraph_index + 1 < len(paras) else ""
+    profile = resolve_style_profile(ch.get("styleId") or novel.get("styleId"))
+    rewritten = ""
+
+    if provider != "instant":
+        prompt = f"""You are a surgical literary line editor polishing ONE flagged paragraph inside a novel without disturbing plot continuity or voice.
+
+VOICE: {profile.get('name', '')} — {profile.get('voice_guidance', '')}
+ISSUE TO FIX: {issue_desc}
+
+PRECEDING PARAGRAPH (for seamless flow — DO NOT rewrite this):
+\"\"\"{prev_ctx[-500:]}\"\"\"
+
+TARGET PARAGRAPH TO POLISH:
+\"\"\"{original}\"\"\"
+
+FOLLOWING PARAGRAPH (for seamless flow — DO NOT rewrite this):
+\"\"\"{next_ctx[:500]}\"\"\"
+
+OUTPUT RULES:
+- Return ONLY the polished replacement paragraph (no quotes, no commentary, no markdown).
+- Keep all Lean facts, props, character locations, and dialogue logic intact.
+- Replace any repeated tic, cliché, or redundant recap with fresh, concrete, era-authentic sensory detail."""
+        try:
+            if provider == "gemini":
+                rewritten = call_gemini_text(prompt, model=model or DEFAULT_GEMINI_MODEL, api_key=api_key, max_tokens=500, temperature=0.68).strip()
+            elif provider == "anthropic":
+                rewritten = call_anthropic_text(prompt, model=model or "claude-sonnet-4-20250514", api_key=api_key, max_tokens=500, system="Return only the polished paragraph.").strip()
+            elif provider == "openai":
+                key = api_key or os.environ.get("OPENAI_API_KEY") or ""
+                resp = https_json_request(
+                    "https://api.openai.com/v1/chat/completions",
+                    method="POST",
+                    headers={"Authorization": f"Bearer {key}"},
+                    payload={"model": model or "gpt-4.1-mini", "messages": [{"role": "user", "content": prompt}], "max_tokens": 500, "temperature": 0.68},
+                    timeout=45,
+                    track_provider="openai",
+                    track_model=model or "gpt-4.1-mini",
+                )
+                rewritten = resp["choices"][0]["message"]["content"].strip()
+            else:
+                from story_weaver import _call_ollama
+                rewritten = _call_ollama(prompt, model or "qwen2.5-coder:7b", max_tokens=500).strip()
+        except Exception:
+            rewritten = ""
+
+    if not rewritten:
+        # Clean deterministic local polish for instant mode / offline fallback
+        rewritten = original
+        for cl in SLOP_CLICHES:
+            rewritten = re.sub(re.escape(cl), "quiet detail", rewritten, flags=re.IGNORECASE)
+        if rewritten == original:
+            rewritten = original.rstrip() + " The room seemed briefly stiller for it."
+
+    paras[paragraph_index] = rewritten
+    seg["paragraphs"] = paras
+    seg.setdefault("audit", {})["wordCount"] = len(" ".join(paras).split())
+    total_w = sum(len(" ".join(s.get("paragraphs") or []).split()) for s in ws["chapters"] if s)
+    wpp = 190.0 if ch.get("medium") == "screenplay" else 275.0
+    ws["wordCount"] = total_w
+    ws["bookPages"] = round(total_w / wpp, 1)
+    save_novel(novel)
+    return {"ok": True, "novel": novel, "original": original, "rewritten": rewritten}
 
 
 def export_novel_bytes(novel_id: str, fmt: str = "docx") -> Tuple[bytes, str, str]:

@@ -285,3 +285,267 @@ def delete_custom_voice(voice_id: str) -> bool:
         p.unlink()
         return True
     return False
+
+
+def _call_text_for_voice(
+    prompt: str,
+    provider: str,
+    model: Optional[str],
+    api_key: Optional[str],
+    *,
+    max_tokens: int = 700,
+    temperature: float = 0.72,
+    json_mode: bool = False,
+) -> Optional[str]:
+    try:
+        if provider == "gemini":
+            key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+            if not key:
+                return None
+            return call_gemini_text(
+                prompt,
+                api_key=key,
+                model=model or DEFAULT_GEMINI_MODEL,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                response_mime_type="application/json" if json_mode else None,
+                timeout=60,
+            )
+        if provider == "anthropic":
+            key = api_key or os.environ.get("ANTHROPIC_API_KEY") or ""
+            if not key:
+                return None
+            return call_anthropic_text(
+                prompt,
+                api_key=key,
+                model=model or "claude-sonnet-4-20250514",
+                max_tokens=max_tokens,
+                system="Return strictly valid JSON only." if json_mode else "You are an acclaimed literary fiction author.",
+            )
+        if provider == "openai":
+            key = api_key or os.environ.get("OPENAI_API_KEY") or ""
+            if not key:
+                return None
+            m = model or "gpt-4.1-mini"
+            payload: Dict[str, Any] = {
+                "model": m,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            }
+            if json_mode:
+                payload["response_format"] = {"type": "json_object"}
+            data = https_json_request(
+                "https://api.openai.com/v1/chat/completions",
+                method="POST",
+                headers={"Authorization": f"Bearer {key}"},
+                payload=payload,
+                timeout=60,
+                track_provider="openai",
+                track_model=m,
+            )
+            return data["choices"][0]["message"]["content"]
+        if provider == "ollama":
+            import urllib.request
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            pl: Dict[str, Any] = {
+                "model": model or "qwen2.5-coder:7b",
+                "prompt": prompt,
+                "stream": False,
+                "options": {"temperature": temperature, "num_predict": max_tokens},
+            }
+            if json_mode:
+                pl["format"] = "json"
+            req = urllib.request.Request(
+                f"{OLLAMA_URL}/api/generate",
+                data=json.dumps(pl).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with opener.open(req, timeout=60) as resp:
+                return json.loads(resp.read().decode("utf-8")).get("response", "")
+    except Exception:
+        return None
+    return None
+
+
+def create_voice_from_prompt(
+    name: str,
+    style_prompt: str,
+    provider: str = "instant",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Compiles a plain-English style prompt (e.g. 'Proustian sensory memory + dry Nabokovian wit')
+    into a saved, reusable custom Voice DNA profile in `voices/`."""
+    clean_prompt = (style_prompt or "").strip()
+    if len(clean_prompt) < 10:
+        raise ValueError("Describe the prose style you want in at least a short sentence.")
+    clean_name = (name or "").strip() or f"Prompted Style ({clean_prompt[:24].strip()})"
+
+    llm_dna: Optional[Dict[str, Any]] = None
+    if provider != "instant":
+        p = f"""You are a literary craft director translating an author's plain-English style brief into a razor-sharp reusable Voice DNA profile.
+
+VOICE NAME: {clean_name}
+AUTHOR'S STYLE BRIEF:
+\"\"\"{clean_prompt}\"\"\"
+
+Return ONLY valid JSON:
+{{
+  "summary": "2 crisp sentences capturing the unmistakable tone, cadence, and atmosphere",
+  "povAndTense": "e.g. Close third-person past (or First-person past if requested)",
+  "rhythmRules": ["3 concrete syntactic rules for sentence length, clause flow, and pacing"],
+  "sensoryPalette": ["4 concrete sensory textures this voice prioritizes"],
+  "dialogueStyle": "How dialogue is shaped, punctuated, and laced with subtext",
+  "metaphorRegister": "How figurative language is used (spare, geometric, atmospheric, ironic, etc.)",
+  "antiPatterns": ["3 clichés or habits this voice strictly avoids"],
+  "voiceGuidance": "A concrete 4-5 sentence style directive ready to inject into a literary novel prompt.",
+  "sampleSnippet": "A 70-100 word illustrative literary paragraph demonstrating this exact voice."
+}}"""
+        raw = _call_text_for_voice(p, provider, model, api_key, max_tokens=900, temperature=0.55, json_mode=True)
+        if raw:
+            try:
+                llm_dna = _extract_json(raw)
+            except Exception:
+                llm_dna = None
+
+    if llm_dna and isinstance(llm_dna, dict):
+        dna = llm_dna
+        analyzed_by = f"prompted:{provider}:{model or 'default'}"
+        sample_ex = str(dna.get("sampleSnippet") or clean_prompt)[:900]
+    else:
+        analyzed_by = "prompted-style-compiler-v1"
+        low = clean_prompt.lower()
+        is_fp = any(k in low for k in ("first person", "first-person", "memoir", "'i'", "i narrator"))
+        pov_str = "First Person (I) · Past Tense" if is_fp else "Close Third Person · Past Tense"
+        dna = {
+            "summary": f"Custom prompted style: {clean_prompt}",
+            "povAndTense": pov_str,
+            "rhythmRules": [
+                f"Honor the author's primary directive: {clean_prompt}.",
+                "Vary sentence length organically to let sensory observations breathe before sharp emotional turns.",
+                "Never announce symbolism or psychological themes directly — embed them in physical detail and subtext.",
+            ],
+            "sensoryPalette": ["Tactile room atmosphere", "Soundscape & weather", "Gesture & physical tells", "Light & shadow"],
+            "dialogueStyle": "Restrained, character-distinct speech where what is withheld carries more force than what is declared.",
+            "metaphorRegister": "Precision-calibrated to the author's brief; zero generic AI clichés.",
+            "antiPatterns": ["Generic AI clichés ('tapestry', 'palpable tension', 'symphony of')", "Expository backstory dumps", "Unnatural RPG Title-Case nouns"],
+            "voiceGuidance": (
+                f"Write faithfully in this custom literary style ({pov_str}): {clean_prompt}. "
+                f"Anchor every passage in concrete sensory texture, audibly distinct character dialogue, and natural English capitalization. "
+                f"Avoid purple prose, tidy moralizing, and generic AI clichés."
+            ),
+        }
+        sample_ex = clean_prompt[:900]
+
+    vid = f"voice_{_slugify(clean_name)}"
+    profile = {
+        "id": vid,
+        "name": clean_name,
+        "description": dna.get("summary", clean_prompt),
+        "voice_guidance": dna.get("voiceGuidance", clean_prompt),
+        "stylePrompt": clean_prompt,
+        "sampleExcerpt": sample_ex,
+        "stylometrics": compute_stylometrics(sample_ex) if len(sample_ex.split()) >= 12 else {},
+        "dna": dna,
+        "analyzedBy": analyzed_by,
+        "createdAt": int(time.time()),
+        "custom": True,
+        "prompted": True,
+    }
+    VOICES_DIR.mkdir(parents=True, exist_ok=True)
+    (VOICES_DIR / f"{vid}.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return profile
+
+
+def audition_voices(
+    voice_ids: List[str],
+    scene_prompt: str,
+    *,
+    tweak_note: str = "",
+    resolve_fn: Any = None,
+    provider: str = "instant",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Side-by-Side Voice Audition Booth: renders the exact same ~150-word test scene in 1–3 voices
+    so the author can compare prose texture before committing tokens to a full novel."""
+    clean_ids = [str(v).strip() for v in (voice_ids or []) if str(v).strip()][:3]
+    if not clean_ids:
+        raise ValueError("Select at least one voice to audition.")
+    clean_scene = (scene_prompt or "").strip() or (
+        "Late afternoon rain ticks against a tall window as a solitary figure holds a disputed document up to a brass lamp, noticing a faint watermark that contradicts everything they were told."
+    )
+    tweak = (tweak_note or "").strip()
+
+    snippets: List[Dict[str, Any]] = []
+    for vid in clean_ids:
+        profile = resolve_fn(vid) if callable(resolve_fn) else (get_custom_voice(vid) or {"id": vid, "name": vid, "voice_guidance": vid})
+        vname = profile.get("name", vid)
+        vguide = profile.get("voice_guidance", "")
+        text = ""
+        if provider != "instant":
+            prompt = f"""Write ONE short literary audition snippet (~140-175 words, 2 paragraphs max) dramatizing the exact moment below in the specified voice so the author can compare prose styles side by side.
+
+VOICE: {vname}
+STYLE DIRECTIVE: {vguide}
+{f'EXTRA TWEAK FROM AUTHOR: {tweak}' if tweak else ''}
+
+TEST SCENE MOMENT:
+\"\"\"{clean_scene}\"\"\"
+
+RULES:
+- Pure literary prose ONLY (no headings, no commentary, no markdown fences).
+- Natural English capitalization (never Title-Case ordinary objects or rooms).
+- Make this voice unmistakably distinct in cadence, sensory focus, and diction."""
+            res = _call_text_for_voice(prompt, provider, model, api_key, max_tokens=420, temperature=0.78, json_mode=False)
+            if res:
+                text = res.strip()
+
+        if not text:
+            # Crisp deterministic offline preview demonstrating distinct cadence per voice
+            low_id = vid.lower()
+            if "noir" in low_id or "rain" in low_id:
+                text = (
+                    f"Rain worked its slow arithmetic down the glass while the lamp threw a thin brass coin of light across the desk. "
+                    f"{clean_scene[:110].rstrip('.')}—not dramatic, just crooked enough to ruin a careful week.\n\n"
+                    f"Nobody knocked. The corridor held its breath, smelling of wet wool and old coal smoke."
+                )
+            elif "satire" in low_id or "witty" in low_id:
+                text = (
+                    f"It was the sort of damp afternoon that persuades otherwise sensible people to inspect old paperwork with unwarranted optimism. "
+                    f"Under the lamp, the discrepancy sat with the calm insolence of a bill everyone had agreed to forget.\n\n"
+                    f"A sensible person would have folded it neatly and ordered tea; naturally, neither happened."
+                )
+            elif "minimal" in low_id or "raw" in low_id:
+                text = (
+                    f"Rain on glass. The lamp clicked on. Paper held up to the bulb showed the mark clearly enough.\n\n"
+                    f"Hands stayed steady. The clock in the hall ticked twice and stopped."
+                )
+            else:
+                text = (
+                    f"In the pale, damp hush of the late afternoon, the room seemed to narrow around the single pool of lamplight on the table—the scent of old paper, cold plaster, and wet sleeves lingering in the draft. "
+                    f"Held against the filament, the faint line along the margin revealed what polite silence had kept buried for years.\n\n"
+                    f"Outside, a distant bell sounded once through the mist, unhurried, as if the past had merely waited for someone to look closely enough."
+                )
+            if tweak:
+                text += f" [Audition tweak applied: {tweak}]"
+
+        snippets.append(
+            {
+                "voiceId": profile.get("id", vid),
+                "voiceName": vname,
+                "custom": bool(profile.get("custom")),
+                "text": text,
+                "wordCount": len(text.split()),
+                "metrics": compute_stylometrics(text),
+            }
+        )
+
+    return {
+        "ok": True,
+        "scenePrompt": clean_scene,
+        "tweakNote": tweak,
+        "snippets": snippets,
+    }
