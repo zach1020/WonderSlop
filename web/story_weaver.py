@@ -752,7 +752,7 @@ def weave_story(
             continue
 
         prompt = _scene_prompt(blueprint, sc, continuity_tail)
-        max_tok = max(650, int(sc["targetWords"] * 1.7))
+        max_tok = max(360, min(1100, int(sc["targetWords"] * 1.45)))
 
         if provider == "ollama":
             raw = _call_ollama(prompt, chosen_model, max_tokens=max_tok)
@@ -801,6 +801,81 @@ def weave_story(
         "sectionCount": blueprint.get("sectionCount", 1),
         "elapsedSec": round(time.time() - t0, 1),
         "chapters": final_chapters,
+    }
+
+
+def weave_single_segment(
+    blueprint: Dict[str, Any],
+    scene_index: int,
+    provider: str = "ollama",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+    continuity_tail: str = "",
+) -> Dict[str, Any]:
+    """Weaves EXACTLY ONE segment (`scene_index`) so the UI can stream a live progress bar,
+    display each finished passage immediately, pause/resume, or weave one segment at a time."""
+    scenes = blueprint.get("scenes", [])
+    if scene_index < 0 or scene_index >= len(scenes):
+        raise ValueError(f"scene_index {scene_index} out of bounds (0..{len(scenes)-1})")
+
+    if provider == "showcase":
+        showcase = load_showcase_story(blueprint["worldId"], blueprint["plotId"])
+        if showcase and scene_index < len(showcase.get("chapters", [])):
+            ch = showcase["chapters"][scene_index]
+            return {
+                "chapter": ch,
+                "provider": "showcase",
+                "model": showcase.get("model", "wonder-anthology-v1"),
+                "elapsedSec": 0.0,
+            }
+        raise ValueError("No showcase anthology segment for this plot; switch Weaver Engine to Local Ollama / Gemini / OpenAI.")
+
+    if provider == "ollama":
+        models = detect_ollama_models()
+        chosen_model = model or (models[0] if models else "qwen2.5-coder:7b")
+    elif provider == "gemini":
+        chosen_model = model or "gemini-2.5-flash"
+        api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise ValueError("Gemini API key required (enter in Story Studio or GEMINI_API_KEY env).")
+    elif provider == "openai":
+        chosen_model = model or "gpt-4.1-mini"
+        api_key = api_key or os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            raise ValueError("OpenAI API key required (enter in Story Studio or OPENAI_API_KEY env).")
+    else:
+        raise ValueError(f"Unsupported provider: {provider}")
+
+    sc = scenes[scene_index]
+    prompt = _scene_prompt(blueprint, sc, continuity_tail)
+    max_tok = max(360, min(1100, int(sc["targetWords"] * 1.45)))
+
+    t0 = time.time()
+    if provider == "ollama":
+        raw = _call_ollama(prompt, chosen_model, max_tokens=max_tok)
+    elif provider == "gemini":
+        raw = _call_gemini(prompt, api_key or "", chosen_model)
+    else:
+        raw = _call_openai_compat(prompt, api_key or "", chosen_model)
+
+    lit_title, paragraphs = _parse_generated_scene(raw, sc["title"])
+    audit = _audit_scene(sc, paragraphs)
+    chapter = {
+        "index": scene_index,
+        "beatStep": sc["beatStep"],
+        "chapterLabel": sc["chapterLabel"],
+        "title": lit_title,
+        "plane": sc["plane"],
+        "leanRule": sc["leanRule"],
+        "dramaticTags": sc["dramaticTags"],
+        "paragraphs": paragraphs,
+        "audit": audit,
+    }
+    return {
+        "chapter": chapter,
+        "provider": provider,
+        "model": chosen_model,
+        "elapsedSec": round(time.time() - t0, 1),
     }
 
 

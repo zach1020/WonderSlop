@@ -229,7 +229,51 @@ def test_http_e2e():
         )
         assert status == 200 and bp_manual["blueprint"]["sectionBreaks"] == [3]
         assert bp_manual["blueprint"]["sectionCount"] == 2
-        print("[PASS] Story Studio (continuous mode, AI-capped breaks, manual breaks, book export) verified")
+
+        # Verify segment-by-segment endpoint
+        status, seg0 = _post_json(
+            base,
+            "/api/story/weave-segment",
+            {"blueprint": bp_auto["blueprint"], "sceneIndex": 0, "provider": "showcase"},
+        )
+        assert status == 200 and seg0["ok"] is True
+        assert seg0["chapter"]["beatStep"] == 0
+
+        # Verify real PDF binary download (6x9 trade paperback PDF 1.4)
+        pdf_req = urllib.request.Request(
+            f"{base}/api/story/export-pdf",
+            data=json.dumps({"story": weave_res["story"], "sectionMode": "continuous"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with _opener().open(pdf_req, timeout=15) as r:
+            assert r.status == 200
+            assert "application/pdf" in r.headers.get("Content-Type", "")
+            pdf_bytes = r.read()
+            assert pdf_bytes.startswith(b"%PDF-1.4") and b"%%EOF" in pdf_bytes
+            assert len(pdf_bytes) > 4000
+
+        # Verify real EPUB 3 archive (mimetype uncompressed first + OPF + XHTML)
+        import io, zipfile
+        epub_req = urllib.request.Request(
+            f"{base}/api/story/export-epub",
+            data=json.dumps({"story": weave_res["story"], "sectionMode": "auto", "sectionBreaks": [3], "breakStyle": "ornament"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with _opener().open(epub_req, timeout=15) as r:
+            assert r.status == 200
+            assert "application/epub+zip" in r.headers.get("Content-Type", "")
+            epub_bytes = r.read()
+            with zipfile.ZipFile(io.BytesIO(epub_bytes), "r") as zf:
+                names = zf.namelist()
+                assert names[0] == "mimetype"
+                assert zf.getinfo("mimetype").compress_type == zipfile.ZIP_STORED
+                assert "OEBPS/content.opf" in names and "OEBPS/story.xhtml" in names
+                xhtml = zf.read("OEBPS/story.xhtml").decode("utf-8")
+                assert "The Inverted Gaze" in xhtml and "* * *" in xhtml
+
+        print("[PASS] Story Studio (segment weaving, continuous/AI/manual breaks, PDF & EPUB exports) verified")
 
         # 7. World Architect: Prompt ("wild sci-fi short story about lizards with a crazy twist") -> Lean 4 World + Kernel Theorem Proof!
         status, conj = _post_json(

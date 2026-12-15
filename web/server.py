@@ -18,6 +18,7 @@ STATIC_DIR = WEB_DIR / "static"
 if str(WEB_DIR) not in sys.path:
     sys.path.insert(0, str(WEB_DIR))
 
+from book_export import build_epub_bytes, build_pdf_bytes
 from lean_bridge import LeanEngineError, list_theorems, list_worlds, solve_world, step_world
 from narrator import narrate_plot
 from story_weaver import (
@@ -26,6 +27,7 @@ from story_weaver import (
     export_story_markdown,
     list_providers,
     list_showcase_stories,
+    weave_single_segment,
     weave_story,
 )
 from world_architect import conjure_world, emit_and_verify_lean_world
@@ -45,6 +47,15 @@ class WonderHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_binary(self, data: bytes, content_type: str, filename: str) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _read_json_body(self) -> Dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0"))
@@ -165,6 +176,30 @@ class WonderHandler(BaseHTTPRequestHandler):
                     existing_chapters=body.get("existingChapters"),
                 )
                 self._send_json({"ok": True, "blueprint": bp, "story": story})
+            elif path == "/api/story/weave-segment":
+                bp = body.get("blueprint")
+                if not bp:
+                    bp = compile_story_blueprint(
+                        world_meta=body.get("worldMeta", {}),
+                        initial_state=body.get("initialState", {}),
+                        plot=body.get("plot", {}),
+                        target_pages=int(body.get("targetPages", 8)),
+                        style_id=body.get("styleId"),
+                        medium=str(body.get("medium", "short_story")),
+                        section_mode=str(body.get("sectionMode", "continuous")),
+                        max_sections=int(body.get("maxSections", 3)),
+                        break_style=str(body.get("breakStyle", "ornament")),
+                        manual_breaks=body.get("manualBreaks"),
+                    )
+                res = weave_single_segment(
+                    blueprint=bp,
+                    scene_index=int(body.get("sceneIndex", 0)),
+                    provider=str(body.get("provider", "ollama")),
+                    model=body.get("model"),
+                    api_key=body.get("apiKey"),
+                    continuity_tail=str(body.get("continuityTail", "")),
+                )
+                self._send_json({"ok": True, "blueprint": bp, **res})
             elif path == "/api/story/export":
                 md = export_story_markdown(
                     body.get("story", {}),
@@ -174,6 +209,26 @@ class WonderHandler(BaseHTTPRequestHandler):
                     include_proof_notes=bool(body.get("includeProofNotes", False)),
                 )
                 self._send_json({"ok": True, "markdown": md})
+            elif path == "/api/story/export-epub":
+                story = body.get("story", {})
+                slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(story.get("title", "wonderslop")).lower()).strip("-") or "wonderslop"
+                epub_bytes = build_epub_bytes(
+                    story,
+                    section_mode=body.get("sectionMode"),
+                    break_style=body.get("breakStyle"),
+                    section_breaks=body.get("sectionBreaks"),
+                )
+                self._send_binary(epub_bytes, "application/epub+zip", f"{slug}.epub")
+            elif path == "/api/story/export-pdf":
+                story = body.get("story", {})
+                slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(story.get("title", "wonderslop")).lower()).strip("-") or "wonderslop"
+                pdf_bytes = build_pdf_bytes(
+                    story,
+                    section_mode=body.get("sectionMode"),
+                    break_style=body.get("breakStyle"),
+                    section_breaks=body.get("sectionBreaks"),
+                )
+                self._send_binary(pdf_bytes, "application/pdf", f"{slug}.pdf")
             elif path == "/api/world/conjure":
                 user_prompt = str(body.get("prompt", "")).strip()
                 if not user_prompt:

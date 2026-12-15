@@ -24,6 +24,9 @@
     maxSections: 3,
     breakStyle: "ornament",     // ornament | roman | titled
     manualBreaks: [],           // sorted 1-based passage indices
+    weaving: false,
+    weaveCancelRequested: false,
+    weavingIdx: -1,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -853,6 +856,23 @@
 
     reader.innerHTML = html;
 
+    // If story is partially woven (segment-by-segment), offer inline Continue Weaving bar!
+    const totalExpected = state.currentBlueprint?.scenes?.length || chapters.length;
+    if (story.provider !== "showcase" && chapters.length < totalExpected) {
+      const bar = document.createElement("div");
+      bar.className = "continue-weave-bar";
+      bar.innerHTML = `
+        <span class="mono" style="font-size:11.5px">Written ${chapters.length} / ${totalExpected} segments · ${(story.wordCount || 0).toLocaleString()} words so far</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-accent" id="btnInlineNext">▶ Weave Segment ${chapters.length + 1} / ${totalExpected}</button>
+          <button class="btn btn-sm btn-primary" id="btnInlineFinish" style="width:auto">✦ Finish Remaining</button>
+        </div>
+      `;
+      reader.appendChild(bar);
+      bar.querySelector("#btnInlineNext").onclick = () => weaveNextSingleSegment();
+      bar.querySelector("#btnInlineFinish").onclick = () => weaveSegmentsLoop(false);
+    }
+
     reader.querySelectorAll(".story-passage").forEach((el) => {
       el.onclick = (e) => {
         if (e.target.classList.contains("regen-btn")) return;
@@ -876,6 +896,7 @@
   async function autoLoadShowcaseOrReset() {
     state.currentStory = null;
     state.currentBlueprint = null;
+    $("weaveProgressWrap")?.classList.add("hidden");
     if (hasShowcaseForActive()) {
       $("providerSelect").value = "showcase";
       updateProviderInputs();
@@ -887,6 +908,235 @@
       }
       $("storyStatus").textContent = "Ready to weave a 5–20 page short story from this verified Lean proof.";
       renderBookReader();
+    }
+  }
+
+  function renderWeaveProgress(doneCount, totalCount, activeIdx, statusMsg) {
+    const wrap = $("weaveProgressWrap");
+    if (!wrap) return;
+    if (totalCount <= 0) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.classList.remove("hidden");
+    const pct = Math.round((doneCount / totalCount) * 100);
+    $("weaveProgressLabel").textContent = statusMsg;
+    $("weaveProgressPct").textContent = `${doneCount}/${totalCount} (${pct}%)`;
+    const fill = $("weaveBarFill");
+    fill.style.width = `${Math.max(activeIdx >= 0 ? 6 : 0, pct)}%`;
+    fill.classList.toggle("active", activeIdx >= 0);
+
+    const scenes = state.currentBlueprint?.scenes || [];
+    $("weaveSegPills").innerHTML = scenes
+      .map((sc, i) => {
+        const lbl = i === 0 ? "Γ₀" : i === scenes.length - 1 ? "Coda" : `t=${sc.beatStep}`;
+        const hasCh = Boolean(state.currentStory?.chapters?.[i]);
+        const cls = i === activeIdx ? "weaving" : hasCh ? "done" : "";
+        const icon = i === activeIdx ? "◉ " : hasCh ? "✓ " : "· ";
+        return `<span class="seg-pill ${cls}">${icon}${lbl}</span>`;
+      })
+      .join("");
+  }
+
+  function setWeavingUI(active) {
+    state.weaving = active;
+    $("btnWeaveStory").disabled = active;
+    $("btnWeaveNext").disabled = active;
+    $("btnWeavePause").classList.toggle("hidden", !active);
+  }
+
+  async function ensureBlueprint() {
+    const plot = getActivePlot();
+    if (!plot) return null;
+    const initState = state.customMode && state.stepData
+      ? state.stepData.initialState
+      : state.solveData?.initialState;
+    const res = await apiPost("/api/story/blueprint", {
+      worldMeta: state.activeWorldMeta,
+      initialState: initState,
+      plot,
+      targetPages: Number($("pagesSelect").value || 8),
+      styleId: $("styleSelect").value,
+      medium: $("mediumSelect").value,
+      sectionMode: state.sectionMode,
+      maxSections: state.maxSections,
+      breakStyle: state.breakStyle,
+      manualBreaks: state.manualBreaks,
+    });
+    state.currentBlueprint = res.blueprint;
+    return res.blueprint;
+  }
+
+  function initPartialStory(bp, provider, model) {
+    return {
+      id: `${bp.worldId}_${bp.plotId}_${Date.now()}`,
+      worldId: bp.worldId,
+      worldName: bp.worldName,
+      plotId: bp.plotId,
+      title: bp.plotTitle,
+      subtitle: `${bp.archetype} · ${bp.style.name}`,
+      archetype: bp.archetype,
+      style: bp.style.name,
+      provider,
+      model: model || provider,
+      badges: bp.badges,
+      verified: bp.verified,
+      wordCount: 0,
+      bookPages: 0,
+      sectionMode: state.sectionMode,
+      breakStyle: state.breakStyle,
+      sectionBreaks: bp.sectionBreaks || [],
+      sectionCount: bp.sectionCount || 1,
+      chapters: [],
+    };
+  }
+
+  function recalcStoryCounts(story) {
+    const totalW = (story.chapters || []).reduce((acc, c) => acc + (c?.audit?.wordCount || 0), 0);
+    story.wordCount = totalW;
+    story.bookPages = Number((totalW / 275).toFixed(1));
+  }
+
+  async function weaveOneSegmentAt(idx, bp, provider, model, apiKey) {
+    const prevCh = idx > 0 ? state.currentStory?.chapters?.[idx - 1] : null;
+    const tail = prevCh?.paragraphs ? prevCh.paragraphs.slice(-2).join("\n\n") : "";
+    const res = await apiPost("/api/story/weave-segment", {
+      blueprint: bp,
+      sceneIndex: idx,
+      provider,
+      model,
+      apiKey,
+      continuityTail: tail,
+    });
+    if (!state.currentStory || state.currentStory.plotId !== bp.plotId || state.currentStory.provider === "showcase") {
+      state.currentStory = initPartialStory(bp, res.provider, res.model);
+    }
+    state.currentStory.provider = res.provider;
+    state.currentStory.model = res.model;
+    state.currentStory.chapters[idx] = res.chapter;
+    recalcStoryCounts(state.currentStory);
+    return res;
+  }
+
+  async function weaveSegmentsLoop(startFresh = true) {
+    const plot = getActivePlot();
+    if (!plot || state.weaving) return;
+    const provider = $("providerSelect").value;
+
+    // Instant showcase path
+    if (provider === "showcase") {
+      await weaveCurrentStory(null, false);
+      return;
+    }
+
+    const model =
+      provider === "ollama"
+        ? $("ollamaModelSelect").value
+        : $("apiModelInput").value.trim() || undefined;
+    const apiKey = $("apiKeyInput").value.trim() || undefined;
+
+    state.weaveCancelRequested = false;
+    setWeavingUI(true);
+
+    try {
+      const bp = (startFresh || !state.currentBlueprint) ? await ensureBlueprint() : state.currentBlueprint;
+      if (!bp) return;
+      if (startFresh || !state.currentStory || state.currentStory.provider === "showcase" || state.currentStory.plotId !== bp.plotId) {
+        state.currentStory = initPartialStory(bp, provider, model);
+      }
+
+      const total = bp.scenes.length;
+      const startIdx = startFresh ? 0 : state.currentStory.chapters.length;
+      for (let i = startIdx; i < total; i++) {
+        if (state.weaveCancelRequested) {
+          renderWeaveProgress(state.currentStory.chapters.length, total, -1, `Paused at ${state.currentStory.chapters.length}/${total} segments (${state.currentStory.wordCount.toLocaleString()} words kept).`);
+          $("storyStatus").textContent = `Paused — ${state.currentStory.chapters.length}/${total} segments saved. Click "▶ Next Segment" or "✦ Weave All" anytime.`;
+          break;
+        }
+        const sc = bp.scenes[i];
+        renderWeaveProgress(
+          i,
+          total,
+          i,
+          `Weaving segment ${i + 1}/${total} (${sc.chapterLabel} · t=${sc.beatStep}) via ${provider}${model ? ` (${model})` : ""}...`
+        );
+        const res = await weaveOneSegmentAt(i, bp, provider, model, apiKey);
+        renderManualBreakRibbon();
+        renderBookReader();
+        renderWeaveProgress(
+          i + 1,
+          total,
+          i + 1 < total ? i + 1 : -1,
+          `✓ Segment ${i + 1}/${total} done (${res.elapsedSec}s) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
+        );
+        $("storyStatus").textContent = `Wove ${i + 1}/${total} segments — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages).`;
+      }
+      if (!state.weaveCancelRequested && state.currentStory.chapters.length >= total) {
+        renderWeaveProgress(total, total, -1, `✓ Complete! ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} book pages) ready to read or export to PDF / EPUB.`);
+      }
+    } catch (err) {
+      renderWeaveProgress(state.currentStory?.chapters?.length || 0, state.currentBlueprint?.scenes?.length || 1, -1, `Stopped: ${err.message}`);
+      $("storyStatus").textContent = `Weaver note: ${err.message}`;
+    } finally {
+      setWeavingUI(false);
+    }
+  }
+
+  async function weaveNextSingleSegment() {
+    const plot = getActivePlot();
+    if (!plot || state.weaving) return;
+    let provider = $("providerSelect").value;
+    if (provider === "showcase" && !hasShowcaseForActive() && state.providersData?.ollamaAvailable) {
+      provider = "ollama";
+      $("providerSelect").value = "ollama";
+      updateProviderInputs();
+    }
+    if (provider === "showcase") {
+      await weaveCurrentStory(null, false);
+      return;
+    }
+
+    const model =
+      provider === "ollama"
+        ? $("ollamaModelSelect").value
+        : $("apiModelInput").value.trim() || undefined;
+    const apiKey = $("apiKeyInput").value.trim() || undefined;
+
+    setWeavingUI(true);
+    try {
+      const bp = state.currentBlueprint && state.currentBlueprint.plotId === plot.id
+        ? state.currentBlueprint
+        : await ensureBlueprint();
+      if (!bp) return;
+      if (!state.currentStory || state.currentStory.provider === "showcase" || state.currentStory.plotId !== bp.plotId) {
+        state.currentStory = initPartialStory(bp, provider, model);
+      }
+      const nextIdx = state.currentStory.chapters.length;
+      if (nextIdx >= bp.scenes.length) {
+        $("storyStatus").textContent = "All segments are already woven! Click ↻ on any passage to re-weave it, or download PDF / EPUB.";
+        return;
+      }
+      const sc = bp.scenes[nextIdx];
+      renderWeaveProgress(
+        nextIdx,
+        bp.scenes.length,
+        nextIdx,
+        `Weaving segment ${nextIdx + 1}/${bp.scenes.length} (${sc.chapterLabel} · t=${sc.beatStep}) via ${provider}...`
+      );
+      const res = await weaveOneSegmentAt(nextIdx, bp, provider, model, apiKey);
+      renderManualBreakRibbon();
+      renderBookReader();
+      renderWeaveProgress(
+        nextIdx + 1,
+        bp.scenes.length,
+        -1,
+        `✓ Segment ${nextIdx + 1}/${bp.scenes.length} ready (${res.elapsedSec}s) · ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp)`
+      );
+      $("storyStatus").textContent = `Segment ${nextIdx + 1}/${bp.scenes.length} woven — ${state.currentStory.wordCount.toLocaleString()} words (~${state.currentStory.bookPages} pp).`;
+    } catch (err) {
+      $("storyStatus").textContent = `Weaver note: ${err.message}`;
+    } finally {
+      setWeavingUI(false);
     }
   }
 
@@ -906,13 +1156,24 @@
         : $("apiModelInput").value.trim() || undefined;
     const apiKey = $("apiKeyInput").value.trim() || undefined;
 
+    if (onlySceneIndex !== null && provider !== "showcase") {
+      setWeavingUI(true);
+      try {
+        const bp = state.currentBlueprint || (await ensureBlueprint());
+        renderWeaveProgress(onlySceneIndex, bp.scenes.length, onlySceneIndex, `Re-weaving segment ${onlySceneIndex + 1}/${bp.scenes.length}...`);
+        const res = await weaveOneSegmentAt(onlySceneIndex, bp, provider, model, apiKey);
+        renderBookReader();
+        renderWeaveProgress(state.currentStory.chapters.length, bp.scenes.length, -1, `✓ Re-wove segment ${onlySceneIndex + 1} (${res.elapsedSec}s).`);
+      } catch (err) {
+        $("storyStatus").textContent = `Re-weave error: ${err.message}`;
+      } finally {
+        setWeavingUI(false);
+      }
+      return;
+    }
+
     if (!silent) {
-      $("storyStatus").textContent =
-        onlySceneIndex !== null
-          ? `Re-weaving Chapter ${onlySceneIndex} via ${provider}...`
-          : provider === "showcase"
-          ? "Opening Lean-verified Anthology Showcase..."
-          : `Weaving ~${targetPages}-page short story (${plot.beats.length + 2} chapters) via ${provider} (${model || "default"})... this may take 30–120s locally.`;
+      $("storyStatus").textContent = "Opening Lean-verified Anthology Showcase...";
     }
     $("btnWeaveStory").disabled = true;
 
@@ -921,7 +1182,7 @@
         worldMeta: state.activeWorldMeta,
         initialState: initState,
         plot,
-        blueprint: onlySceneIndex !== null ? state.currentBlueprint : undefined,
+        blueprint: undefined,
         targetPages,
         styleId,
         sectionMode: state.sectionMode,
@@ -931,11 +1192,10 @@
         provider,
         model,
         apiKey,
-        onlySceneIndex,
-        existingChapters: onlySceneIndex !== null ? state.currentStory?.chapters : undefined,
       });
       state.currentBlueprint = res.blueprint;
       state.currentStory = res.story;
+      $("weaveProgressWrap")?.classList.add("hidden");
       $("storyStatus").textContent = `Loaded «${res.story.title}» — ${res.story.wordCount.toLocaleString()} words (~${res.story.bookPages} book pages).`;
       renderManualBreakRibbon();
       renderBookReader();
@@ -983,6 +1243,39 @@
       $("storyStatus").textContent = `Exported ${res.blueprint.scenes.length}-passage Literary Prompt Pack (.md · ${state.sectionMode}).`;
     } catch (err) {
       $("storyStatus").textContent = `Prompt pack error: ${err.message}`;
+    }
+  }
+
+  async function downloadBinaryExport(endpoint, ext) {
+    if (!state.currentStory || !(state.currentStory.chapters || []).length) {
+      $("storyStatus").textContent = "Weave or open at least one segment before exporting.";
+      return;
+    }
+    try {
+      const breaks = computeEffectiveBreaks(state.currentStory.chapters || []);
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          story: state.currentStory,
+          sectionMode: state.sectionMode,
+          breakStyle: state.breakStyle,
+          sectionBreaks: breaks,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${state.activeWorldId}-${state.currentStory.plotId}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      $("storyStatus").textContent = `Downloaded «${state.currentStory.title}» as .${ext.toUpperCase()} (${(blob.size / 1024).toFixed(1)} KB).`;
+    } catch (err) {
+      $("storyStatus").textContent = `${ext.toUpperCase()} export error: ${err.message}`;
     }
   }
 
@@ -1721,9 +2014,16 @@
       $("btnMarginTags").textContent = state.showMarginTags ? "⊢ Tags: On" : "⊢ Tags: Off";
       renderBookReader();
     };
-    $("btnWeaveStory").onclick = () => weaveCurrentStory(null, false);
+    $("btnWeaveStory").onclick = () => weaveSegmentsLoop(true);
+    $("btnWeaveNext").onclick = () => weaveNextSingleSegment();
+    $("btnWeavePause").onclick = () => {
+      state.weaveCancelRequested = true;
+      $("weaveProgressLabel").textContent = "Pausing after current segment finishes...";
+    };
     $("btnPromptPack").onclick = downloadPromptPack;
     $("btnDownloadBook").onclick = downloadBookMarkdown;
+    $("btnDownloadPdf").onclick = () => downloadBinaryExport("/api/story/export-pdf", "pdf");
+    $("btnDownloadEpub").onclick = () => downloadBinaryExport("/api/story/export-epub", "epub");
     $("btnPaperTheme").onclick = () => {
       state.paperMode = !state.paperMode;
       $("btnPaperTheme").textContent = state.paperMode ? "☾ Ink" : "☀ Paper";

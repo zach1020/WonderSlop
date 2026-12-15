@@ -196,8 +196,10 @@
           <div class="prose-actions">
             <button class="btn btn-sm btn-ghost" id="btnMarginTags" title="Show or hide subtle Lean proof anchors in the reader">⊢ Tags: On</button>
             <button class="btn btn-sm btn-ghost" id="btnPaperTheme" title="Toggle Cream Paper / Obsidian Ink">☀ Paper</button>
-            <button class="btn btn-sm btn-ghost" id="btnPromptPack" title="Download Scene-by-Scene Lean Prompt Pack">☰ Prompt Pack</button>
-            <button class="btn btn-sm btn-ghost" id="btnDownloadBook" title="Download Story as Markdown">↓ Story .md</button>
+            <button class="btn btn-sm btn-ghost" id="btnPromptPack" title="Download Scene-by-Scene Lean Prompt Pack">☰ Prompts</button>
+            <button class="btn btn-sm btn-ghost" id="btnDownloadBook" title="Download Story as Markdown">↓ .md</button>
+            <button class="btn btn-sm btn-accent" id="btnDownloadPdf" title="Download 6x9 Trade-Paperback Typeset PDF">↓ PDF</button>
+            <button class="btn btn-sm btn-accent" id="btnDownloadEpub" title="Download Apple Books / Kindle EPUB 3">↓ EPUB</button>
           </div>
         </div>
 
@@ -280,9 +282,23 @@
             <label for="apiModelInput">Model Name</label>
             <input type="text" id="apiModelInput" placeholder="gemini-2.5-flash / gpt-4.1" />
           </div>
-          <div class="studio-cta">
-            <button class="btn btn-primary" id="btnWeaveStory">✦ Weave Multi-Page Short Story</button>
+          <div class="studio-cta weave-btn-group">
+            <button class="btn btn-primary" id="btnWeaveStory">✦ Weave All</button>
+            <button class="btn btn-accent" id="btnWeaveNext" title="Weave just the next single segment so you can read as you go">▶ Next Segment</button>
+            <button class="btn btn-ghost hidden" id="btnWeavePause" title="Pause after current segment completes (keeps all written text)">⏸ Pause</button>
           </div>
+        </div>
+
+        <!-- LIVE WEAVING PROGRESS BAR -->
+        <div id="weaveProgressWrap" class="weave-progress hidden">
+          <div class="weave-progress-head">
+            <span id="weaveProgressLabel" class="mono">Preparing blueprint...</span>
+            <span id="weaveProgressPct" class="mono">0%</span>
+          </div>
+          <div class="weave-bar-track">
+            <div id="weaveBarFill" class="weave-bar-fill" style="width:0%"></div>
+          </div>
+          <div id="weaveSegPills" class="weave-seg-pills"></div>
         </div>
 
         <div id="storyStatus" class="story-status muted"></div>

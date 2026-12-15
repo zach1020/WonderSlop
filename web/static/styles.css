@@ -1733,3 +1733,100 @@ table.matrix th {
   align-items: center;
   gap: 7px;
 }
+
+
+/* SEGMENT WEAVING CONTROLS & LIVE PROGRESS BAR */
+.weave-btn-group {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 260px;
+}
+
+.weave-btn-group .btn-primary {
+  flex: 1.2;
+}
+
+.weave-progress {
+  margin: 10px 0 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+}
+
+.weave-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.weave-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #1f273a;
+  overflow: hidden;
+}
+
+.weave-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1, #38bdf8, #c084fc);
+  transition: width 0.35s ease;
+}
+
+.weave-bar-fill.active {
+  background-size: 200% 100%;
+  animation: weaveShimmer 1.6s linear infinite;
+}
+
+@keyframes weaveShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.weave-seg-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.seg-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+}
+
+.seg-pill.done {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--env);
+}
+
+.seg-pill.weaving {
+  border-color: var(--inner);
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+  font-weight: 700;
+}
+
+.continue-weave-bar {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 9px;
+  border: 1px dashed var(--border-bright);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
