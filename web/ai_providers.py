@@ -12,6 +12,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import ssl
+import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
@@ -23,26 +26,116 @@ def _local_opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def _read_http_error(exc: urllib.error.HTTPError) -> str:
+def _extract_api_error_text(raw: str, status: int) -> str:
     try:
-        raw = exc.read().decode("utf-8", errors="replace")
         data = json.loads(raw)
         if isinstance(data, dict):
             err = data.get("error")
             if isinstance(err, dict):
-                return str(err.get("message") or err)
+                return f"API error ({status}): {err.get('message') or err}"
             if err:
-                return str(err)
-        return raw[:220]
+                return f"API error ({status}): {err}"
     except Exception:
-        return str(exc)
+        pass
+    return f"API error ({status}): {raw.strip()[:240]}"
+
+
+def _curl_escape(val: str) -> str:
+    return val.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "").replace("\r", "")
+
+
+def _curl_json_request(
+    url: str,
+    method: str = "GET",
+    headers: Optional[Dict[str, str]] = None,
+    payload: Optional[Dict[str, Any]] = None,
+    timeout: int = 120,
+) -> Dict[str, Any]:
+    """Full-TLS-verified HTTPS JSON request via OS native curl (uses macOS Keychain / SecureTransport).
+    Passes URL & headers via stdin `-K -` so API keys never appear in process argv."""
+    cfg_lines = [
+        f'url = "{_curl_escape(url)}"',
+        f'request = "{_curl_escape(method)}"',
+        f"max-time = {int(timeout)}",
+        "silent",
+        "show-error",
+    ]
+    for k, v in (headers or {}).items():
+        cfg_lines.append(f'header = "{_curl_escape(k)}: {_curl_escape(v)}"')
+
+    body_path: Optional[str] = None
+    try:
+        if payload is not None:
+            fd, body_path = tempfile.mkstemp(prefix="wonderslop_req_", suffix=".json")
+            os.chmod(body_path, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh)
+            cfg_lines.append(f'data-binary = "@{_curl_escape(body_path)}"')
+
+        proc = subprocess.run(
+            ["curl", "-K", "-", "-w", "\n%{http_code}"],
+            input="\n".join(cfg_lines) + "\n",
+            capture_output=True,
+            text=True,
+            timeout=timeout + 10,
+            check=False,
+        )
+    finally:
+        if body_path and os.path.exists(body_path):
+            try:
+                os.remove(body_path)
+            except OSError:
+                pass
+
+    if proc.returncode != 0:
+        raise RuntimeError(f"HTTPS request failed: {proc.stderr.strip() or f'curl exit {proc.returncode}'}")
+
+    out = proc.stdout
+    if "\n" not in out:
+        raise RuntimeError(f"Unexpected response from API: {out[:200]}")
+    body_str, code_str = out.rsplit("\n", 1)
+    try:
+        status = int(code_str.strip())
+    except ValueError:
+        raise RuntimeError(f"Invalid HTTP status from API: {code_str[:60]}")
+
+    if status >= 400:
+        raise RuntimeError(_extract_api_error_text(body_str, status))
+    return json.loads(body_str)
+
+
+def https_json_request(
+    url: str,
+    method: str = "GET",
+    headers: Optional[Dict[str, str]] = None,
+    payload: Optional[Dict[str, Any]] = None,
+    timeout: int = 120,
+) -> Dict[str, Any]:
+    """Performs a verified HTTPS JSON request, falling back seamlessly to OS native `curl`
+    when macOS Xcode Python's bundled LibreSSL lacks system/proxy root CAs."""
+    hdrs = dict(headers or {})
+    data_bytes = None
+    if payload is not None:
+        data_bytes = json.dumps(payload).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json")
+
+    req = urllib.request.Request(url, data=data_bytes, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(_extract_api_error_text(raw, exc.code)) from exc
+    except (ssl.SSLError, urllib.error.URLError) as exc:
+        reason = str(exc)
+        if "CERTIFICATE_VERIFY_FAILED" in reason or "SSL" in reason or isinstance(getattr(exc, "reason", None), ssl.SSLError):
+            return _curl_json_request(url, method=method, headers=hdrs, payload=payload, timeout=timeout)
+        raise RuntimeError(reason) from exc
 
 
 def _fetch_gemini_models(api_key: str) -> List[Dict[str, str]]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}&pageSize=100"
-    req = urllib.request.Request(url, method="GET")
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    data = https_json_request(url, method="GET", timeout=20)
 
     models: List[Dict[str, str]] = []
     for m in data.get("models", []):
@@ -84,13 +177,12 @@ def _fetch_gemini_models(api_key: str) -> List[Dict[str, str]]:
 
 
 def _fetch_openai_models(api_key: str) -> List[Dict[str, str]]:
-    req = urllib.request.Request(
+    data = https_json_request(
         "https://api.openai.com/v1/models",
-        headers={"Authorization": f"Bearer {api_key}"},
         method="GET",
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=20,
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
 
     models: List[Dict[str, str]] = []
     seen = set()
@@ -131,16 +223,15 @@ def _fetch_openai_models(api_key: str) -> List[Dict[str, str]]:
 
 
 def _fetch_anthropic_models(api_key: str) -> List[Dict[str, str]]:
-    req = urllib.request.Request(
+    data = https_json_request(
         "https://api.anthropic.com/v1/models?limit=100",
+        method="GET",
         headers={
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",
         },
-        method="GET",
+        timeout=20,
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
 
     models: List[Dict[str, str]] = []
     for m in data.get("data", []):
@@ -204,8 +295,6 @@ def fetch_provider_models(provider: str, api_key: Optional[str] = None) -> Dict[
             models = _fetch_anthropic_models(key)
             return {"ok": True, "provider": "anthropic", "models": models, "count": len(models)}
         return {"ok": False, "provider": prov, "error": f"Unknown provider: {prov}", "models": []}
-    except urllib.error.HTTPError as exc:
-        return {"ok": False, "provider": prov, "error": f"API error ({exc.code}): {_read_http_error(exc)}", "models": []}
     except Exception as exc:
         return {"ok": False, "provider": prov, "error": str(exc), "models": []}
 
@@ -219,17 +308,16 @@ def call_anthropic_text(prompt: str, api_key: str, model: str = "claude-sonnet-4
     }
     if system:
         body["system"] = system
-    req = urllib.request.Request(
+    data = https_json_request(
         "https://api.anthropic.com/v1/messages",
-        data=json.dumps(body).encode("utf-8"),
+        method="POST",
         headers={
             "Content-Type": "application/json",
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",
         },
-        method="POST",
+        payload=body,
+        timeout=120,
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
     blocks = data.get("content", [])
     return "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()

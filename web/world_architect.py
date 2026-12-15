@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from ai_providers import call_anthropic_text
+from ai_providers import call_anthropic_text, https_json_request
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CUSTOM_WORLDS_DIR = ROOT_DIR / "worlds_custom"
@@ -159,24 +159,25 @@ def _call_ollama_json(prompt: str, model: str) -> Dict[str, Any]:
 
 def _call_gemini_json(prompt: str, api_key: str, model: str = "gemini-2.5-flash") -> Dict[str, Any]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    payload = json.dumps(
-        {
+    data = https_json_request(
+        url,
+        method="POST",
+        payload={
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.8, "responseMimeType": "application/json"},
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+        },
+        timeout=90,
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
     txt = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
     return _extract_json_block(txt)
 
 
 def _call_openai_json(prompt: str, api_key: str, model: str = "gpt-4.1-mini") -> Dict[str, Any]:
-    payload = json.dumps(
-        {
+    data = https_json_request(
+        "https://api.openai.com/v1/chat/completions",
+        method="POST",
+        headers={"Authorization": f"Bearer {api_key}"},
+        payload={
             "model": model,
             "messages": [
                 {"role": "system", "content": "Output strictly valid JSON matching the requested schema."},
@@ -184,16 +185,9 @@ def _call_openai_json(prompt: str, api_key: str, model: str = "gpt-4.1-mini") ->
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0.8,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-        method="POST",
+        },
+        timeout=90,
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
     return _extract_json_block(data["choices"][0]["message"]["content"])
 
 

@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from ai_providers import call_anthropic_text
+from ai_providers import call_anthropic_text, https_json_request
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 STORIES_DIR = ROOT_DIR / "stories"
@@ -623,43 +623,34 @@ def _call_ollama(prompt: str, model: str, max_tokens: int = 1200) -> str:
 
 
 def _call_openai_compat(prompt: str, api_key: str, model: str, base_url: str = "https://api.openai.com/v1") -> str:
-    payload = json.dumps(
-        {
+    data = https_json_request(
+        f"{base_url.rstrip('/')}/chat/completions",
+        method="POST",
+        headers={"Authorization": f"Bearer {api_key}"},
+        payload={
             "model": model,
             "messages": [
                 {"role": "system", "content": "You are an acclaimed literary fiction author."},
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.8,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        f"{base_url.rstrip('/')}/chat/completions",
-        data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-        method="POST",
+        },
+        timeout=120,
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
     return data["choices"][0]["message"]["content"].strip()
 
 
 def _call_gemini(prompt: str, api_key: str, model: str = "gemini-2.5-flash") -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    payload = json.dumps(
-        {
+    data = https_json_request(
+        url,
+        method="POST",
+        payload={
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.82},
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
+        },
+        timeout=120,
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
     parts = data["candidates"][0]["content"]["parts"]
     return "".join(p.get("text", "") for p in parts).strip()
 
@@ -1015,15 +1006,15 @@ def _call_provider_raw(provider: str, prompt: str, model: str, api_key: str, max
             return json.loads(resp.read().decode("utf-8")).get("response", "").strip()
     if provider == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        payload = json.dumps(
-            {
+        data = https_json_request(
+            url,
+            method="POST",
+            payload={
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"temperature": temp},
-            }
-        ).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+            },
+            timeout=120,
+        )
         return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
     if provider == "anthropic":
         return call_anthropic_text(
@@ -1034,24 +1025,21 @@ def _call_provider_raw(provider: str, prompt: str, model: str, api_key: str, max
             system="You are an acclaimed literary fiction author and ruthless New Yorker editor.",
         )
     # openai
-    payload = json.dumps(
-        {
+    data = https_json_request(
+        "https://api.openai.com/v1/chat/completions",
+        method="POST",
+        headers={"Authorization": f"Bearer {api_key}"},
+        payload={
             "model": model,
             "messages": [
                 {"role": "system", "content": "You are an acclaimed literary fiction author and ruthless literary editor."},
                 {"role": "user", "content": prompt},
             ],
             "temperature": temp,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=payload,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-        method="POST",
+        },
+        timeout=120,
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return json.loads(resp.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
+    return data["choices"][0]["message"]["content"].strip()
 
 
 def _heuristic_slop_scan(text: str) -> List[str]:
